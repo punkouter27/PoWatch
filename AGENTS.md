@@ -13,3 +13,21 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 - Work on `master`; rebase (`git fetch origin && git rebase --autostash origin/master`) before commit/push; abort and report conflicts.
 - Zero warnings (targeted suppressions with comment for generated/3rd-party code only). Keep docs updated.
 - Caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (`scripts/check-test-caps.ps1`, `scripts/check-hygiene.ps1`).
+
+## Reinforcement-learning training must use UNITE
+
+Owner rule (2026-11-29), for every Po app. Any new RL training in this repo, for any creature or robot, uses the UNITE
+framework at `../PoPunkouterSoftware/docs/unite`. Read its `RULES.md` before training. This applies whenever this repo
+trains an RL policy, including the first time it does.
+
+- **Train against the creature's contract.** Use `docs/unite/creatures/<creature>/contract.json`, which fixes the
+  131-observation / 28-action role-ordered interface and the contract physics, and use the real-Earth envelope in
+  `training-envelope.json`. If the body has no contract there, stop and report. Do not invent one.
+- **Export to the UNITE format.** That means a plain-MLP ONNX with no normalisation in the graph and a sidecar beside it.
+  It must pass `tools/verify_policy.py`. It may be called portable only after it passes the 10-corner envelope eval.
+- **Read UNITE by path.** Never copy UNITE files into this repo. Loaders and observation builders here are this repo's
+  own code; repos share no code.
+- **Load portable brains unchanged.** A brain trained elsewhere is not retrained or re-exported here. One example is the
+  Unitree R1 walk brain at `PoRobotTrain/logs/unite/r1_walk_*/policy.onnx`.
+- **Legacy brains are grandfathered.** Shipped non-UNITE brains keep running and are not migrated. New training runs,
+  including retrains of those brains, use UNITE.
