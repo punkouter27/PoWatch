@@ -1,6 +1,6 @@
-@* One clock for the whole session: a strip per signal (who was here, room motion, sound, light, upright
-   posture), shaded minute by minute, over a row of ticks for what was seen, said, heard and who came and
-   went. Strips that change together are the story: the lights dim, motion stops, someone leaves. Each
+@* One clock for the whole session: a strip per signal about the person (who was here, focus on the screen,
+   talking, upright posture), shaded minute by minute, over a row of ticks for what was seen, said, heard and who came and
+   went. Strips that change together are the story: focus drops, the talking starts, someone leaves. Each
    strip is right-aligned to now, so the same column is the same minute in every row. *@
 @implements IDisposable
 @inject SensingSession Sensing
@@ -78,19 +78,19 @@
         {
             new("PEOPLE", L.PeopleMinutes.Points, Math.Max(1, Peak(L.PeopleMinutes.Points)), L.PeopleNow.ToString(ic), "tl-strip--accent",
                 "People in frame, averaged per minute"),
-            // A floor on the scale, so a near-still room does not shade as full as a busy one.
-            new("MOTION", L.MotionMinutes.Points, Math.Max(0.05, Peak(L.MotionMinutes.Points)), L.Motion.ToString("P0", ic), "tl-strip--cyan",
-                "Room motion per minute; darker is busier"),
         };
-        if (L.SoundMinutes.Points.Count > 0)
+        // Motion, sound and light have their own panels (Activity, Light & sound); these rows are the person.
+        if (Sensing.Desk.FocusMinutes.Points.Count > 0)
         {
-            lanes.Add(new("SOUND", L.SoundMinutes.Points, Math.Max(0.05, Peak(L.SoundMinutes.Points)), L.SoundLevel.ToString("P0", ic), "tl-strip--amber",
-                "Ambient sound level per minute"));
+            lanes.Add(new("FOCUS", Sensing.Desk.FocusMinutes.Points, 1,
+                DisplayText.Duration(Sensing.Desk.FocusSeconds), "tl-strip--cyan",
+                "Share of each minute looking at the screen"));
         }
-        if (L.LightMinutes.Points.Count > 0)
+        if (Sensing.Desk.TalkingMinutes.Points.Count > 0)
         {
-            lanes.Add(new("LIGHT", L.LightMinutes.Points, 1, L.Light is { } light ? light.ToString("P0", ic) : "—", "tl-strip--light",
-                "Room brightness per minute; a sharp step is a light switched"));
+            lanes.Add(new("TALK", Sensing.Desk.TalkingMinutes.Points, 1,
+                DisplayText.Duration(Sensing.Desk.TalkingSeconds), "tl-strip--amber",
+                "Share of each minute you were talking"));
         }
         if (Sensing.Bodies.UprightMinutes.Points.Count > 0)
         {

@@ -7,6 +7,7 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 - **UI library:** Radzen (`Radzen.Blazor`) with `pw-plain` styling; native media elements only (camera `<video>`, canvases, replay scrubber).
 - **Diagnostics:** `/health/live` (`X-Commit`), `/health`, `/api/diag`, UI `/diag`. Live, cheap, cached probes; off services show `Off` and don't affect the banner.
 - **Privacy & People:** Observe-only (no Ask box). Face/body landmarks run on-device; session aggregates (`SessionSummaryDto`) save for Journal/PDF/JSON, and unique people (`PersonProfile`) save in Azure Table Storage and can be named, merged, or deleted on `/people`.
+- **Never inferred:** no guess at ethnicity or race, trustworthiness, criminality or intelligence, sexual orientation, or health (illness, pregnancy, disability, drinking) from a face — not from landmarks, not in the UI, not in a journal, export or log (ADR 0004).
 - **CI/CD:** Single workflow `.github/workflows/deploy.yml` (format, Release build, tests, publish, deploy, confirm `X-Commit`). Never test against live `app-powatch-win2` or shared `PoShared` resources.
 
 ## Workflow & Verification

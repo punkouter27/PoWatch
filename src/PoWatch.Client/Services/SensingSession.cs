@@ -214,6 +214,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
             // The face model's points, drawn straight over the camera and read for this session only
             // (SensingSession.Faces.cs); nothing it reads is stored.
             StartFaces();
+            StartDesk();
             await js.TryInvokeVoidAsync("powatchFaces.start", video);
             // Body points the same way: a faint stick figure, read for this session only (SensingSession.Bodies.cs).
             StartBodies();
@@ -336,6 +337,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         await js.TryInvokeVoidAsync("powatchAudio.stop");
         await js.TryInvokeVoidAsync("powatchFaces.stop");
         StopFaces();
+        StopDesk();
         await js.TryInvokeVoidAsync("powatchBodies.stop");
         StopBodies();
         await js.TryInvokeVoidAsync("powatchDetector.stop");

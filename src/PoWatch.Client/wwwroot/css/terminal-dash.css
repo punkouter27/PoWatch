@@ -140,14 +140,14 @@
     .rz-chart { height: 170px; }
     .fact dd { font-size: 15px; }
     .pose-3d-canvas { height: 140px; }
-    .live-heat-mid .term-heat, .fluid-canvas { max-width: 320px; }
+    .live-heat-mid .term-heat { max-width: 320px; }
 }
 @container cell (min-height: 540px) and (min-width: 460px) {
     .term-stat-value { font-size: 26px; }
     .metric-card .term-spark { height: 34px; }
     .rz-chart { height: 240px; }
     .pose-3d-canvas { height: 200px; }
-    .live-heat-mid .term-heat, .fluid-canvas { max-width: 440px; }
+    .live-heat-mid .term-heat { max-width: 440px; }
 }
 
 /* ── Shrinking: each tier drops the next least important pieces. ── */
@@ -163,7 +163,7 @@
         [data-test="body-activity-split"], [data-test="body-balance"], .pose-3d-canvas),
     .panel-subhead, .heat-edge, .heat-legend, .term-spark-avg-label, .term-spark-axis { display: none; }
     /* Space keeps its heat map, compact, so the facts under it stay on the cell. */
-    .cell-heat .term-heat, .cell-heat .fluid-canvas { max-width: 132px; margin-inline: auto; }
+    .cell-heat .term-heat { max-width: 132px; margin-inline: auto; }
 }
 
 /* A cell of 200px or less (about a 768-high window): the headline numbers tighten up, the sparklines and
@@ -207,7 +207,7 @@
     .metric-card .term-stat-value { font-size: 14px; }
     .fact-row { padding: 2px 6px; gap: 2px 8px; }
     .fact dd { font-size: 11px; }
-    .cell-heat .term-heat, .cell-heat .fluid-canvas { max-width: 60px; }
+    .cell-heat .term-heat { max-width: 60px; }
     .cell-heat .fact-row .fact:nth-child(n+3), .cell-heat .space-picked, .cell-heat .term-empty { display: none; }
     .live-who li:nth-child(n+2) { display: none; }
 }
@@ -229,7 +229,7 @@
     .cell-narration :is(.minimap, .moment-filters, .narration-controls, .narration-new),
     .cell-heat :is(.space-picked, .heat-edge, .heat-legend) { display: none; }
     .cell-heat .fact-row .fact:nth-child(n+2) { display: none; }
-    .cell-heat .term-heat, .cell-heat .fluid-canvas { max-width: 64px; }
+    .cell-heat .term-heat { max-width: 64px; }
     .live-who li:nth-child(n+3), .live-lines .moment-list > :nth-child(n+3) { display: none; }
     .term-panel-body:not(.term-panel-body--flush) { padding: 3px 5px; }
     .metric-cards { padding: 3px; gap: 3px; }
@@ -271,6 +271,13 @@
 .fact { min-width: 0; }
 .fact dt { overflow: hidden; font: var(--fs-xs) var(--term-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--term-dim); white-space: nowrap; text-overflow: ellipsis; }
 .fact dd { overflow: hidden; margin: 2px 0 0; font: 600 15px var(--term-mono); font-variant-numeric: tabular-nums; color: var(--term-text); white-space: nowrap; text-overflow: ellipsis; }
+
+/* DeskHabitsRow: five facts about the person at the desk, a short note under each; amber when worth acting on. */
+.desk-habits { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.desk-habits small { display: block; overflow: hidden; margin-top: 1px; font: 10px var(--term-mono); color: var(--term-dim); white-space: nowrap; text-overflow: ellipsis; }
+.desk-habits dd.desk-warn { color: var(--term-amber); }
+.desk-habits dd.desk-live { color: var(--term-accent); }
+@container cell (max-height: 200px) { .desk-habits small { display: none; } }
 
 /* ShareBar: one stacked bar for how a whole splits, legend under it. */
 .share-bar { padding: 8px 10px; }
@@ -340,7 +347,6 @@
 .term-spark-axis { display: flex; justify-content: space-between; font: 9px/1 var(--term-mono); color: var(--term-dim); }
 .inframe-people-spark { padding: 2px 10px 4px; }
 
-.metric-card--muted { opacity: 0.72; }
 .panel-subhead { margin: 0; padding: 6px 10px 2px; font: 600 10px/1.2 var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); text-transform: uppercase; }
 .sub-card { margin-top: 6px; border-top: 1px solid var(--term-line); padding-top: 4px; }
 .partial-body-hint { margin: 2px 10px 4px; }
@@ -442,9 +448,8 @@
 .regular-meta { display: grid; text-align: right; font: 11px var(--term-mono); color: var(--term-muted); }
 .regular-history { font-size: 10px; color: var(--term-dim); }
 
-/* ── Thermal/fluid canvas, 3D pose mirror, privacy blur ── */
+/* ── 3D pose mirror, privacy blur ── */
 .live-feed--blur { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.fluid-canvas { display: block; width: 100%; max-width: 210px; aspect-ratio: 16 / 9; margin-inline: auto; border-radius: 4px; background: #05070a; }
 .pose-3d-canvas { display: block; width: 100%; height: 84px; border-radius: 4px; background: var(--term-panel-2); }
 
 /* Session timeline (Session panel): one strip per signal on a shared minute clock, newest at the right. */
@@ -457,7 +462,6 @@
 .tl-strip--cyan rect { fill: var(--term-cyan); }
 .tl-strip--amber rect { fill: var(--term-amber); }
 .tl-strip--green rect { fill: var(--term-green); }
-.tl-strip--light rect { fill: var(--term-muted); }
 .tl-tick { fill: var(--term-dim); }
 .tl-tick--caption, .tl-tick--moment { fill: var(--term-cyan); }
 .tl-tick--speech { fill: var(--term-green); }

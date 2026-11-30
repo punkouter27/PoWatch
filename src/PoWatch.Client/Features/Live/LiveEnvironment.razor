@@ -48,27 +48,10 @@
         @if (Data is { } env)
         {
             <FactRow Test="env-facts" Facts="@([
-                new("Light switches", env.LightCurve.Count > 0 ? env.Switches.Count.ToString(CultureInfo.InvariantCulture) : null, LastSwitch(env)),
                 new("Sunrise", env.SunriseUtc is { } rise ? DisplayText.LocalTime(rise) : null, "Today's sunrise where you are"),
                 new("Sunset", env.SunsetUtc is { } set ? DisplayText.LocalTime(set) : null, "Today's sunset where you are"),
                 new("Captions", env.CaptionCount > 0 ? env.CaptionCount.ToString(CultureInfo.InvariantCulture) : null, "How many times the scene was described in words this session"),
             ])" />
-            @* When the light changed, which the curve above shows only as a step. *@
-            @if (env.Switches.Count > 0)
-            {
-                <p class="live-census" data-test="env-switches" title="When the room's lights went on or off this session">
-                    <span class="live-heat-label">LIGHTS</span>
-                    @for (var i = 0; i < Math.Min(4, env.Switches.Count); i++)
-                    {
-                        var sw = env.Switches[env.Switches.Count - 1 - i];
-                        @if (i > 0)
-                        {
-                            <span aria-hidden="true"> · </span>
-                        }
-                        <span>@(sw.On ? "on" : "off") <b>@DisplayText.LocalTime(sw.AtUtc)</b></span>
-                    }
-                </p>
-            }
             @if (env.Words.Count > 0)
             {
                 <p class="live-census env-words" data-test="env-words" title="Click a word to filter Narration">
@@ -98,7 +81,7 @@
         }
         else if (!HasReadings && !HasHistory)
         {
-            <p class="term-empty" data-test="env-empty">Light level and when the lights switch, ambient sounds and caption themes appear here once watching begins.</p>
+            <p class="term-empty" data-test="env-empty">Light level, ambient sounds and caption themes appear here once watching begins.</p>
         }
     </ChildContent>
 </TerminalPanel>
@@ -114,10 +97,6 @@
         if (Sensing.IsRunning && L.LightMinutes.Points.Count > 1) return L.LightMinutes.Points;
         return Data?.LightCurve.Select(p => p.Luminance).ToList() ?? [];
     }
-
-    private static string? LastSwitch(EnvironmentStatsDto env) => env.Switches.Count == 0
-        ? "The lights have not been switched this session"
-        : $"Lights last switched {(env.Switches[^1].On ? "on" : "off")} at {DisplayText.LocalTime(env.Switches[^1].AtUtc)}";
 
     private bool HasReadings => Sensing.IsRunning && (L.Light is not null || !string.IsNullOrEmpty(L.LastSound) || Sensing.Listening);
 

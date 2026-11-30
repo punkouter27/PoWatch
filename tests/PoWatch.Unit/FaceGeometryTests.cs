@@ -122,19 +122,13 @@ public sealed class FaceGeometryTests
     }
 
     [Fact]
-    public void Too_few_landmarks_scores_nothing()
+    public void Too_few_or_broken_landmarks_score_nothing()
     {
         var shortOfALandmark = Face().Take((FaceGeometry.Points * FaceGeometry.ValuesPerPoint) - 2).ToArray();
-
-        Assert.Null(FaceGeometry.Read(shortOfALandmark));
-    }
-
-    [Fact]
-    public void A_broken_landmark_scores_nothing()
-    {
         var broken = Face();
         broken[33 * 2] = double.NaN;
 
+        Assert.Null(FaceGeometry.Read(shortOfALandmark));
         Assert.Null(FaceGeometry.Read(broken));
     }
 

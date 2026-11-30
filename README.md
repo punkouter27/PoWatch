@@ -13,6 +13,9 @@ locally), and rolled up into minute/hour/day/all-time stats.
 
 PoWatch observes; it does not identify or converse. Recurring people, pets and objects are recognised
 only by look and stay anonymous ("Person 3", "Cat 1"): nothing names them and nothing prompts you to.
+Face readings stop at what the camera can see. The app never guesses ethnicity or race,
+trustworthiness, criminality or intelligence, sexual orientation, or health (illness, pregnancy,
+disability, drinking) from a face, on the device or anywhere else.
 There is no Ask box: the app tells you what happened, it does not answer questions (since 2026-11-23).
 
 ### Phone sensor (`src/PoWatch.Mobile`)

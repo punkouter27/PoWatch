@@ -25,13 +25,8 @@ public sealed partial class Live
 
     /// <summary>Set when the grid changed shape, so the camera is docked again over its (moved or new) slot.</summary>
     private bool _layoutChanged;
-    private ElementReference _demoCanvas;
-    private bool _demoEffects;
-    private bool _effectsMounted;
     private bool _peopleHeat;
     private string _spaceMode = "motion";
-    private ElementReference _fluidCanvas;
-    private bool _fluidMounted;
     private int _pickedCell = -1;
     private bool _showBoxes = true;
     private bool _showFaces = true;
@@ -42,7 +37,6 @@ public sealed partial class Live
     private string _narrationSearch = string.Empty;
     private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
-    private IReadOnlyList<double> _visitsTrend = [];
     private DotNetObjectReference<Live>? _self;
     private bool _starting;
     private bool _firstRun;
@@ -142,25 +136,6 @@ public sealed partial class Live
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var showEffects = _demoEffects && (!Sensing.IsRunning || L.Demo);
-        if (showEffects != _effectsMounted)
-        {
-            _effectsMounted = showEffects;
-            if (showEffects) await JS.TryInvokeVoidAsync("powatchDemo.mount", _demoCanvas);
-            else await JS.TryInvokeVoidAsync("powatchDemo.release");
-        }
-        var wantFluid = _spaceMode is "thermal" or "fluid";
-        if (wantFluid != _fluidMounted)
-        {
-            _fluidMounted = wantFluid;
-            if (wantFluid) await JS.TryInvokeVoidAsync("powatchFluid.mount", _fluidCanvas, _spaceMode);
-            else await JS.TryInvokeVoidAsync("powatchFluid.release");
-        }
-        else if (wantFluid)
-        {
-            await JS.TryInvokeVoidAsync("powatchFluid.update", L.Heat.Select(v => (double)v).ToArray(), _spaceMode);
-        }
-
         if (firstRender)
         {
             _self = DotNetObjectReference.Create(this);
@@ -180,14 +155,10 @@ public sealed partial class Live
         await StartAsync(demo: mode == "demo");
     }
 
-    private void ToggleDemoEffects() => _demoEffects = !_demoEffects;
-
-    private async Task SetSpaceModeAsync(string mode)
+    private void SetSpaceMode(string mode)
     {
         _spaceMode = mode;
         _peopleHeat = mode == "people";
-        if (mode is "thermal" or "fluid" && _fluidMounted)
-            await JS.TryInvokeVoidAsync("powatchFluid.update", L.Heat.Select(v => (double)v).ToArray(), mode);
     }
 
     private static string OnOff(bool on) => on ? "ON" : "OFF";
@@ -366,7 +337,6 @@ public sealed partial class Live
         (_presence, _space, _patterns, _objects) = (presence.Result, space.Result, patterns.Result, objects.Result);
         // Derived once per refresh, not once per render.
         _occupancyTrend = _presence?.Series.Select(p => p.Occupancy).TakeLast(120).ToList() ?? [];
-        _visitsTrend = _presence?.Series.Select(p => (double)p.Visits).TakeLast(120).ToList() ?? [];
         await InvokeAsync(StateHasChanged);
     }
 
@@ -435,8 +405,6 @@ public sealed partial class Live
 
     public async ValueTask DisposeAsync()
     {
-        await JS.TryInvokeVoidAsync("powatchDemo.release");
-        await JS.TryInvokeVoidAsync("powatchFluid.release");
         Sensing.Changed -= OnSensingChanged;
         Feed.Changed -= OnStatsChanged;
         LiveHeader.Changed -= OnLiveHeaderChanged;

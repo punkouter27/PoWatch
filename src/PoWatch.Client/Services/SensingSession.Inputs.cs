@@ -15,13 +15,17 @@ namespace PoWatch.Client.Services;
 /// </summary>
 public sealed partial class SensingSession
 {
-    /// <summary>A second of loudness from the microphone (audio-layer.js), in [0, 1].</summary>
+    /// <summary>
+    /// A second of loudness from the microphone (audio-layer.js), in [0, 1], and the share of that second
+    /// that sounded like a voice (for talking time, <see cref="DeskHabits.OnSound"/>).
+    /// </summary>
     [JSInvokable]
-    public void OnSoundLevel(double mean, double max)
+    public void OnSoundLevel(double mean, double max, double voiced)
     {
         if (!IsRunning || Paused) return;
         _batcher.AddSound(time.GetUtcNow(), mean, max);
         Live.RecordSoundLevel(mean);
+        Desk.OnSound(DeskSeconds, voiced);
     }
 
     /// <summary>Words the speech model heard, starting at <paramref name="atIso"/>, with the speaker's voice embedding (JSON), if one was taken.</summary>

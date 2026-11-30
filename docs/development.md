@@ -132,6 +132,14 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   the on-device inference engine and the pipeline counters. Browser errors post to `/api/diag/client-error`.
   The boot probe is `GET /api/diag/boot`; nothing on the server may map `/diag` itself. There is no `/system`
   page or `/api/diagnostics` route any more.
+- **Desk habits (2026-11-30).** `DeskHabits` (Shared) adds up, for the best-seen face of each frame: focus
+  time and the longest focused stretch (glances under 10 s kept), time too close to the screen, time with the
+  head pitched down, tiredness (yawns from the jaw-open blendshape, eyes-closed share over five minutes) and
+  talking time with calls (microphone speech while the mouth moves vs. while it does not). `SensingSession.Desk.cs`
+  feeds it; `audio-layer.js` sends each second's voiced share with its loudness. Like body readings it is held
+  for the session only and never stored or sent. It shows as `DeskHabitsRow` in This session and as the FOCUS
+  and TALK rows of the session timeline (motion, sound and light have their own panels). Movement map keeps
+  MOTION and PEOPLE; the decorative demo effects and the visits-per-hour, comings and light-switch counts are gone.
 - **Panel names and the camera bar (2026-11-30).** Panel titles live only in `LivePanels.All` (Shared); each
   panel's title bar reads `LivePanels.Title(id)`. The camera's overlay toggles (boxes, faces, pose, blur, speak
   alerts) sit in one View menu (`cam-view-menu`); its title bar keeps Pause and Expand.

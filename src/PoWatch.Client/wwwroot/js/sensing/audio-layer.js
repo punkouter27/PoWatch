@@ -3,7 +3,7 @@
 // back as words; a loud moment that is not speech goes to the sound classifier and comes back as a label.
 // All of it runs in audio-worker.js on this machine. The audio itself is never stored or sent: only the
 // loudness, the words (with a voice embedding, matched to a regular in the browser) and the labels reach
-// SensingSession (OnSoundLevel, OnHeard, OnSound).
+// SensingSession (OnSoundLevel with its voiced share, OnHeard, OnSound).
 (function () {
   'use strict';
 
@@ -86,6 +86,7 @@
     const zcr = crossings / Math.max(1, chunk.length);
     const voiceLike = loud >= SPEECH_ON && zcr >= 0.015 && zcr <= 0.30;
     s.levels.push(loud);
+    if (voiceLike) s.voiced += 1;
 
     // The last second and a half, for the sound classifier and the speech pre-roll.
     s.recent.push(chunk);
@@ -117,8 +118,11 @@
     if (!s || s.levels.length === 0) return;
     const mean = s.levels.reduce((a, b) => a + b, 0) / s.levels.length;
     const max = Math.max(...s.levels);
+    // The share of this second that sounded like a voice: talking time (SensingSession.Desk.cs).
+    const voiced = s.voiced / s.levels.length;
     s.levels = [];
-    s.dotnet.invokeMethodAsync('OnSoundLevel', mean, max).catch(() => { });
+    s.voiced = 0;
+    s.dotnet.invokeMethodAsync('OnSoundLevel', mean, max, voiced).catch(() => { });
   }
 
   /** Opens the microphone; resolves to 'OK' or a reason it could not listen. */
@@ -161,7 +165,7 @@
       return 'No microphone could be opened.';
     }
     state = {
-      dotnet, stream, context, processor, levels: [], recent: [], recentSamples: 0, speech: null,
+      dotnet, stream, context, processor, levels: [], voiced: 0, recent: [], recentSamples: 0, speech: null,
       classifying: false, lastClassify: 0, lastLabel: null, lastLabelAt: 0,
       timer: setInterval(report, 1000),
     };

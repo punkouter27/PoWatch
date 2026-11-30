@@ -96,6 +96,7 @@ public sealed partial class SensingSession
     {
         if (s_faces is not { IsRunning: true, Paused: false } session) return;
         session._faces.OnLandmarks(slots, meshes);
+        session.FeedDeskFaces(session._faces.LastFrame);
         var faces = session._faces.InView;
         var activeSlots = faces.Select(f => f.Slot).ToHashSet();
         foreach (var gone in session._personBySlot.Keys.Where(s => !activeSlots.Contains(s)).ToList())
@@ -118,6 +119,7 @@ public sealed partial class SensingSession
     {
         if (s_faces is not { IsRunning: true, Paused: false } session) return;
         session._faces.OnBlendshapes(slots, values);
+        session.FeedDeskJaw(slots, values);
     }
 
     /// <summary>Forehead and cheek colour samples for the experimental heart rate (<see cref="FaceReadings.OnPulse"/>).</summary>

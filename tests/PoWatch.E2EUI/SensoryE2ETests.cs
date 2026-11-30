@@ -6,41 +6,28 @@ namespace PoWatch.E2EUI;
 public sealed class SensoryE2ETests(PlaywrightFixture fixture)
 {
     [E2EFact]
-    public async Task Demo_flow_renders_and_releases_without_leaving_a_canvas_or_animation_running()
+    public async Task A_running_session_shows_the_desk_habits_row_and_the_room_panels_drop_their_extras()
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
-        await page.GetByTestId("demo-effects").ClickAsync();
-        await page.WaitForFunctionAsync("""
-            () => ['webgpu', 'canvas'].includes(document.querySelector('.demo-flow')?.dataset.renderer)
-                && [...document.querySelectorAll('.demo-flow')].some(c => !c.hidden && c.width > 300)
-            """);
-        var gpuAvailable = await page.EvaluateAsync<bool>("async () => !!(await navigator.gpu?.requestAdapter())");
-        if (gpuAvailable)
-            await Assertions.Expect(page.Locator(".demo-flow")).ToHaveAttributeAsync("data-renderer", "webgpu");
-        await page.GetByTestId("demo-effects").ClickAsync();
-        await Assertions.Expect(page.Locator(".demo-flow")).ToHaveCountAsync(1);
-        await Assertions.Expect(page.Locator(".demo-flow")).ToHaveAttributeAsync("data-renderer", "off");
-
-        await page.GetByTestId("demo-effects").ClickAsync();
-        await page.GetByTestId("nav-journal").ClickAsync();
-        await page.ExpectSectionAsync("JOURNAL");
-        await Assertions.Expect(page.Locator(".demo-flow")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("desk-habits")).ToHaveCountAsync(0);
+        await page.StartDemoAsync();
+        var desk = page.GetByTestId("desk-habits");
+        await Assertions.Expect(desk).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        foreach (var fact in new[] { "desk-focus", "desk-distance", "desk-neck", "desk-tired", "desk-talking" })
+            await Assertions.Expect(desk.GetByTestId(fact)).ToBeAttachedAsync();
+        // The synthetic demo has no face: every habit waits for one rather than inventing a number.
+        await Assertions.Expect(desk.GetByTestId("desk-focus")).ToContainTextAsync("Waiting for a face");
+        // Movement map keeps MOTION and PEOPLE only; the camera has no decorative effects any more.
+        await Assertions.Expect(page.GetByTestId("space-thermal")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("space-fluid")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.Locator(".demo-flow, [data-test=demo-effects]")).ToHaveCountAsync(0);
         await page.AssertNoBlazorErrorAsync();
     }
 
     [E2EFact]
-    public async Task Reduced_motion_uses_a_static_canvas_and_drawers_close_without_trapping_focus()
+    public async Task Drawers_close_without_trapping_focus()
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
-        await page.EmulateMediaAsync(new() { ReducedMotion = ReducedMotion.Reduce });
-        await page.GetByTestId("demo-effects").ClickAsync();
-        await page.WaitForFunctionAsync("""
-            () => document.querySelector('.demo-flow')?.dataset.renderer === 'canvas'
-                && [...document.querySelectorAll('.demo-flow')].some(c => !c.hidden && c.width > 300)
-            """);
-        var image = await page.Locator(".demo-flow:not([hidden])").EvaluateAsync<string>("c => c.toDataURL()");
-        await page.WaitForTimeoutAsync(250);
-        Assert.Equal(image, await page.Locator(".demo-flow:not([hidden])").EvaluateAsync<string>("c => c.toDataURL()"));
 
         // The bell's drawer closes on Escape, every time (the gear is a link to /settings, not a drawer).
         await page.GetByTestId("tray-toggle").ClickAsync();

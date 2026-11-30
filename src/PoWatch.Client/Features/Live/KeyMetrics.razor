@@ -1,6 +1,6 @@
 @using PoWatch.Shared.Services
-@* Live's session at a glance: the session timeline (every signal on one minute clock), then the headline
-   numbers. Comparisons with your usual day (anomaly chips, weekday toggle, day shape, rhythm, trend) appear
+@* Live's session at a glance: the session timeline (every signal on one minute clock), the desk habits of
+   the person in front of the camera (DeskHabitsRow), then the headline numbers. Comparisons with your usual day (anomaly chips, weekday toggle, day shape, rhythm, trend) appear
    only once a few earlier days have been watched; until then the title bar says how far along that is. *@
 
 <TerminalPanel Title="@LivePanels.Title("metrics")" Class="@(Unusual ? "cell-metrics panel-alert" : "cell-metrics")" Test="live-metrics" Flush="true">
@@ -16,6 +16,7 @@
     </Aside>
     <ChildContent>
         <SessionTimeline />
+        <DeskHabitsRow />
         <div class="metric-cards">
             <RadzenCard class="metric-card" data-test="metric-occupancy">
                 <StatCell Label="Occupancy" Value="@DisplayText.Percent(Presence?.Occupancy)"
@@ -30,30 +31,6 @@
                            AverageLabel="@(OccupancyTrend.Count > 0 ? $"1m avg {OccupancyTrend.Average():P0}" : null)"
                            Label="Occupancy per minute over the session" />
             </RadzenCard>
-            @if (!RateTooEarly)
-            {
-                <RadzenCard class="metric-card">
-                    <StatCell Label="Visits per hour" Value="@DisplayText.Number(Presence?.VisitsPerHour, "0.0")"
-                              Hint="@(HasBaseline ? $"Usual {DisplayText.Number(Anomaly("visits/hour")?.Mean, "0.0")}" : "Arrivals per hour this session")">
-                        @if (HasBaseline)
-                        {
-                            <ZChip Z="@Anomaly("visits/hour")?.Z" Today="@Presence?.VisitsPerHour" Mean="@Anomaly("visits/hour")?.Mean" />
-                        }
-                    </StatCell>
-                    <Sparkline Values="@VisitsTrend" Cyan="true"
-                               Average="@(VisitsTrend.Count > 0 ? VisitsTrend.Average() : null)"
-                               AverageLabel="@(VisitsTrend.Count > 0 ? $"1m avg {VisitsTrend.Average():0.0}" : null)"
-                               Label="Visits per minute over the session" />
-                </RadzenCard>
-            }
-            else if (Presence is not null)
-            {
-                var minsLeft = Math.Max(1, (int)Math.Ceiling((600 - Presence.SecondsObserved) / 60.0));
-                <RadzenCard class="metric-card metric-card--muted" data-test="metric-visits-pending">
-                    <StatCell Label="Visits per hour" Value="—"
-                              Hint="@($"Settling · ready in {minsLeft}m")" />
-                </RadzenCard>
-            }
             @if (HasBaseline && Patterns is { TodayProfile.Count: 24 } day && ActiveBaseline is { Count: 24 } baseline && baseline.Any(v => v > 0))
             {
                 <RadzenCard class="metric-card" data-test="metric-day-shape">
@@ -90,14 +67,10 @@
     private static readonly string[] DayAxis = ["00:00", "12:00", "23:00"];
     private bool _sameWeekday;
 
-    /// <summary>Visits an hour from a few minutes (342/h after 55 s) says nothing; the row waits for ten.</summary>
-    private bool RateTooEarly => Presence is null || Presence.SecondsObserved < 600;
-
     [Parameter, EditorRequired] public string Range { get; set; } = "today";
     [Parameter] public PresenceStatsDto? Presence { get; set; }
     [Parameter] public PatternStatsDto? Patterns { get; set; }
     [Parameter] public IReadOnlyList<double> OccupancyTrend { get; set; } = [];
-    [Parameter] public IReadOnlyList<double> VisitsTrend { get; set; } = [];
 
     private bool HasWeekdayBaseline => Patterns is { HourByWeekday.Count: 7 } p && p.HourByWeekday[(int)DateTime.Now.DayOfWeek].Count == 24 && p.HourByWeekday[(int)DateTime.Now.DayOfWeek].Any(v => v > 0);
     private bool SameWeekday => _sameWeekday && HasWeekdayBaseline;
@@ -108,8 +81,8 @@
     /// <summary>Enough earlier days watched for "usual" to mean something (<see cref="Baseline"/>).</summary>
     private bool HasBaseline => Baseline.Ready(Patterns);
 
-    /// <summary>Occupancy, or visits once the rate is shown, is 2σ or more from usual: the panel lights up.</summary>
-    private bool Unusual => HasBaseline && (ZChip.IsUnusual(Anomaly("occupancy")?.Z) || (!RateTooEarly && ZChip.IsUnusual(Anomaly("visits/hour")?.Z)));
+    /// <summary>Occupancy is 2σ or more from usual: the panel lights up.</summary>
+    private bool Unusual => HasBaseline && ZChip.IsUnusual(Anomaly("occupancy")?.Z);
 
     private static string RhythmWord(double r) => r >= 0.8 ? "typical" : r >= 0.4 ? "loose" : r >= 0 ? "off-beat" : "flipped";
 

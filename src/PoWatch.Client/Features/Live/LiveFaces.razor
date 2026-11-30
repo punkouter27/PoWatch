@@ -162,6 +162,7 @@
             }
         }
         <p class="term-stat-hint">Beauty is the classical canon (symmetry, thirds, fifths, φ) read from landmarks. Age, presentation &amp; mood are model estimates and can be biased by lighting, makeup and ethnicity. Heart rate is experimental (skin colour changes; needs good light and a still head). Session aggregates may be saved to your Journal; raw face descriptors never leave this device.</p>
+        <p class="term-stat-hint" data-test="faces-never-inferred">Never inferred: ethnicity or race, trustworthiness, criminality or intelligence, sexual orientation, or health (illness, pregnancy, disability, drinking).</p>
     </ChildContent>
 </TerminalPanel>
 
@@ -289,9 +290,10 @@
         if (face.AgeBand is { } age) parts.Add(string.Create(ic, $"age {age} ({face.AgeConfidence * 100:0}%)"));
         if (face.Readings > 0)
         {
-            parts.Add(face.Presentation is { } presentation
-                ? string.Create(ic, $"{presentation}-presenting ({face.PresentationConfidence * 100:0}%)")
-                : "presentation unclear");
+            // The model's split, not a verdict: someone in between reads as in between (an appearance guess, not gender).
+            parts.Add(face.MaleLookingShare is { } male
+                ? string.Create(ic, $"looks {male * 100:0}% male · {(1 - male) * 100:0}% female")
+                : "appearance unclear");
         }
         return string.Join(" · ", parts);
     }

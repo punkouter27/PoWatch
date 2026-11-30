@@ -36,7 +36,8 @@ public sealed record FaceReadout(
     double? EmotionConfidence = null,
     IReadOnlyList<double>? EmotionMix = null,
     double? Mood = null,
-    double? HeartRateBpm = null)
+    double? HeartRateBpm = null,
+    double? MaleLookingShare = null)
 {
     /// <summary>Mean of the φ, thirds and fifths proportion scores (0–1); null before any was read.</summary>
     public double? Proportions
@@ -84,6 +85,7 @@ public sealed class FaceReadings
 
     private readonly FaceLabeler _labeler = new(DescriptorMatchDistance);
     private readonly SortedDictionary<int, Face> _faces = [];
+    private readonly List<(int Slot, FaceFrameMetrics Metrics)> _lastFrame = [];
 
     public int Labelled => _labeler.Count;
     public bool HasRead { get; private set; }
@@ -91,10 +93,14 @@ public sealed class FaceReadings
     public IReadOnlyList<FaceReadout> InView =>
         [.. _faces.Select(pair => pair.Value.Readout(pair.Key))];
 
+    /// <summary>The last landmark frame's per-face metrics, by slot (faces whose mesh could be analysed).</summary>
+    public IReadOnlyList<(int Slot, FaceFrameMetrics Metrics)> LastFrame => _lastFrame;
+
     public void OnLandmarks(IReadOnlyList<double> slots, IReadOnlyList<double> meshes)
     {
         ArgumentNullException.ThrowIfNull(slots);
         ArgumentNullException.ThrowIfNull(meshes);
+        _lastFrame.Clear();
         var seen = new HashSet<int>();
         for (var i = 0; i < slots.Count; i++)
         {
@@ -108,6 +114,7 @@ public sealed class FaceReadings
             if (metrics is { } m)
             {
                 face.ObserveMetrics(m);
+                _lastFrame.Add((slot, m));
                 // Pose- and neutral-mouth-gated, roll-aligned Beauty scoring (falls back on first frame so a score appears promptly).
                 var allowBeauty = face.Beauty is null || (m.IsFrontal && m.IsNeutralMouth);
                 if (allowBeauty && m.AlignedIbug68 is { } aligned && FaceGeometry.Read(aligned) is { } score)
@@ -396,7 +403,10 @@ public sealed class FaceReadings
                 emotionP,
                 _emotion is null ? null : [.. _emotion.Select(p => Math.Round(p, 3))],
                 mood,
-                Pulse.Bpm);
+                Pulse.Bpm,
+                // The presentation model's mean over every reading: how male- vs. female-looking the face
+                // reads (0 female-looking, 1 male-looking). An appearance guess, not gender.
+                Presentation.Expected([0.0, 1.0]) is { } maleLooking ? Math.Round(maleLooking, 2) : null);
         }
     }
 

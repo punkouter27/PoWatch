@@ -37,8 +37,6 @@ details > :not(summary) { animation: fx-pop 180ms var(--spring-soft); }
 }
 .live-box[data-uncertain="true"] { border-style: dashed; box-shadow: none; }
 .live-box > span { transition: background-color 160ms; }
-.demo-flow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.65; }
-.demo-effects { position: absolute; right: 8px; top: 8px; z-index: 4; }
 .live-standby :is(p, ol) { text-shadow: 0 1px 5px #000, 0 0 12px #000; }
 .dash { animation: none; }
 ::view-transition-old(root) { animation: polish-out 100ms ease-in both; }

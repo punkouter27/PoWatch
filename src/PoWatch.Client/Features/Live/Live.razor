@@ -77,14 +77,6 @@
                                     @* The camera element itself lives in the layout and is docked over this slot. *@
                                     <div class="live-stage">
                                         <div class="live-feed @(_privacyBlur ? "live-feed--blur" : null)" @ref="_slot">
-                                            @if (!Sensing.IsRunning || L.Demo)
-                                            {
-                                                <canvas class="demo-flow" @ref="_demoCanvas" aria-hidden="true"></canvas>
-                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button demo-effects" aria-pressed="@(_demoEffects ? "true" : "false")"
-                                                        Click="ToggleDemoEffects" data-test="demo-effects" title="Decorative simulation, not measured motion">
-                                                    Effects @(_demoEffects ? "on" : "off")
-                                                </RadzenButton>
-                                            }
                                             @if (Sensing.IsRunning && !Sensing.Paused && _showBoxes)
                                             {
                                                 @foreach (var track in L.Tracks)
@@ -146,7 +138,7 @@
                             </TerminalPanel>
                             break;
                         case "metrics":
-                            <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" VisitsTrend="@_visitsTrend" />
+                            <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
                             break;
                         case "inframe":
                             <InFrame Objects="@_objects" Presence="@_presence" />
@@ -168,10 +160,8 @@
                             <TerminalPanel Title="@LivePanels.Title("space")" Class="cell-heat" Test="live-motion-grid">
                                 <Aside>
                                     <span class="space-switch" role="group" aria-label="Which heat to show">
-                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "motion" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "motion" ? "true" : "false")" Click='() => SetSpaceModeAsync("motion")' data-test="space-motion">MOTION</RadzenButton>
-                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "people" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "people" ? "true" : "false")" Click='() => SetSpaceModeAsync("people")' data-test="space-people">PEOPLE</RadzenButton>
-                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "thermal" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "thermal" ? "true" : "false")" Click='() => SetSpaceModeAsync("thermal")' data-test="space-thermal">THERMAL</RadzenButton>
-                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "fluid" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "fluid" ? "true" : "false")" Click='() => SetSpaceModeAsync("fluid")' data-test="space-fluid">FLUID</RadzenButton>
+                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "motion" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "motion" ? "true" : "false")" Click='() => SetSpaceMode("motion")' data-test="space-motion">MOTION</RadzenButton>
+                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "people" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "people" ? "true" : "false")" Click='() => SetSpaceMode("people")' data-test="space-people">PEOPLE</RadzenButton>
                                     </span>
                                 </Aside>
                                 <ChildContent>
@@ -180,11 +170,7 @@
                                         <div class="live-heat-mid">
                                             <span class="heat-edge heat-edge--side" aria-hidden="true">L</span>
                                             <div class="live-heat">
-                                                @if (_spaceMode is "thermal" or "fluid")
-                                                {
-                                                    <canvas class="fluid-canvas" @ref="_fluidCanvas" aria-label="Room motion thermal and fluid field"></canvas>
-                                                }
-                                                else if (_spaceMode == "people")
+                                                @if (_spaceMode == "people")
                                                 {
                                                     <HeatGrid Values="@(_space?.PresenceHeat ?? [])" Label="Where tracked people and animals were centred today" Backdrop="@SpaceBackdrop"
                                                               Selected="@_pickedCell" OnCellClick="PickSpaceCell"
