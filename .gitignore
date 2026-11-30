@@ -105,3 +105,6 @@ __queuestorage__/
 
 # Before/after UI screenshots are local review aids, not source
 SCREENSHOTS/
+
+# MSBuild SDK-resolver leftovers and other scratch files
+*.tmp

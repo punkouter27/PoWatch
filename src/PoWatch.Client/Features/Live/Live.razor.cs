@@ -190,6 +190,8 @@ public sealed partial class Live
             await JS.TryInvokeVoidAsync("powatchFluid.update", L.Heat.Select(v => (double)v).ToArray(), mode);
     }
 
+    private static string OnOff(bool on) => on ? "ON" : "OFF";
+
     private async Task ToggleVoiceAlertsAsync()
     {
         _voiceAlerts = !_voiceAlerts;

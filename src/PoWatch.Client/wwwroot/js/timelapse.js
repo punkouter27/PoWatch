@@ -26,11 +26,8 @@
 
   /** Saves the current frame of `video` and prunes days past the keep window. Best-effort. */
   async function capture(video) {
-    if (!video || video.readyState < 2 || !video.videoWidth) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.min(WIDTH, video.videoWidth);
-    canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
-    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const canvas = window.powatchFrame.canvas(video, WIDTH);
+    if (!canvas) return;
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.7));
     if (!blob) return;
 

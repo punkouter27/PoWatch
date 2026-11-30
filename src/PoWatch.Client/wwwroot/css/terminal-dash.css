@@ -81,6 +81,11 @@
 .dash-grid .term-skeleton { height: auto !important; }
 .dash-grid .term-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dash-grid .cell-env .term-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Room insights is a flush panel, so its stats bring their own inset, and the sound column (label, word,
+   meter, sparkline) stacks and shrinks with the cell instead of running past its edge. */
+.cell-env > .term-panel-body > .term-stats { padding: 7px 9px; }
+.cell-env .term-stat { min-width: 0; }
+.cell-env [data-test="metric-sound"] { display: flex; flex-direction: column; overflow: hidden; }
 .dash-grid .term-stats .term-stat-hint { display: block; }
 
 /* A cell is a third of the window, so everything inside starts one size down: the same rows, read as a
@@ -102,9 +107,15 @@
 .dash-grid .fact dd { font-size: 13px; }
 .dash-grid .env-words .word-chip { margin: 1px 3px 1px 0; padding: 0 5px; }
 .dash-grid .term-empty { padding: 8px 4px; }
-/* The camera fills its cell instead of holding a 16:9 box, so a short middle row does not overflow. */
-.dash-grid .live-stage { display: grid; height: 100%; min-height: 0; }
-.dash-grid .live-feed { height: 100%; min-height: 0; aspect-ratio: auto; }
+/* The camera box takes the camera's own shape (--cam-ar, set by feed-dock.js from the video's size) and
+   fits inside its cell, letterboxed, so the picture is never cropped and overlays line up with it. */
+.dash-grid .live-stage { display: grid; place-items: center; height: 100%; min-height: 0; container-type: size; }
+.dash-grid .live-feed {
+    width: min(100cqw, 100cqh * var(--cam-ar, 1.7778));
+    height: auto;
+    min-height: 0;
+    aspect-ratio: var(--cam-ar, 1.7778);
+}
 
 /* No cell ever shows a scrollbar: a panel fits what it was given and the least important rows step out as
    the cell gets smaller, so what is on screen is always the whole of it. Whatever still runs out of room
@@ -233,12 +244,8 @@
     .metric-card .term-spark { display: none; }
     .term-stat-value, .metric-card .term-stat-value { font-size: 13px; }
 }
-/* The camera keeps its toggles in a narrow cell, but only the ones that matter at a glance. */
-@container cell (max-width: 300px) {
-    .live-camera [data-test="cam-toggle-pose"], .live-camera [data-test="cam-toggle-tts"] { display: none; }
-}
+/* A very narrow camera cell keeps its corner readout small. */
 @container cell (max-width: 200px) {
-    .live-camera .space-switch { display: none; }
     .live-hud { font-size: 9px; padding: 1px 5px; top: 4px; left: 4px; }
 }
 
@@ -389,6 +396,17 @@
 
 .cam-ctrl { padding: 1px 6px; font: 10px var(--term-mono); color: var(--term-muted); border: 1px solid var(--term-line); border-radius: 3px; }
 .cam-ctrl.on, .cam-ctrl:hover { color: var(--term-text); border-color: var(--term-accent); }
+/* The View menu opens inside the camera panel (the panel clips what leaves it): the menu and the title bar
+   are static, so the list is placed against the panel itself, just under the title bar. */
+.live-camera > .term-panel-head, .export-menu.cam-view-menu { position: static; }
+.cam-view-menu > summary { list-style: none; cursor: pointer; }
+.export-menu-items.cam-view-items { top: 26px; right: 6px; min-width: 190px; box-sizing: border-box; max-height: calc(100% - 32px); overflow-y: auto; }
+/* The camera <video> is a fixed layer over the stage (feed-dock.js), above the grid's cells, which each form
+   their own stacking context (container queries). While the View menu is open its cell rises above the video
+   so the list is on top, and the stage behind the video turns see-through so the picture still shows. */
+.live-slot:has(.cam-view-menu[open]) { position: relative; z-index: 2; }
+.live-slot:has(.cam-view-menu[open]) :is(.live-camera.term-panel, .live-camera .term-panel-body, .live-stage, .live-feed) { background: transparent; }
+.live-slot:has(.cam-view-menu[open]) .live-camera > .term-panel-head { background: var(--term-panel); }
 .dash-grid--cam-expanded .live-slot--expanded { grid-column: 1 / -1 !important; grid-row: 1 / -1 !important; grid-area: auto !important; z-index: 12; min-height: 60vh; }
 .live-paused { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: 8px; justify-items: center; background: #05070ae0; color: #fff; font: 600 12px var(--term-mono); letter-spacing: 0.08em; }
 .live-hud-paused { color: var(--term-amber); }

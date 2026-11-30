@@ -95,11 +95,13 @@ Session and day recaps (and their PDFs) are written by a template by default. Se
 paragraph; the numbers always come from the stats, and the template takes over on any timeout, error
 or invented number.
 Pushing to `master` deploys to production through `.github/workflows/deploy.yml` (the only workflow):
-format check, build, Unit and Integration tests, publish, deploy, then wait for `/health/live` to serve
-the pushed commit; a `mobile` job builds the Android client beside it. Run the E2E tiers and
+format check, build, repo checks (hygiene, test caps, the standalone JS tests), Unit and Integration tests,
+publish, deploy, then wait for `/health/live` to serve the pushed commit; a `mobile` job builds the Android
+client beside it, only when the mobile or shared code changed. Run the E2E tiers and
 `scripts/ci-checks.ps1` locally before pushing. Bicep reads
 resource names from `infra/deployment.json`; CI reads the app and resource group from the repo
-variables `AZURE_WEBAPP_NAME` and `AZURE_RESOURCE_GROUP`.
+variables `AZURE_WEBAPP_NAME` and `AZURE_RESOURCE_GROUP`. A subscription owner sets those up once with
+`pwsh infra/ensure-azure-access.ps1` (the app identity's roles, the CI deploy identity, the repo variables).
 
 ## Documentation
 

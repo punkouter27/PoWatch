@@ -45,7 +45,7 @@
 
   /** Measures one frame. Returns null when the video has no frame yet. */
   function sample(video) {
-    if (!video || video.readyState < 2 || !video.videoWidth) return null;
+    if (!window.powatchFrame.hasFrame(video)) return null;
 
     const ctx = context();
     ctx.drawImage(video, 0, 0, WIDTH, HEIGHT);
@@ -140,14 +140,7 @@
 
   /** A highlight snapshot: the current frame as a 640-px-wide JPEG data URL, or null without a frame. */
   function snapshot(video) {
-    if (!video || video.readyState < 2 || !video.videoWidth) return null;
-    const width = Math.min(640, video.videoWidth);
-    const height = Math.round(width * video.videoHeight / video.videoWidth);
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d').drawImage(video, 0, 0, width, height);
-    return canvas.toDataURL('image/jpeg', 0.8);
+    return window.powatchFrame.canvas(video, 640)?.toDataURL('image/jpeg', 0.8) ?? null;
   }
 
   window.powatchPixels = { start, stop, snapshot };

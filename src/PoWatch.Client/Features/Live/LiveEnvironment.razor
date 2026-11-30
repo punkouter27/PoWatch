@@ -4,7 +4,7 @@
 
 @* Always rendered to prevent 3×3 grid jumps: shows live light curve with when the lights went on and off,
    mic level & sound freshness, and clickable Most Said chips that filter Narration. *@
-<TerminalPanel Title="Room insights" Class="cell-env" Test="live-environment" Flush="true">
+<TerminalPanel Title="@LivePanels.Title("environment")" Class="cell-env" Test="live-environment" Flush="true">
     <ChildContent>
         @if (HasReadings)
         {

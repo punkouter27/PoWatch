@@ -147,11 +147,14 @@
     try {
       context = new AudioContext({ sampleRate: RATE });
       const source = context.createMediaStreamSource(stream);
-      // A ScriptProcessor keeps this one file; 4096 samples is a quarter of a second at 16 kHz.
-      processor = context.createScriptProcessor(4096, 1, 1);
-      processor.onaudioprocess = (e) => onChunk(new Float32Array(e.inputBuffer.getChannelData(0)));
+      // The tap runs on the audio thread (mic-tap.worklet.js) and posts 4096-sample chunks, a quarter of
+      // a second at 16 kHz. It outputs nothing, so the microphone is never played back.
+      await context.audioWorklet.addModule(new URL('js/sensing/mic-tap.worklet.js', document.baseURI));
+      // Stopped while the worklet loaded: give the microphone back.
+      if (opening !== _starts) { release(); context.close().catch(() => { }); return 'OK'; }
+      processor = new AudioWorkletNode(context, 'powatch-mic-tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+      processor.port.onmessage = (e) => onChunk(e.data);
       source.connect(processor);
-      processor.connect(context.destination);
     } catch {
       release();
       context?.close().catch(() => { });
@@ -174,6 +177,7 @@
     if (!s) return;
     state = null;
     clearInterval(s.timer);
+    s.processor.port.onmessage = null;
     s.processor.disconnect();
     s.stream.getTracks().forEach((t) => t.stop());
     s.context.close().catch(() => { });

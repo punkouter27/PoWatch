@@ -24,7 +24,7 @@ public sealed class AzuriteWebApplicationFactory : WebApplicationFactory<Program
     /// <summary>The running Azurite container's connection string, for tests that build stores directly.</summary>
     public string StorageConnectionString => _azurite.GetConnectionString();
 
-    async Task IAsyncLifetime.InitializeAsync()
+    async ValueTask IAsyncLifetime.InitializeAsync()
     {
         if (DockerAvailability.SkipReason is not null)
         {
@@ -34,7 +34,8 @@ public sealed class AzuriteWebApplicationFactory : WebApplicationFactory<Program
         await _azurite.StartAsync();
     }
 
-    async Task IAsyncLifetime.DisposeAsync()
+    // xUnit v3's IAsyncLifetime is IAsyncDisposable, which WebApplicationFactory already implements.
+    public override async ValueTask DisposeAsync()
     {
         if (DockerAvailability.SkipReason is null)
         {

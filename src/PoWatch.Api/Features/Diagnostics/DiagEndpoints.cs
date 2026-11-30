@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PoWatch.Application.Contracts;
+using PoWatch.Infrastructure.Runtime;
 using PoWatch.Shared.Models;
 
 namespace PoWatch.Api.Features.Diagnostics;
@@ -80,7 +81,7 @@ internal static class DiagEndpoints
 
         var signedIn = app.MapGroup("/api/diag").WithTags("Diagnostics").RequireAuthorization();
 
-        signedIn.MapGet("/runtime", (IDiagnosticsProvider provider, ILogger<Program> logger) =>
+        signedIn.MapGet("/runtime", (LocalDiagnosticsProvider provider, ILogger<Program> logger) =>
         {
             logger.LogDebug(
                 "Diagnostics runtime request received. TraceId={TraceId}",

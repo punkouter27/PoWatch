@@ -5,7 +5,7 @@
 @inject SensingSession Sensing
 @inject IJSRuntime JS
 
-<TerminalPanel Title="Faces" Class="cell-faces" Test="live-faces" Flush="true">
+<TerminalPanel Title="@LivePanels.Title("faces")" Class="cell-faces" Test="live-faces" Flush="true">
     <Aside>ON DEVICE@(Sensing.FacesLabelled > 0 ? $" · {Sensing.FacesLabelled} LABELLED" : null)</Aside>
     <ChildContent>
         @if (!Sensing.IsRunning)

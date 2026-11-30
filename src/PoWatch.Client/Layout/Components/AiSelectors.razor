@@ -13,9 +13,10 @@
              title="@($"AI & listening · Captions {(Sensing.Captions ? "on" : "off")} · Listening {(Sensing.Listening ? "on" : "off")}")">
         <span class="ai-nav-dot @(Sensing.Captions || Sensing.Listening ? "ai-nav-dot--on" : null)" aria-hidden="true"></span>
         <span>AI</span>
-        @foreach (var pending in _loads.Where(s => s.Phase is "downloading" or "warming" or "lost" or "failed"))
+        @* One short state for every model still coming up; each model's own line is in the dropdown. *@
+        @if (LoadSummary is { } summary)
         {
-            <ModelLoad Status="@pending" Prefix="@(pending.Name switch { "detector" => "Camera", "faces" => "Faces", _ => "Listening" })" />
+            <span class="ai-nav-state @(summary.Bad ? "ai-nav-state--bad" : null)" data-test="ai-load-summary">@summary.Text</span>
         }
         <span aria-hidden="true">▾</span>
     </summary>
@@ -137,6 +138,28 @@
         };
 
     private ModelLoadPayload? Load(string name) => _loads.Find(l => l.Name == name);
+
+    /// <summary>
+    /// The header's one-line state for the models still coming up: a failure or GPU reset first, then the
+    /// downloads as one percentage of all their bytes, then "starting" while they warm up; null when none is.
+    /// </summary>
+    private (string Text, bool Bad)? LoadSummary
+    {
+        get
+        {
+            var pending = _loads.Where(l => l.Phase is "downloading" or "warming" or "lost" or "failed").ToList();
+            if (pending.Count == 0) return null;
+            if (pending.Any(l => l.Phase == "failed")) return ("FAILED", true);
+            if (pending.Any(l => l.Phase == "lost")) return ("GPU RESET", true);
+            var downloads = pending.Where(l => l.Phase == "downloading" && l.Total > 0).ToList();
+            if (downloads.Count > 0)
+            {
+                var pct = (int)Math.Floor(100 * downloads.Sum(l => Math.Min(l.Loaded, l.Total)) / downloads.Sum(l => l.Total));
+                return ($"LOADING {pct}%", false);
+            }
+            return ("STARTING", false);
+        }
+    }
 
     private string DetectorName => Load("detector")?.Model switch
     {

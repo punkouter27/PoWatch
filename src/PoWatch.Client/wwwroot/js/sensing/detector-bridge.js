@@ -87,9 +87,8 @@
 
   /** Detects on the current frame; resolves to { latencyMs, detections: [{ label, score, x0, y0, x1, y1 }] }. */
   async function detect(video, threshold) {
-    if (!video || video.readyState < 2 || !video.videoWidth) return null;
-    const height = Math.round(CAPTURE_WIDTH * video.videoHeight / video.videoWidth);
-    const bitmap = await createImageBitmap(video, { resizeWidth: CAPTURE_WIDTH, resizeHeight: height });
+    if (!window.powatchFrame.hasFrame(video)) return null;
+    const bitmap = await window.powatchFrame.bitmap(video, CAPTURE_WIDTH);
     // A fresh worker (after a GPU reset) loads the model on its first frame: on wasm once the GPU has failed twice.
     const pose = _pose && _passes++ % POSE_EVERY === 0;
     let result;

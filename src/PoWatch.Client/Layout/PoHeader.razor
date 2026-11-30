@@ -30,9 +30,14 @@
     {
         <SessionControls />
 
-        <a href="diag" class="term-button session-health" data-test="session-health" title="System status and diagnostics">
-            @HealthLabel
-        </a>
+        @* While sensing runs and all is well, the OBSERVING pill already says so; the link comes back when
+           there is something to see (a problem, queued saves, a pause) and whenever the camera is off. *@
+        @if (HealthLabel != "Sensing active")
+        {
+            <a href="diag" class="term-button session-health" data-test="session-health" title="System status and diagnostics">
+                @HealthLabel
+            </a>
+        }
 
         <AiSelectors />
 
@@ -125,7 +130,7 @@
         Sensing.Live.LastError is not null || Sensing.Live.LostTicks > 0 ? "Needs attention"
         : Sensing.Live.PendingBatches > 0 ? "Saving queued"
         : Sensing.IsRunning ? (Sensing.Paused ? "Paused" : "Sensing active")
-        : "System status";
+        : "Status";
 
     /// <summary>The header shows the email, never a display name; the name is a last resort.</summary>
     internal static string EmailOf(ClaimsPrincipal user) =>

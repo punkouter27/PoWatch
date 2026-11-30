@@ -43,20 +43,24 @@
                     @switch (id)
                     {
                         case LivePanels.Camera:
-                            <TerminalPanel Title="Camera" Class="live-camera" Test="live-camera" Flush="true">
+                            <TerminalPanel Title="@LivePanels.Title(LivePanels.Camera)" Class="live-camera" Test="live-camera" Flush="true">
                                 <Aside>
                                     @if (Sensing.IsRunning)
                                     {
-                                        <span class="space-switch" role="group" aria-label="Camera overlays">
-                                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_showBoxes ? "pw-plain on" : "pw-plain")" aria-pressed="@(_showBoxes ? "true" : "false")" Click="() => _showBoxes = !_showBoxes" title="Toggle object boxes" data-test="cam-toggle-boxes">BOXES</RadzenButton>
-                                            @if (!L.Demo)
-                                            {
-                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_showFaces ? "pw-plain on" : "pw-plain")" aria-pressed="@(_showFaces ? "true" : "false")" Click="ToggleFaceOverlayAsync" title="Toggle face points and labels" data-test="cam-toggle-faces">FACES</RadzenButton>
-                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_showPose ? "pw-plain on" : "pw-plain")" aria-pressed="@(_showPose ? "true" : "false")" Click="TogglePoseOverlayAsync" title="Toggle pose skeleton" data-test="cam-toggle-pose">POSE</RadzenButton>
-                                            }
-                                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_privacyBlur ? "pw-plain on" : "pw-plain")" aria-pressed="@(_privacyBlur ? "true" : "false")" Click="() => _privacyBlur = !_privacyBlur" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur">BLUR</RadzenButton>
-                                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_voiceAlerts ? "pw-plain on" : "pw-plain")" aria-pressed="@(_voiceAlerts ? "true" : "false")" Click="ToggleVoiceAlertsAsync" title="Speak alerts and sit-break nudges on-device" data-test="cam-toggle-tts">VOICE</RadzenButton>
-                                        </span>
+                                        @* What is drawn over the picture, in one menu: the camera's title bar keeps only Pause and Expand. *@
+                                        <details class="export-menu cam-view-menu" data-test="cam-view-menu">
+                                            <summary class="pw-plain cam-ctrl" title="What to show over the camera">View ▾</summary>
+                                            <div class="export-menu-items cam-view-items" role="group" aria-label="Camera overlays">
+                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showBoxes ? "true" : "false")" Click="() => _showBoxes = !_showBoxes" title="Toggle object boxes" data-test="cam-toggle-boxes"><span>Boxes</span><b>@OnOff(_showBoxes)</b></RadzenButton>
+                                                @if (!L.Demo)
+                                                {
+                                                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showFaces ? "true" : "false")" Click="ToggleFaceOverlayAsync" title="Toggle face points and labels" data-test="cam-toggle-faces"><span>Faces</span><b>@OnOff(_showFaces)</b></RadzenButton>
+                                                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showPose ? "true" : "false")" Click="TogglePoseOverlayAsync" title="Toggle pose skeleton" data-test="cam-toggle-pose"><span>Pose</span><b>@OnOff(_showPose)</b></RadzenButton>
+                                                }
+                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_privacyBlur ? "true" : "false")" Click="() => _privacyBlur = !_privacyBlur" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(_privacyBlur)</b></RadzenButton>
+                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_voiceAlerts ? "true" : "false")" Click="ToggleVoiceAlertsAsync" title="Speak alerts and sit-break nudges on-device" data-test="cam-toggle-tts"><span>Speak alerts</span><b>@OnOff(_voiceAlerts)</b></RadzenButton>
+                                            </div>
+                                        </details>
                                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(Sensing.Paused ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="TogglePause" title="Pause or resume sensing without ending the session" data-test="cam-pause">
                                             @(Sensing.Paused ? "Resume" : "Pause")
                                         </RadzenButton>
@@ -99,9 +103,14 @@
 
                                             @if (!Sensing.IsRunning)
                                             {
+                                                @* First run, in three steps; the demo is the one other way in (Journal no longer repeats it). *@
                                                 <div class="live-standby" data-test="live-standby">
-                                                    <p>Point a camera at anything, press Start, walk away.</p>
-                                                    <p class="term-stat-hint">Use Start camera above.</p>
+                                                    <ol class="live-steps">
+                                                        <li><b>Start camera</b> (top right)</li>
+                                                        <li><b>Walk away</b>: it watches and listens on this device</li>
+                                                        <li><b>Read the Journal</b> for what happened</li>
+                                                    </ol>
+                                                    <TryDemo />
                                                 </div>
                                             }
                                             else if (Sensing.Paused)
@@ -147,7 +156,7 @@
                             break;
                         case "narration":
                             @* What the camera and the microphone are turning into words, newest first, with the session's map. *@
-                            <TerminalPanel Title="Narration" Class="cell-narration" Test="live-narration-panel" Flush="true">
+                            <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
                                 <Aside>NEWEST FIRST</Aside>
                                 <ChildContent>
                                     <LiveNarration SessionId="@_sessionId" SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
@@ -156,7 +165,7 @@
                             break;
                         case "space":
                             @* The room's space in one 16×9 grid with edge labels, colour legend, clickable cell details, human zone names, and net doorway traffic. *@
-                            <TerminalPanel Title="Space" Class="cell-heat" Test="live-motion-grid">
+                            <TerminalPanel Title="@LivePanels.Title("space")" Class="cell-heat" Test="live-motion-grid">
                                 <Aside>
                                     <span class="space-switch" role="group" aria-label="Which heat to show">
                                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "motion" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "motion" ? "true" : "false")" Click='() => SetSpaceModeAsync("motion")' data-test="space-motion">MOTION</RadzenButton>

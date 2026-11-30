@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -14,7 +15,8 @@ namespace PoWatch.E2EUI;
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class E2EFactAttribute : FactAttribute
 {
-    public E2EFactAttribute()
+    public E2EFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (E2EAvailability.SkipReason is { } reason)
         {
@@ -27,7 +29,8 @@ public sealed class E2EFactAttribute : FactAttribute
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class E2ETheoryAttribute : TheoryAttribute
 {
-    public E2ETheoryAttribute()
+    public E2ETheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (E2EAvailability.SkipReason is { } reason)
         {

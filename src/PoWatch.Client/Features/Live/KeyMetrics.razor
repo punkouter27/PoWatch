@@ -1,8 +1,9 @@
+@using PoWatch.Shared.Services
 @* Live's session at a glance: the session timeline (every signal on one minute clock), then the headline
    numbers. Comparisons with your usual day (anomaly chips, weekday toggle, day shape, rhythm, trend) appear
    only once a few earlier days have been watched; until then the title bar says how far along that is. *@
 
-<TerminalPanel Title="Session" Class="@(Unusual ? "cell-metrics panel-alert" : "cell-metrics")" Test="live-metrics" Flush="true">
+<TerminalPanel Title="@LivePanels.Title("metrics")" Class="@(Unusual ? "cell-metrics panel-alert" : "cell-metrics")" Test="live-metrics" Flush="true">
     <Aside>
         <span>@(Unusual ? "UNUSUAL · " : null)@(HasBaseline ? $"{Range.ToUpperInvariant()} vs {(SameWeekday ? DateTime.Now.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant() : "USUAL")}" : Baseline.Progress(Patterns).ToUpperInvariant())</span>
         @if (HasBaseline && HasWeekdayBaseline)

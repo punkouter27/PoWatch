@@ -112,11 +112,14 @@ test('microphone cue suppression drops contaminated audio and clears its speech 
         console, Float32Array, Math, Date: { now: () => now },
         navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } },
         setInterval(fn) { report = fn; return 1; }, clearInterval() {},
+        document: { baseURI: 'http://localhost/' }, URL,
         AudioContext: class {
+            audioWorklet = { addModule: async () => {} };
             createMediaStreamSource() { return { connect() {} }; }
-            createScriptProcessor() { return processor = { connect() {}, disconnect() {} }; }
             close() { return Promise.resolve(); }
         },
+        // The mic tap (mic-tap.worklet.js) posts each 4096-sample chunk to its port.
+        AudioWorkletNode: class { constructor() { processor = this; this.port = { onmessage: null }; } connect() {} disconnect() {} },
         powatchWorkerRpc: rpc,
         powatchCues: { isPlaying: () => playing },
     };
@@ -125,7 +128,7 @@ test('microphone cue suppression drops contaminated audio and clears its speech 
     vm.runInContext(readFileSync(resolve(__dirname, '..', 'src', 'PoWatch.Client', 'wwwroot', 'js', 'sensing', 'audio-layer.js'), 'utf8'), context);
     await context.powatchAudio.start({ invokeMethodAsync: async (...args) => { calls.push(args); } });
     const chunk = new Float32Array(4096).fill(0.1);
-    const input = () => processor.onaudioprocess({ inputBuffer: { getChannelData: () => chunk } });
+    const input = () => processor.port.onmessage({ data: new Float32Array(chunk) });
     input(); report();
     assert.equal(calls.length, 0);
     assert.deepEqual(workerCalls, ['warm']);

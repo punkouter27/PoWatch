@@ -9,17 +9,20 @@ public static class LivePanels
 {
     public const string Camera = "camera";
 
-    /// <summary>Every panel in its default order: row by row, with the camera in the middle cell.</summary>
+    /// <summary>
+    /// Every panel in its default order: row by row, with the camera in the middle cell. The titles are
+    /// plain words for what each panel answers, and each panel's title bar reads its title from here.
+    /// </summary>
     public static readonly IReadOnlyList<(string Id, string Title)> All =
     [
-        ("metrics", "Session"),
-        ("inframe", "In frame"),
+        ("metrics", "This session"),
+        ("inframe", "Who's here"),
         ("faces", "Faces"),
-        ("space", "Space"),
+        ("space", "Movement map"),
         (Camera, "Camera"),
-        ("narration", "Narration"),
-        ("environment", "Room insights"),
-        ("regulars", "Regulars"),
+        ("narration", "What happened"),
+        ("environment", "Light & sound"),
+        ("regulars", "Known people"),
         ("activity", "Activity"),
     ];
 

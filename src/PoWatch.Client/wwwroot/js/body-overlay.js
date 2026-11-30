@@ -1,4 +1,4 @@
-// Draws a faint stick figure over each person the Pose Landmarker finds (js/sensing/body-worker.js),
+// Draws a faint stick figure over each person the Pose Landmarker finds (js/sensing/landmark-worker.js, task=body),
 // about five times a second, follows each body from frame to frame (a slot number per body) and every
 // half second hands .NET each body's 33 points: x, y (units of the frame's width), visibility, then the
 // world point in metres (x, y, z). .NET turns them into activity, posture, energy, left/right balance
@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const WORKER_URL = 'js/sensing/body-worker.js';
+  const WORKER_URL = 'js/sensing/landmark-worker.js?task=body';
   const CAPTURE_WIDTH = 480;
   const EVERY_MS = 200;
   const SEND_EVERY_MS = 500;
@@ -157,10 +157,9 @@
 
   function tick() {
     if (!_video || !_worker || _busy) return;
-    if (_video.readyState < 2 || !_video.videoWidth) return;
+    if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
-    const height = Math.round(CAPTURE_WIDTH * _video.videoHeight / _video.videoWidth);
-    createImageBitmap(_video, { resizeWidth: CAPTURE_WIDTH, resizeHeight: height })
+    window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
       .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()) }, [bitmap]))
       .catch(() => { _busy = false; });
   }

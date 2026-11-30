@@ -1,9 +1,10 @@
+@using PoWatch.Shared.Services
 @* Who PoWatch knows and has seen this session: anonymous regulars recognised by look, sorted with active
    visitors pinned at the top, showing an anonymous appearance colour swatch, last-seen freshness, session
    dwell, all-time pattern hints, and click-to-highlight across Camera and Narration. *@
 @inject SensingSession Sensing
 
-<TerminalPanel Title="Regulars" Class="cell-regulars" Test="live-regulars" Flush="true">
+<TerminalPanel Title="@LivePanels.Title("regulars")" Class="cell-regulars" Test="live-regulars" Flush="true">
     <Aside>@(L.Regulars.Count == 0 ? "NONE YET" : $"{L.Regulars.Count} KNOWN")</Aside>
     <ChildContent>
         @if (Sensing.IsRunning)

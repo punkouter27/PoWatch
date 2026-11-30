@@ -34,7 +34,7 @@ public static class DependencyInjection
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<OpenMeteoWeatherSource>>()));
 
-        services.AddSingleton<IDiagnosticsProvider, LocalDiagnosticsProvider>();
+        services.AddSingleton<LocalDiagnosticsProvider>();
 
         // Runs once before the app accepts requests: creates the tables and containers.
         services.AddHostedService<AzureStorageInitializer>();

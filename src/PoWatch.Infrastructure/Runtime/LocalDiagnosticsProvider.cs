@@ -9,7 +9,7 @@ namespace PoWatch.Infrastructure.Runtime;
 
 public sealed class LocalDiagnosticsProvider(
     IOptions<AzureStorageOptions> storageOptions,
-    ILogger<LocalDiagnosticsProvider> logger) : IDiagnosticsProvider
+    ILogger<LocalDiagnosticsProvider> logger)
 {
     private (TimeSpan CpuTime, DateTime WallTime) _lastCpuSample;
 

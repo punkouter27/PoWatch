@@ -13,6 +13,7 @@ import { tryEmbed } from '../embedder.js';
 // Settings' models run on this machine's own Ollama server. Ollama allows http://localhost origins out
 // of the box; any other origin needs OLLAMA_ORIGINS, or captions fall back to the in-browser model.
 const OLLAMA_CHAT_URL = 'http://localhost:11434/api/chat';
+const OLLAMA_TAGS_URL = 'http://localhost:11434/api/tags';
 // The first call loads the model into VRAM, which took up to ~30 s on a laptop GPU.
 const OLLAMA_TIMEOUT_MS = 120_000;
 let _ollamaModel = null; // the Ollama model that answered last; null while the in-browser model is in use
@@ -162,10 +163,34 @@ async function toJpegBase64(bitmap) {
   return btoa(binary);
 }
 
+// Whether the local Ollama server has `model` (a bare name matches its ':latest' tag); null when nothing
+// answered. The list is remembered for OLLAMA_RETRY_MS, so a model pulled meanwhile is picked up soon after.
+let _ollamaTags = null;
+let _ollamaTagsAt = -Infinity;
+async function ollamaHas(model) {
+  if (!_ollamaTags || performance.now() - _ollamaTagsAt > OLLAMA_RETRY_MS) {
+    try {
+      const response = await fetch(OLLAMA_TAGS_URL, { signal: AbortSignal.timeout(5_000) });
+      if (!response.ok) return null;
+      _ollamaTags = ((await response.json())?.models ?? []).flatMap((m) => [m.name, m.model]).filter(Boolean);
+      _ollamaTagsAt = performance.now();
+    } catch {
+      return null;
+    }
+  }
+  const wanted = model.includes(':') ? model : `${model}:latest`;
+  return _ollamaTags.includes(model) || _ollamaTags.includes(wanted);
+}
+
 // The reply from the local Ollama server; null when nothing listens there and { missing } when it has no
 // such model (the caller then uses the in-browser model either way). Any other error throws.
 async function ollamaGenerate(model, bitmap, prompt, maxNewTokens) {
   if (performance.now() < _ollamaRetryAt) return null;
+  // Ask which models Ollama has before posting a frame: a server with no such model would answer the chat
+  // with a 404 the browser logs as a failed request on every caption.
+  const installed = await ollamaHas(model);
+  if (installed === null) { _ollamaRetryAt = performance.now() + OLLAMA_RETRY_MS; return null; }
+  if (!installed) return { missing: model };
   const image = await toJpegBase64(bitmap);
   let response;
   try {

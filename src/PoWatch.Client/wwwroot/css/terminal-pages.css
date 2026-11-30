@@ -112,6 +112,10 @@
     font-size: var(--fs-md);
 }
 
+.live-steps { margin: 0; padding-left: 1.4em; text-align: left; line-height: 1.6; }
+.live-steps b { color: #fff; }
+.live-standby .try-demo { justify-self: center; }
+
 .live-error { color: var(--term-red); font: 12px var(--term-mono); margin: 6px 0 0; }
 
 .live-demo-note {

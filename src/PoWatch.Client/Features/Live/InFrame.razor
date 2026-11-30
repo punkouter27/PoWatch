@@ -4,7 +4,7 @@
 @inject SensingSession Sensing
 
 @{ var census = CensusRows(); }
-<TerminalPanel Title="In frame" Class="cell-inframe" Test="live-tracks" Flush="true">
+<TerminalPanel Title="@LivePanels.Title("inframe")" Class="cell-inframe" Test="live-tracks" Flush="true">
     <Aside>@if (Sensing.IsRunning)
         {
             <span>@L.PeopleNow NOW · PEAK @L.PeakConcurrency · <span data-test="metric-visits">@L.Visits</span> VISITS</span>

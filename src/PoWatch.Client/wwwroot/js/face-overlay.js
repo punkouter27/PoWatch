@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const WORKER_URL = 'js/sensing/face-worker.js';
+  const WORKER_URL = 'js/sensing/landmark-worker.js?task=face';
   const CAPTURE_WIDTH = 480;
   const EVERY_MS = 200;
   const SEND_EVERY_MS = 500;
@@ -386,10 +386,9 @@
 
   function tick() {
     if (!_video || !_worker || _busy) return;
-    if (_video.readyState < 2 || !_video.videoWidth) return;
+    if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
-    const height = Math.round(CAPTURE_WIDTH * _video.videoHeight / _video.videoWidth);
-    createImageBitmap(_video, { resizeWidth: CAPTURE_WIDTH, resizeHeight: height })
+    window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
       .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()) }, [bitmap]))
       .catch(() => { _busy = false; });
   }

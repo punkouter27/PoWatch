@@ -11,6 +11,11 @@
 
   function place() {
     if (!_video || !_slot || !_slot.isConnected) return;
+    // The slot takes the camera's real shape, so the box matches the picture instead of cropping it.
+    if (_video.videoWidth && _video.videoHeight) {
+      const ar = (_video.videoWidth / _video.videoHeight).toFixed(4);
+      if (_slot.style.getPropertyValue('--cam-ar') !== ar) _slot.style.setProperty('--cam-ar', ar);
+    }
     const r = _slot.getBoundingClientRect();
     const main = document.getElementById('main-content');
     const m = main ? main.getBoundingClientRect() : { top: 0, left: 0, right: innerWidth, bottom: innerHeight };
@@ -27,7 +32,12 @@
 
   // Page resize and scroll only move the feed while it is docked, so the listeners live that long.
   function dock(video, slot) {
+    _video?.removeEventListener('resize', place);
+    _video?.removeEventListener('loadedmetadata', place);
     _video = video;
+    // A video's 'resize' fires when the camera's resolution becomes known or changes.
+    video.addEventListener('resize', place);
+    video.addEventListener('loadedmetadata', place);
     _slot = slot;
     _observer?.disconnect();
     _observer = new ResizeObserver(place);
@@ -74,13 +84,7 @@
   // in the room rather than a grid code. Stays in the page: never uploaded or stored.
   function frame(width) {
     try {
-      if (!_video || _video.readyState < 2 || !_video.videoWidth) return null;
-      const w = Math.max(64, Math.min(640, width || 320));
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = Math.round(w * _video.videoHeight / _video.videoWidth);
-      c.getContext('2d')?.drawImage(_video, 0, 0, c.width, c.height);
-      return c.toDataURL('image/jpeg', 0.6);
+      return window.powatchFrame.canvas(_video, Math.max(64, Math.min(640, width || 320)))?.toDataURL('image/jpeg', 0.6) ?? null;
     } catch {
       return null;
     }

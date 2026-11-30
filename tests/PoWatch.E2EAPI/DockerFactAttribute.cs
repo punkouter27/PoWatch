@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace PoWatch.E2EAPI;
@@ -12,7 +13,8 @@ namespace PoWatch.E2EAPI;
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class DockerFactAttribute : FactAttribute
 {
-    public DockerFactAttribute()
+    public DockerFactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (DockerAvailability.SkipReason is { } reason)
         {
@@ -25,7 +27,8 @@ public sealed class DockerFactAttribute : FactAttribute
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class DockerTheoryAttribute : TheoryAttribute
 {
-    public DockerTheoryAttribute()
+    public DockerTheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
     {
         if (DockerAvailability.SkipReason is { } reason)
         {

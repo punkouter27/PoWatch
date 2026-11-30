@@ -76,12 +76,43 @@ internal static class RequestPipeline
     /// Face weights and SAS snapshot images loading without CORP headers on their side. App wwwroot/js
     /// and css files are not fingerprinted, so they revalidate on every request after a deployment.
     /// </summary>
+    /// <summary>
+    /// What the app may load. Scripts come only from this origin (the .NET runtime needs
+    /// 'wasm-unsafe-eval'; the model runtimes start blob: workers). 'unsafe-inline' stays for scripts only
+    /// because Blazor writes the importmap into index.html at build time, so its hash changes every build.
+    /// Model weights come from Hugging Face's and Google's CDNs and snapshots from Azure Blob SAS URLs, so
+    /// fetches and images may use any https origin; captions may ask the local Ollama server. Nothing
+    /// may frame the app, and plugins, base-URL tricks and cross-site form posts are off. Outside
+    /// Production, storage is Azurite over plain http (a random port under Testcontainers), so images and
+    /// fetches may also use http there.
+    /// </summary>
+    internal static string ContentSecurityPolicy(bool production)
+    {
+        var remote = production ? "https:" : "https: http:";
+        return "default-src 'self'; " +
+            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; " +
+            "worker-src 'self' blob:; " +
+            "style-src 'self' 'unsafe-inline'; " +
+            $"img-src 'self' data: blob: {remote}; " +
+            "media-src 'self' data: blob:; " +
+            "font-src 'self' data:; " +
+            $"connect-src 'self' {remote} data: blob: http://localhost:11434; " +
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
+    }
+
     public static WebApplication UsePoWatchResponseHeaders(this WebApplication app)
     {
+        var csp = ContentSecurityPolicy(app.Environment.IsProduction());
         app.Use(async (context, next) =>
         {
-            context.Response.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
-            context.Response.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
+            var headers = context.Response.Headers;
+            headers["Cross-Origin-Opener-Policy"] = "same-origin";
+            headers["Cross-Origin-Embedder-Policy"] = "credentialless";
+            // Share pages replace these with their own stricter set (ShareEndpoints.Harden).
+            headers.ContentSecurityPolicy = csp;
+            headers["X-Content-Type-Options"] = "nosniff";
+            headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+            headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()";
 
             if (context.Request.Path.StartsWithSegments("/js") || context.Request.Path.StartsWithSegments("/css"))
                 context.Response.Headers["Cache-Control"] = "no-cache, must-revalidate";

@@ -5,7 +5,7 @@
 @inject SensingSession Sensing
 @inject IJSRuntime JS
 
-<TerminalPanel Title="Activity" Class="@(Unusual ? "cell-activity panel-alert" : "cell-activity")" Test="live-activity" Flush="true">
+<TerminalPanel Title="@LivePanels.Title("activity")" Class="@(Unusual ? "cell-activity panel-alert" : "cell-activity")" Test="live-activity" Flush="true">
     <Aside>@(Unusual ? "UNUSUAL · " : null)@(Sensing.IsRunning ? L.SceneActivity.ToUpperInvariant() : "NOW vs USUAL")@(Sensing.IsRunning && B.FullBodySeen ? " · FULL BODY" : null)</Aside>
     <ChildContent>
         <p class="panel-subhead">ROOM MOTION</p>

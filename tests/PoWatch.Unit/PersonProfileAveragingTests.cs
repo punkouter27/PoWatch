@@ -16,11 +16,11 @@ public sealed class PersonProfileAveragingTests
     public async Task Beauty_and_age_are_the_mean_of_every_reading()
     {
         var service = new PersonProfileService(new MemoryStore(), TimeProvider.System);
-        await service.ObserveAsync(User, Reading(Me, beauty: 40, age: 30), default);
-        await service.ObserveAsync(User, Reading(Me, beauty: 50, age: 40), default);
-        await service.ObserveAsync(User, Reading(Me, beauty: 60, age: 50), default);
+        await service.ObserveAsync(User, Reading(Me, beauty: 40, age: 30), TestContext.Current.CancellationToken);
+        await service.ObserveAsync(User, Reading(Me, beauty: 50, age: 40), TestContext.Current.CancellationToken);
+        await service.ObserveAsync(User, Reading(Me, beauty: 60, age: 50), TestContext.Current.CancellationToken);
 
-        var person = Assert.Single(await service.ListAsync(User, default));
+        var person = Assert.Single(await service.ListAsync(User, TestContext.Current.CancellationToken));
         Assert.Equal(50, person.Stats.BeautyMean);
         Assert.Equal(40, person.Stats.AgeMean);
         Assert.Equal(40, person.Stats.BeautyLow);
@@ -42,7 +42,7 @@ public sealed class PersonProfileAveragingTests
             HeartRateBpm = 70,
             Golden = 0.9,
             Thirds = 0.7
-        }, default);
+        }, TestContext.Current.CancellationToken);
         await service.ObserveAsync(User, new ObservePersonRequestDto
         {
             SessionId = Guid.NewGuid(),
@@ -50,9 +50,9 @@ public sealed class PersonProfileAveragingTests
             AgeYears = 50,
             Mood = 40,
             Emotion = "neutral"
-        }, default);
+        }, TestContext.Current.CancellationToken);
 
-        var person = Assert.Single(await service.ListAsync(User, default));
+        var person = Assert.Single(await service.ListAsync(User, TestContext.Current.CancellationToken));
         Assert.Equal(60, person.Stats.BeautyMean);
         Assert.Equal(40, person.Stats.AgeMean);
         Assert.Equal(60, person.Stats.MoodMean);
@@ -65,11 +65,11 @@ public sealed class PersonProfileAveragingTests
     public async Task Merging_keeps_the_mean_over_both_peoples_readings()
     {
         var service = new PersonProfileService(new MemoryStore(), TimeProvider.System);
-        var a = (await service.ObserveAsync(User, Reading(Me, beauty: 30, age: 20), default)).Person;
-        var b = (await service.ObserveAsync(User, Reading(Other, beauty: 60, age: 50), default)).Person;
-        await service.ObserveAsync(User, Reading(Other, beauty: 90, age: 50), default);
+        var a = (await service.ObserveAsync(User, Reading(Me, beauty: 30, age: 20), TestContext.Current.CancellationToken)).Person;
+        var b = (await service.ObserveAsync(User, Reading(Other, beauty: 60, age: 50), TestContext.Current.CancellationToken)).Person;
+        await service.ObserveAsync(User, Reading(Other, beauty: 90, age: 50), TestContext.Current.CancellationToken);
 
-        var merged = await service.MergeAsync(User, a.Id, b.Id, default);
+        var merged = await service.MergeAsync(User, a.Id, b.Id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(merged);
         Assert.Equal(60, merged.Stats.BeautyMean);   // (30 + 60 + 90) / 3

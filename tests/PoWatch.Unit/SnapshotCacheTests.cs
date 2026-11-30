@@ -17,16 +17,16 @@ public sealed class SnapshotCacheTests
         var builds = 0;
         Task<int> Build(CancellationToken _) => Task.FromResult(++builds);
 
-        var first = await cache.GetAsync(Build);
+        var first = await cache.GetAsync(Build, TestContext.Current.CancellationToken);
         time.Advance(TimeSpan.FromSeconds(59));
-        var second = await cache.GetAsync(Build);
+        var second = await cache.GetAsync(Build, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, builds);
         Assert.Same(first, second);
         Assert.Equal(first.At, second.At);
 
         time.Advance(TimeSpan.FromSeconds(1));
-        var third = await cache.GetAsync(Build);
+        var third = await cache.GetAsync(Build, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, builds);
         Assert.Equal(2, third.Value);
@@ -58,7 +58,7 @@ public sealed class SnapshotCacheTests
         await gaveUp.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetAsync(ct => { seen = ct; return Task.FromResult(1); }, gaveUp.Token));
-        var report = await cache.GetAsync(ct => { seen = ct; return Task.FromResult(2); });
+        var report = await cache.GetAsync(ct => { seen = ct; return Task.FromResult(2); }, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, report.Value);
         Assert.False(seen.CanBeCanceled);
@@ -71,7 +71,7 @@ public sealed class SnapshotCacheTests
         CancellationToken checkToken = default;
         var stalled = SnapshotCache.WithTimeoutAsync(
             async ct => { checkToken = ct; await Task.Delay(Timeout.Infinite, ct); return "answered"; },
-            TimeSpan.FromSeconds(10), () => "timed out", time);
+            TimeSpan.FromSeconds(10), () => "timed out", time, TestContext.Current.CancellationToken);
 
         time.Advance(TimeSpan.FromSeconds(9));
         Assert.False(stalled.IsCompleted);
@@ -84,7 +84,7 @@ public sealed class SnapshotCacheTests
     [Fact]
     public async Task A_check_that_answers_in_time_keeps_its_own_answer()
     {
-        var answer = await SnapshotCache.WithTimeoutAsync(_ => Task.FromResult("Healthy"), TimeSpan.FromSeconds(10), () => "timed out", new FakeTimeProvider());
+        var answer = await SnapshotCache.WithTimeoutAsync(_ => Task.FromResult("Healthy"), TimeSpan.FromSeconds(10), () => "timed out", new FakeTimeProvider(), TestContext.Current.CancellationToken);
 
         Assert.Equal("Healthy", answer);
     }

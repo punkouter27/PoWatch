@@ -90,6 +90,19 @@ export async function loadTransformers() {
   const { env } = transformers;
   env.useFSCache = false;
   env.backends.onnx.wasm.wasmPaths = TRANSFORMERS_BASE.href;
+  // ONNX Runtime writes its graph-optimiser warnings (constant folding, nodes left on the CPU) to stderr,
+  // which the browser shows as console.error. Only real errors should land there: errors-only for the
+  // runtime, and for every session, which each model class creates through PreTrainedModel.from_pretrained
+  // (pipelines and the Auto classes included).
+  env.backends.onnx.logLevel = 'error';
+  const { PreTrainedModel } = transformers;
+  if (PreTrainedModel && !PreTrainedModel.from_pretrained.__quiet) {
+    const fromPretrained = PreTrainedModel.from_pretrained;
+    PreTrainedModel.from_pretrained = function (id, options = {}) {
+      return fromPretrained.call(this, id, { ...options, session_options: { logSeverityLevel: 3, ...options.session_options } });
+    };
+    PreTrainedModel.from_pretrained.__quiet = true;
+  }
   // Multi-threaded wasm needs SharedArrayBuffer, which needs cross-origin isolation.
   if (self.crossOriginIsolated) {
     env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1));

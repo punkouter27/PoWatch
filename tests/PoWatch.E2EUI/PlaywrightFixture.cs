@@ -11,7 +11,7 @@ namespace PoWatch.E2EUI;
 /// so each test doesn't pay the ~250 ms browser-launch cost. Tests get their own isolated
 /// <see cref="IBrowserContext"/> + <see cref="IPage"/> so cookies/storage don't bleed.
 /// </summary>
-public sealed class PlaywrightFixture : IAsyncLifetime, IAsyncDisposable
+public sealed class PlaywrightFixture : IAsyncLifetime
 {
     /// <summary>
     /// The app under test. <c>E2E_BASE_URL</c> points the suite at an already-running instance; otherwise
@@ -37,7 +37,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime, IAsyncDisposable
     public IBrowser Browser => _browser
         ?? throw new InvalidOperationException("Browser not initialized.");
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (E2EAvailability.SkipReason is not null)
         {
@@ -82,7 +82,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime, IAsyncDisposable
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_browser is not null) await _browser.DisposeAsync();
         _playwright?.Dispose();
@@ -91,7 +91,6 @@ public sealed class PlaywrightFixture : IAsyncLifetime, IAsyncDisposable
         _localBaseUrl = null;
     }
 
-    async ValueTask IAsyncDisposable.DisposeAsync() => await DisposeAsync();
 }
 
 internal sealed class LocalUiApplicationFactory(string connectionString) : WebApplicationFactory<Program>

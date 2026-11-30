@@ -202,7 +202,13 @@
 }
 .ai-models-error { padding: 6px 8px; color: var(--term-red); border: 1px solid var(--term-red); border-radius: var(--term-radius); font: var(--fs-xs) var(--term-mono); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* AI models dropdown in the top nav bar: compact trigger button, full model controls inside the popover. */
-.ai-nav-menu { flex: none; }
+/* While models load the AI button adds one short state ("LOADING 41%"); it is still the control that gives
+   way on a narrow window, so it never pushes the account off the header. */
+.ai-nav-menu { flex: 0 1 auto; min-width: 0; }
+.term-header .ai-config-summary { min-width: 0; max-width: 100%; overflow: hidden; }
+.ai-config-summary > * { flex: none; }
+.ai-nav-state { color: var(--term-accent); font-size: 10px; letter-spacing: 0.04em; }
+.ai-nav-state--bad { color: var(--term-red); }
 .ai-config-summary { gap: 5px; white-space: nowrap; }
 .ai-config-summary--warn { border-color: var(--term-amber); color: var(--term-amber); }
 .ai-nav-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--term-dim); }
@@ -526,7 +532,8 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
         right: 0;
         bottom: 0;
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        /* One column per BottomNav link (Live, Journal, People, System), so the bar is always one row. */
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 6px;
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
         background: color-mix(in srgb, var(--term-surface) 94%, transparent);

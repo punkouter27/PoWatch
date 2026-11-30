@@ -59,10 +59,11 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   `js/sensing/inference-worker.js` (captions: models in `js/caption-models.js`, keep/reject rules in
   `js/caption-quality.js`, MiniLM embeddings in `js/embedder.js`), driven from `Client/Services/SensingSession.cs`.
   Faces go through `js/face-overlay.js` (a fixed canvas laid over the docked video; follows each face
-  as a slot) and `js/sensing/face-worker.js` (MediaPipe Face Landmarker, 478 points, names in
+  as a slot) and `js/sensing/landmark-worker.js?task=face` (MediaPipe Face Landmarker, 478 points, names in
   [GLOSSARY.md](../GLOSSARY.md)); its runtime is vendored at `wwwroot/lib/mediapipe-1.2.3/` and only the
   ~4 MB `.task` model is downloaded at run time. It is a module worker, so it must load the `_module_`
-  wasm pair (`forVisionTasks(WASM, true)`); the classic pair fails every frame with "ModuleFactory not set."
+  wasm pair (`forVisionTasks(WASM, true)`), the only pair vendored; the classic pair failed every frame with
+  "ModuleFactory not set."
   Every 1.5 s one face crop goes to `js/sensing/face-reader-worker.js` (CPU, ~190 MB on first use): age
   band, presentation and a DINOv2 descriptor, plus an emotion mix from `Xenova/facial_emotions_image_detection`
   (~87 MB, loaded in the background after the others so it never holds them up). The overlay also counts
@@ -77,10 +78,10 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   naming it "Person 2" (a quiet "…" until the face models have read it): .NET pushes each face's label down
   (`powatchFaces.labels`) whenever it changes, and `FaceLabeler`'s descriptor match gives someone who comes
   back the same number, so two people in the picture are never confused. Bodies go the same way through `js/body-overlay.js`
-  (faint stick figure, a slot per body) and `js/sensing/body-worker.js` (MediaPipe Pose Landmarker lite,
+  (faint stick figure, a slot per body) and `js/sensing/landmark-worker.js?task=body` (MediaPipe Pose Landmarker lite,
   33 points plus world metres, ~6 MB model): every 0.5 s they reach `SensingSession.Bodies.cs` and
   `BodyReadings` (`BodyGeometry` reads one frame: slump, shoulder tilt, body-language cues), which feed
-  Live's Activity (activity, energy, left/right), In frame (upright score, break nudge after 50 min of
+  Live's Activity (activity, energy, left/right), Who's here (upright score, break nudge after 50 min of
   sitting) and Faces (body language) panels, for the session only ([ADR 0003](adr/0003-body-readings-on-device.md)). The
   browser-safe C# parts (`CentroidTracker`, `TickBatcher`, `VlmScheduler`, `AdaptiveCadence`,
   `HighlightRules`, `PostureRules`, `FaceGeometry`, `FaceLabeler`, `MediaPipeFace`, `FaceReadings`, `FaceTrends`, `ReelPlanner`) sit in `PoWatch.Shared/Services` so unit tests can cover them. Unsent batches wait
@@ -131,6 +132,16 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   the on-device inference engine and the pipeline counters. Browser errors post to `/api/diag/client-error`.
   The boot probe is `GET /api/diag/boot`; nothing on the server may map `/diag` itself. There is no `/system`
   page or `/api/diagnostics` route any more.
+- **Panel names and the camera bar (2026-11-30).** Panel titles live only in `LivePanels.All` (Shared); each
+  panel's title bar reads `LivePanels.Title(id)`. The camera's overlay toggles (boxes, faces, pose, blur, speak
+  alerts) sit in one View menu (`cam-view-menu`); its title bar keeps Pause and Expand.
+- **Security headers (2026-11-30).** `UsePoWatchResponseHeaders` sets a Content-Security-Policy, `nosniff`,
+  `Referrer-Policy` and `Permissions-Policy` (camera and microphone for this origin only) on every response;
+  share pages replace them with their stricter set. Outside Production, images and fetches may also use http (Azurite). Scripts allow `'unsafe-inline'` only because Blazor writes the
+  importmap into `index.html` at build time; keep every other script in a file.
+- **Tests run xUnit v3 under VSTest (2026-11-30).** Each test project sets `UseMicrosoftTestingPlatformRunner`
+  and `IsTestingPlatformApplication` to false, so `dotnet test`, its `--filter` and `check-test-caps.ps1` work as
+  before. Verify stays on 31.x: 33.x needs a sponsorship/licence property, an owner decision.
 - **Live is always 3×3 (2026-11-27).** At every window size, phone included, the nine panels stay three by three;
   there is no stacked layout any more. Cells shrink to the headline (≤140 px tall or ≤240 px wide) and grow into
   page-size type and taller charts (≥380 px and ≥540 px tall), all via `@container cell` tiers in `terminal-dash.css`.
@@ -154,7 +165,8 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   through `ApiParsing.Invalid` and answers `Results.ValidationProblem`. Errors show inline
   (`ValidationMessage`), and the submit button is disabled while saving.
 - **Phone navigation.** Under 720 px the header's key bar (`NavBar`, `nav-*` test ids) hides and
-  `Layout/BottomNav.razor` (`bottom-nav-*`) carries Live, Journal and System (`/diag`).
+  `Layout/BottomNav.razor` (`bottom-nav-*`) carries Live, Journal, People and Status (`/diag`, the System status page), one row of
+  four columns.
 
 - **Sign-in in Development.** Every page needs a session. Open `/auth/login/fake?returnUrl=/` to become
   the guest; `POST /api/dev/seed?days=60&tz=America/New_York` fills it with history (once per user).
