@@ -161,7 +161,7 @@
     .cell-inframe :is([data-test="posture-split"], [data-test="live-posture"], [data-test="body-posture-score"], .live-class-sparks, .inframe-people-spark),
     .cell-activity :is([data-test="body-activity"], [data-test="body-energy"], [data-test="body-activity-bar"],
         [data-test="body-activity-split"], [data-test="body-balance"], .pose-3d-canvas),
-    .panel-subhead, .heat-edge, .heat-legend, .term-spark-avg-label, .term-spark-axis { display: none; }
+    .panel-subhead, .heat-edge, .heat-legend, .term-spark-avg-label { display: none; }
     /* Space keeps its heat map, compact, so the facts under it stay on the cell. */
     .cell-heat .term-heat { max-width: 132px; margin-inline: auto; }
 }
@@ -218,7 +218,7 @@
     .term-stats, .cell-env .term-stats { grid-template-columns: minmax(0, 1fr); }
     .metric-cards { grid-template-columns: minmax(0, 1fr); }
     .fact-row { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
-    .term-stat-hint, .term-spark-axis, .term-spark-avg-label, .heat-edge, .heat-legend, .panel-grip { display: none; }
+    .term-stat-hint, .term-spark-avg-label, .heat-edge, .heat-legend, .panel-grip { display: none; }
     .cell-heat .space-switch { display: none; }
 }
 @container cell (max-width: 150px) {
@@ -343,8 +343,6 @@
 .term-spark-wrap { display: grid; gap: 2px; width: 100%; }
 .term-spark-avg { stroke: var(--term-muted); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.7; }
 .term-spark-avg-label { font: 9px/1.1 var(--term-mono); color: var(--term-dim); font-variant-numeric: tabular-nums; }
-.term-spark-now { stroke: var(--term-amber); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.85; }
-.term-spark-axis { display: flex; justify-content: space-between; font: 9px/1 var(--term-mono); color: var(--term-dim); }
 .inframe-people-spark { padding: 2px 10px 4px; }
 
 .panel-subhead { margin: 0; padding: 6px 10px 2px; font: 600 10px/1.2 var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); text-transform: uppercase; }
@@ -374,9 +372,8 @@
 .face-breakdown b { color: var(--term-text); }
 
 .model-progress { display: grid; gap: 4px; padding: 6px 10px; }
-.model-progress-track { height: 4px; border-radius: 999px; background: var(--term-panel-2); overflow: hidden; }
-.model-progress-bar { display: block; width: 42%; height: 100%; border-radius: 999px; background: var(--term-accent); animation: model-slide 1.4s ease-in-out infinite alternate; }
-@keyframes model-slide { from { transform: translateX(-20%); } to { transform: translateX(160%); } }
+.model-skeleton.rz-skeleton { height: 6px; }
+.model-skeleton--short.rz-skeleton { width: 55%; }
 
 .cue-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .cue-pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font: 10px/1.4 var(--term-mono); border: 1px solid var(--term-line); color: var(--term-text); }
@@ -458,10 +455,13 @@
 .tl-label, .tl-now, .tl-axis { font: var(--fs-xs) var(--term-mono); letter-spacing: 0.06em; color: var(--term-dim); }
 .tl-now { text-align: right; color: var(--term-text); }
 .tl-strip { display: block; width: 100%; height: 12px; background: var(--term-panel-2); border-radius: 2px; }
-.tl-strip--accent rect { fill: var(--term-accent); }
-.tl-strip--cyan rect { fill: var(--term-cyan); }
-.tl-strip--amber rect { fill: var(--term-amber); }
-.tl-strip--green rect { fill: var(--term-green); }
+/* Each lane's trend (TrendChart, mini) takes the lane's colour as its first series colour. */
+.tl-trend { height: 12px; background: var(--term-panel-2); border-radius: 2px; }
+.dash-grid .tl-trend .rz-chart, .tl-trend .rz-chart { width: 100%; height: 100%; }
+.tl-strip--accent { --rz-series-1: var(--term-accent); }
+.tl-strip--cyan { --rz-series-1: var(--term-cyan); }
+.tl-strip--amber { --rz-series-1: var(--term-amber); }
+.tl-strip--green { --rz-series-1: var(--term-green); }
 .tl-tick { fill: var(--term-dim); }
 .tl-tick--caption, .tl-tick--moment { fill: var(--term-cyan); }
 .tl-tick--speech { fill: var(--term-green); }
@@ -472,7 +472,7 @@
 /* Short cells: thinner strips first, then only people, motion and events, then the numbers alone. */
 @container cell (max-height: 270px) {
     .session-timeline { gap: 2px; padding: 4px 8px; }
-    .tl-strip { height: 7px; }
+    .tl-strip, .tl-trend { height: 7px; }
     .tl-axis { display: none; }
 }
 @container cell (max-height: 200px) {
@@ -480,4 +480,72 @@
 }
 @container cell (max-height: 140px) {
     .session-timeline { display: none; }
+}
+
+/* ── Radzen charts, gauges and lists on Live (2026-11-30) ─────────────── */
+
+/* TrendChart: a minute clock (RadzenChart). In a metric card it sits under the number, short; it grows
+   with the cell like every other chart. A mini one (the session lanes) has no axes or margins. */
+.trend { min-width: 0; }
+.trend--mini .rz-chart { pointer-events: auto; }
+.dash-grid .metric-card .rz-chart { height: 56px; margin-top: 4px; }
+.metric-trend .rz-chart text, .space-traffic text, .inframe-visits text { font-size: 9px; }
+.face-trend, .env-trend { padding: 2px 8px 4px; }
+.dash-grid :is(.face-trend, .env-trend) .rz-chart { height: 90px; }
+.env-trend { --rz-series-1: var(--term-cyan); --rz-series-2: var(--term-green); }
+.face-trend { --rz-series-1: var(--term-amber); --rz-series-2: var(--term-accent); }
+
+/* Gauges in a metric card: the talk-share arc and the score dial, a strip under the number. */
+.metric-gauge.rz-arc-gauge, .metric-gauge.rz-radial-gauge { display: block; width: 100%; height: 48px; margin-top: 2px; }
+.metric-gauge .rz-gauge-pointer { fill: var(--term-text); stroke: var(--term-text); }
+
+/* The mood mix donut, with the leading mood's share in its middle. */
+.dash-grid .metric-card .metric-donut.rz-chart { height: 84px; }
+.donut-title { font: 600 12px var(--term-mono); color: var(--term-text); }
+
+/* Who's here: visits per hour, and who came and went as a timeline. */
+.inframe-chart, .inframe-timeline { padding: 0 8px 4px; }
+.dash-grid .inframe-visits.rz-chart { height: 70px; }
+.inframe-timeline .rz-timeline, .narration-timeline.rz-timeline { --rz-timeline-item-gap: 2px; font: 11px var(--term-mono); }
+.tl-when { color: var(--term-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-what { color: var(--term-text); overflow-wrap: anywhere; }
+
+/* Movement map: busy-now ring beside the legend, and comings and goings per five minutes. */
+.busy-meter.rz-progressbar-circular { margin-left: 6px; }
+.dash-grid .space-traffic.rz-chart { height: 80px; margin: 4px 8px 0; --rz-series-1: var(--term-green); --rz-series-2: var(--term-amber); }
+
+/* What happened: the List / Table / Timeline switch, the table and the timeline. Both scroll inside the
+   cell's room like the list does. */
+.narration-view { margin-left: auto; }
+.narration-grid.rz-data-grid { height: max(120px, calc(100cqh - 150px)); margin: 0 6px 6px; font: 11px var(--term-mono); }
+.narration-row-detail { display: grid; gap: 4px; padding: 4px 8px; font: 11px var(--term-mono); }
+.narration-row-detail img { max-height: 90px; max-width: 100%; border-radius: 3px; border: 1px solid var(--term-line); justify-self: start; }
+.narration-timeline.rz-timeline { max-height: max(120px, calc(100cqh - 150px)); overflow-y: auto; padding: 4px 8px; }
+
+/* Known people: the card list and its ⋯ menu button. */
+.regulars-list.rz-datalist { border: 0; background: transparent; padding: 0; }
+.regulars-list .rz-datalist-data { gap: 2px; padding: 0 6px; }
+.regulars-list .rz-datalist-data > li { padding: 0; border: 0; background: transparent; }
+.regular-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.regular-more { min-width: 22px; padding: 0 4px; color: var(--term-dim); font: 14px/1 var(--term-mono); }
+.regular-more:hover { color: var(--term-text); }
+
+/* Growing and shrinking, as the other pieces do. */
+@container cell (min-height: 380px) and (min-width: 340px) {
+    .metric-card .rz-chart { height: 80px; }
+    .metric-gauge.rz-arc-gauge, .metric-gauge.rz-radial-gauge { height: 64px; }
+    :is(.face-trend, .env-trend) .rz-chart { height: 130px; }
+    .inframe-visits.rz-chart, .space-traffic.rz-chart { height: 100px; }
+}
+@container cell (max-height: 270px) {
+    .inframe-chart, .inframe-timeline, .space-traffic, .face-trend,
+    .cell-faces [data-test="face-mood-mix"], .cell-metrics [data-test="metric-talk-gauge"] { display: none; }
+    .dash-grid .metric-card .rz-chart { height: 36px; }
+}
+@container cell (max-height: 200px) {
+    .metric-gauge, .busy-meter, .cell-faces > .term-panel-body > .term-stat-hint { display: none; }
+    .dash-grid .metric-card .rz-chart { height: 22px; }
+}
+@container cell (max-width: 240px) {
+    .narration-view, .metric-gauge { display: none; }
 }

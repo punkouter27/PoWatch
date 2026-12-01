@@ -13,7 +13,7 @@
         @if (_rules.Count < WatchRules.Max)
         {
             <RadzenTemplateForm TItem="WatchRuleInputDto" Data="@_rule" Submit="@(_ => AddRuleAsync())" class="rule-form" data-test="rule-form">
-                <FluentValidationValidator TModel="WatchRuleInputDto" Validator="@RuleRules" />
+                <FormValidator TModel="WatchRuleInputDto" Validator="@RuleRules" />
                 <label class="visually-hidden" for="rule-class">Alert me when this appears</label>
                 <RadzenDropDown TValue="string" Data="@RuleClasses" @bind-Value="_rule.Class" Name="rule-class" data-test="rule-class"
                                 InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Alert me when this appears" })">
@@ -32,7 +32,7 @@
             </RadzenTemplateForm>
             @* Or in plain words: the server's model drafts the rule, which shows here to confirm before it is kept. *@
             <RadzenTemplateForm TItem="RuleDraftRequestDto" Data="@_words" Submit="@(_ => DraftRuleAsync())" class="rule-form rule-form--words" data-test="rule-words">
-                <FluentValidationValidator TModel="RuleDraftRequestDto" Validator="@WordsRules" />
+                <FormValidator TModel="RuleDraftRequestDto" Validator="@WordsRules" />
                 <label class="visually-hidden" for="rule-words">Describe a rule in your own words</label>
                 <RadzenTextBox id="rule-words" Name="Text" @bind-Value="_words.Text" Immediate="true" MaxLength="@RuleDraftRequestDto.MaxLength" autocomplete="off"
                                Placeholder="Or say it: tell me if a dog shows up at night" Disabled="@_drafting" />
@@ -74,9 +74,9 @@
 @code {
     private List<WatchRule> _rules = [];
     private string? _notifications;
-    [Inject] private FluentValidation.IValidator<WatchRuleInputDto> RuleRules { get; set; } = default!;
+    [Inject] private PoWatch.Shared.Validation.IFormValidator<WatchRuleInputDto> RuleRules { get; set; } = default!;
     private static readonly string[] RuleClasses = ["person", "cat", "dog", WatchRules.Any];
-    [Inject] private FluentValidation.IValidator<RuleDraftRequestDto> WordsRules { get; set; } = default!;
+    [Inject] private PoWatch.Shared.Validation.IFormValidator<RuleDraftRequestDto> WordsRules { get; set; } = default!;
     private readonly WatchRuleInputDto _rule = new();
     private readonly RuleDraftRequestDto _words = new();
     private bool _adding;
@@ -98,7 +98,7 @@
 
     private async Task DraftRuleAsync()
     {
-        if (_drafting || !WordsRules.Validate(_words).IsValid) return;
+        if (_drafting || WordsRules.Validate(_words).Count > 0) return;
         (_drafting, _draft, _draftError) = (true, null, null);
         var draft = await Api.DraftRuleAsync(_words.Text.Trim());
         _draft = draft is null ? null : new WatchRule(draft.Class, draft.FromHour, draft.ToHour);
@@ -109,7 +109,7 @@
     private async Task KeepDraftAsync()
     {
         if (_draft is not { } rule) return;
-        if (!RuleRules.Validate(new WatchRuleInputDto { Class = rule.Class, FromHour = rule.FromHour, ToHour = rule.ToHour }).IsValid)
+        if (RuleRules.Validate(new WatchRuleInputDto { Class = rule.Class, FromHour = rule.FromHour, ToHour = rule.ToHour }).Count > 0)
         {
             (_draft, _draftError) = (null, "That draft is not a rule PoWatch can watch for. Try: a person between 22 and 6.");
             return;
@@ -121,7 +121,7 @@
     private async Task AddRuleAsync()
     {
         // A drafted rule arrives from the model, not the form, so it passes the same rules here.
-        if (_adding || !RuleRules.Validate(_rule).IsValid) return;
+        if (_adding || RuleRules.Validate(_rule).Count > 0) return;
         _adding = true;
         try
         {

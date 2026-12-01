@@ -35,6 +35,36 @@
         {
             <WhoList Rows="@WhoIsHere()" Label="Tracked right now" />
         }
+        @if (VisitsByHour() is { Count: > 0 } hours)
+        {
+            <div class="inframe-chart" data-test="visits-by-hour">
+                <p class="panel-subhead">VISITS BY HOUR</p>
+                <RadzenChart class="inframe-visits" Animate="false" aria-label="Visits per hour this session">
+                    <RadzenColumnSeries Data="@hours" CategoryProperty="@nameof(HourVisits.Hour)" ValueProperty="@nameof(HourVisits.Visits)" Title="Visits" />
+                    <RadzenColumnOptions Radius="2" />
+                    <RadzenValueAxis Min="0" FormatString="{0:0}"><RadzenGridLines Visible="false" /></RadzenValueAxis>
+                    <RadzenLegend Visible="false" />
+                </RadzenChart>
+            </div>
+        }
+        @* Who was here when: the latest comings and goings on one line of time, newest first. *@
+        @if (Sensing.IsRunning && Comings() is { Count: > 0 } comings)
+        {
+            <div class="inframe-timeline" data-test="comings-timeline">
+                <p class="panel-subhead">COMINGS AND GOINGS</p>
+                <RadzenTimeline LinePosition="LinePosition.Start" AlignItems="AlignItems.Start">
+                    <Items>
+                        @foreach (var line in comings)
+                        {
+                            <RadzenTimelineItem @key="line" PointSize="PointSize.ExtraSmall" PointStyle="@(line.Kind == "enter" ? PointStyle.Success : PointStyle.Base)">
+                                <LabelContent><span class="tl-when">@DisplayText.LocalTime(line.AtUtc)</span></LabelContent>
+                                <ChildContent><span class="tl-what">@line.Sentence</span></ChildContent>
+                            </RadzenTimelineItem>
+                        }
+                    </Items>
+                </RadzenTimeline>
+            </div>
+        }
         @* What changed beats what is there: a laptop that has been on the desk all along says nothing new. *@
         @if (Sensing.IsRunning && L.ObjectChanges.Count > 0)
         {
@@ -169,6 +199,20 @@
     private LiveSensingState L => Sensing.Live;
 
     private void SnoozeBreak() => _snoozedUntil = DateTimeOffset.UtcNow.AddMinutes(15);
+
+    /// <summary>Visits counted per local hour of the session.</summary>
+    private sealed record HourVisits(string Hour, long Visits);
+
+    /// <summary>The session's visits per local hour; empty until someone has come in.</summary>
+    private List<HourVisits> VisitsByHour() =>
+        Presence is not { Series.Count: > 0 } p || p.Series.Sum(s => s.Visits) == 0
+            ? []
+            : [.. p.Series.GroupBy(s => s.AtUtc.ToLocalTime().Hour).OrderBy(g => g.Key)
+                .Select(g => new HourVisits($"{g.Key:00}:00", g.Sum(s => s.Visits)))];
+
+    /// <summary>The last five comings and goings this session, newest first.</summary>
+    private List<TimelineEntry> Comings() =>
+        [.. L.Narration.Reverse().Where(e => e.Kind is "enter" or "exit").Take(5)];
 
     /// <summary>Who is tracked right now, how long they have been and, for a person whose posture was read, what it is.</summary>
     private List<WhoList.Row> WhoIsHere() =>

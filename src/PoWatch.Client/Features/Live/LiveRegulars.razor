@@ -21,17 +21,19 @@
         }
         else
         {
-            <ul class="live-who regulars-list" aria-label="Regulars seen this session" data-test="regulars-list">
-                @foreach (var r in ordered)
-                {
-                    var here = Here(r.Id);
-                    var selected = SelectedRegularId == r.Id;
-                    var swatch = L.RegularColor(r.Id);
-                    var sessionSec = L.RegularSessionSeconds(r.Id);
-                    <li @key="r.Id" class="regular-row @(selected ? "is-selected" : null)">
+            @* One card per regular; click to highlight, right-click (or the ⋯ button) for the rest. *@
+            <RadzenDataList TItem="RegularDto" Data="@ordered" WrapItems="false" class="live-who regulars-list" aria-label="Regulars seen this session" data-test="regulars-list">
+                <Template Context="r">
+                    @{
+                        var here = Here(r.Id);
+                        var selected = SelectedRegularId == r.Id;
+                        var swatch = L.RegularColor(r.Id);
+                        var sessionSec = L.RegularSessionSeconds(r.Id);
+                    }
+                    <div class="regular-row @(selected ? "is-selected" : null)" @oncontextmenu="e => OpenMenu(e, r)" @oncontextmenu:preventDefault="true">
                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain regular-pick"
                                       Click="() => OnSelectRegular.InvokeAsync(r)"
-                                      title="Click to highlight on Camera and filter Narration">
+                                      title="Click to highlight on Camera and filter Narration; right-click for more">
                             <span class="regular-id">
                                 @if (swatch is not null)
                                 {
@@ -51,9 +53,11 @@
                                 }
                             </span>
                         </RadzenButton>
-                    </li>
-                }
-            </ul>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain regular-more" Click="e => OpenMenu(e, r)"
+                                      title="@($"More for {r.DisplayName}")" aria-label="@($"More for {r.DisplayName}")" data-test="regular-more">⋯</RadzenButton>
+                    </div>
+                </Template>
+            </RadzenDataList>
         }
     </ChildContent>
 </TerminalPanel>
@@ -62,7 +66,31 @@
     [Parameter] public string? SelectedRegularId { get; set; }
     [Parameter] public EventCallback<RegularDto?> OnSelectRegular { get; set; }
 
+    [Inject] private ContextMenuService Menu { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
     private LiveSensingState L => Sensing.Live;
+
+    /// <summary>What can be done with a regular from Live: highlight it and filter the narration to it (as a click does), or open People.</summary>
+    private void OpenMenu(MouseEventArgs e, RegularDto regular) =>
+        Menu.Open(e,
+            [
+                new ContextMenuItem { Text = SelectedRegularId == regular.Id ? "Stop highlighting" : "Highlight on camera and show their lines", Value = "highlight" },
+                new ContextMenuItem { Text = "Open People (name, merge, delete)", Value = "people" },
+            ],
+            async args =>
+            {
+                Menu.Close();
+                switch (args.Value as string)
+                {
+                    case "highlight":
+                        await OnSelectRegular.InvokeAsync(regular);
+                        break;
+                    case "people":
+                        Navigation.NavigateTo("people");
+                        break;
+                }
+            });
 
     private List<RegularDto> OrderedRegulars() =>
         L.Regulars

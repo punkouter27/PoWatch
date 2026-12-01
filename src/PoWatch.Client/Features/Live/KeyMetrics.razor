@@ -26,19 +26,36 @@
                         <ZChip Z="@Anomaly("occupancy")?.Z" Today="@Presence?.Occupancy" Mean="@Anomaly("occupancy")?.Mean" />
                     }
                 </StatCell>
-                <Sparkline Values="@OccupancyTrend" Max="1"
-                           Average="@(OccupancyTrend.Count > 0 ? OccupancyTrend.Average() : null)"
-                           AverageLabel="@(OccupancyTrend.Count > 0 ? $"1m avg {OccupancyTrend.Average():P0}" : null)"
-                           Label="Occupancy per minute over the session" />
+                @* The session minute by minute, its own mean dashed and, once there is a baseline, the usual level dotted. *@
+                <TrendChart Values="@OccupancyTrend" Max="1" Format="{0:P0}" ShowMean="true" Title="Occupancy"
+                            Reference="@(HasBaseline ? Anomaly("occupancy")?.Mean : null)" ReferenceTitle="Usual"
+                            Class="metric-trend" Test="occupancy-trend" Label="Occupancy per minute over the session, against the usual level" />
             </RadzenCard>
+            @if (TalkShare is { } talk)
+            {
+                <RadzenCard class="metric-card" data-test="metric-talk-gauge">
+                    <StatCell Label="Talk share" Value="@talk.ToString("0", CultureInfo.InvariantCulture)" Unit="%" Hint="Share of this session you were talking" />
+                    <RadzenArcGauge class="metric-gauge" aria-label="@($"Talking {talk:0}% of this session")">
+                        <RadzenArcGaugeScale Min="0" Max="100" Step="25" ShowTickLabels="false" Radius="1.4" Y="0.95" Height="0.18">
+                            <RadzenArcGaugeScaleValue Value="@talk" ShowValue="false" />
+                        </RadzenArcGaugeScale>
+                    </RadzenArcGauge>
+                </RadzenCard>
+            }
             @if (HasBaseline && Patterns is { TodayProfile.Count: 24 } day && ActiveBaseline is { Count: 24 } baseline && baseline.Any(v => v > 0))
             {
+                var shape = DayShape(day.TodayProfile, baseline);
                 <RadzenCard class="metric-card" data-test="metric-day-shape">
                     <StatCell Label="@(SameWeekday ? $"Today vs {DateTime.Now:dddd}" : "Today vs usual")" Value="@($"{DateTime.Now.Hour:00}:00")"
-                              Hint="Hourly occupancy; faint line is baseline, vertical mark is now" />
-                    <Sparkline Values="@day.TodayProfile.Take(DateTime.Now.Hour + 1).ToList()" Baseline="@baseline" Slots="24"
-                               NowSlot="@DateTime.Now.Hour" AxisLabels="@DayAxis"
-                               Label="Today's occupancy by hour over your baseline day" />
+                              Hint="Hourly occupancy: columns are today, the dashed line your usual day" />
+                    <RadzenChart class="metric-trend" Animate="false" aria-label="Today's occupancy by hour over your usual day">
+                        <RadzenColumnSeries Data="@shape" CategoryProperty="@nameof(HourPoint.Hour)" ValueProperty="@nameof(HourPoint.Today)" Title="Today" />
+                        <RadzenLineSeries Data="@shape" CategoryProperty="@nameof(HourPoint.Hour)" ValueProperty="@nameof(HourPoint.Usual)" Title="Usual" LineType="LineType.Dashed" />
+                        <RadzenCategoryAxis Formatter="@(v => v is string h && h.EndsWith("00", StringComparison.Ordinal) && int.Parse(h[..2], CultureInfo.InvariantCulture) % 6 == 0 ? h : string.Empty)" />
+                        <RadzenValueAxis Min="0" Max="1" FormatString="{0:0%}"><RadzenGridLines Visible="false" /></RadzenValueAxis>
+                        <RadzenLegend Visible="false" />
+                        <RadzenChartTooltipOptions Shared="true" />
+                    </RadzenChart>
                 </RadzenCard>
             }
         </div>
@@ -64,8 +81,20 @@
 </TerminalPanel>
 
 @code {
-    private static readonly string[] DayAxis = ["00:00", "12:00", "23:00"];
+    /// <summary>One hour of the day: today's occupancy so far (0 after now) and the usual for that hour.</summary>
+    private sealed record HourPoint(string Hour, double Today, double Usual);
+
     private bool _sameWeekday;
+
+    [Inject] private SensingSession Sensing { get; set; } = default!;
+
+    /// <summary>Talking time as a share of the time the desk was watched, 0–100; null without a microphone or a minute of data.</summary>
+    private double? TalkShare => Sensing.IsRunning && Sensing.Listening && Sensing.DeskSeconds >= 60
+        ? Math.Clamp(100 * Sensing.Desk.TalkingSeconds / Sensing.DeskSeconds, 0, 100)
+        : null;
+
+    private static List<HourPoint> DayShape(IReadOnlyList<double> today, IReadOnlyList<double> usual) =>
+        [.. Enumerable.Range(0, 24).Select(h => new HourPoint($"{h:00}:00", h <= DateTime.Now.Hour ? today[h] : 0, usual[h]))];
 
     [Parameter, EditorRequired] public string Range { get; set; } = "today";
     [Parameter] public PresenceStatsDto? Presence { get; set; }

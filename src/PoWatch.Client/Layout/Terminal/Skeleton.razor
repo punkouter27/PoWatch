@@ -2,7 +2,7 @@
 <div class="term-grid" aria-busy="true" role="status" aria-label="Loading">
     @foreach (var height in Heights)
     {
-        <div class="term-panel term-skeleton @Span" style="height: @(height)px"></div>
+        <RadzenSkeleton Variant="SkeletonVariant.Rectangular" Animation="SkeletonAnimation.Wave" class="@($"term-skeleton {Span}")" style="@($"height: {height}px")" />
     }
 </div>
 

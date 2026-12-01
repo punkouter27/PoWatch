@@ -1,0 +1,14 @@
+<linker>
+  <!-- Preserve routable @page components discovered by Blazor's RouteTableFactory reflection,
+       so framework/library trimming can stay aggressive without stripping pages. -->
+  <assembly fullname="PoWatch.Client">
+    <type fullname="PoWatch.Client.App" preserve="all" />
+    <type fullname="PoWatch.Client.Features.Account.Login" preserve="all" />
+    <type fullname="PoWatch.Client.Features.Diagnostics.Diag" preserve="all" />
+    <type fullname="PoWatch.Client.Features.Journal.Journal" preserve="all" />
+    <type fullname="PoWatch.Client.Features.Live.Live" preserve="all" />
+    <type fullname="PoWatch.Client.Features.People.People" preserve="all" />
+    <type fullname="PoWatch.Client.Features.Settings.Settings" preserve="all" />
+    <type fullname="PoWatch.Client.Layout.NotFound" preserve="all" />
+  </assembly>
+</linker>

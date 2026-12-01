@@ -86,9 +86,10 @@ internal static class RequestPipeline
     /// Production, storage is Azurite over plain http (a random port under Testcontainers), so images and
     /// fetches may also use http there.
     /// </summary>
-    internal static string ContentSecurityPolicy(bool production)
+    internal static string ContentSecurityPolicy(bool production, bool allowLocalOllama = false)
     {
         var remote = production ? "https:" : "https: http:";
+        var ollama = !production || allowLocalOllama ? " http://localhost:11434" : string.Empty;
         return "default-src 'self'; " +
             "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; " +
             "worker-src 'self' blob:; " +
@@ -96,13 +97,14 @@ internal static class RequestPipeline
             $"img-src 'self' data: blob: {remote}; " +
             "media-src 'self' data: blob:; " +
             "font-src 'self' data:; " +
-            $"connect-src 'self' {remote} data: blob: http://localhost:11434; " +
+            $"connect-src 'self' {remote} data: blob:{ollama}; " +
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'";
     }
 
     public static WebApplication UsePoWatchResponseHeaders(this WebApplication app)
     {
-        var csp = ContentSecurityPolicy(app.Environment.IsProduction());
+        var allowLocalOllama = bool.TryParse(app.Configuration["Ollama:AllowBrowserConnect"], out var allow) && allow;
+        var csp = ContentSecurityPolicy(app.Environment.IsProduction(), allowLocalOllama);
         app.Use(async (context, next) =>
         {
             var headers = context.Response.Headers;

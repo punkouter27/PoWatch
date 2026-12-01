@@ -1,9 +1,10 @@
 using System.Globalization;
+using Microsoft.AspNetCore.HttpOverrides;
 using PoWatch.Api.Features;
 using PoWatch.Api.Features.Ingest;
 using PoWatch.Api.Features.Stats;
 using PoWatch.Api.Hosting;
-using PoWatch.Api.Features.Ask;
+using PoWatch.Api.Features.Ai;
 using PoWatch.Api.Security;
 using PoWatch.Application;
 using PoWatch.Application.Options;
@@ -86,10 +87,17 @@ if (!builder.Environment.IsEnvironment("Test"))
     builder.Services.AddHostedService<DigestJob>();
 }
 // Request validators, registered by type (no assembly scanning) and injected into the endpoints.
-builder.Services.AddScoped<FluentValidation.IValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();
-builder.Services.AddScoped<FluentValidation.IValidator<PoWatch.Shared.Models.RuleDraftRequestDto>, PoWatch.Shared.Validation.RuleDraftRequestValidator>();
+builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();
+builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.RuleDraftRequestDto>, PoWatch.Shared.Validation.RuleDraftRequestValidator>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, CurrentUserIdProvider>();
+
+// Honor X-Forwarded-For / X-Forwarded-Proto from Azure App Service's reverse proxy so rate limiting
+// partitions by the real client IP and HTTPS scheme detection stays accurate.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
 
 // Global ProblemDetails middleware
 builder.Services.AddProblemDetails();
@@ -114,13 +122,18 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference("/scalar/v1");
 }
 
+app.UseForwardedHeaders();
 app.UsePoWatchExceptionHandler();
+app.UsePoWatchResponseHeaders();
 
-// Only enforce HTTPS redirect in non-development environments.
+// Only enforce HSTS and HTTPS redirect in non-development environments.
 // In dev the API binds only to HTTP; the middleware cannot resolve the HTTPS port and
 // emits a WRN on every request otherwise.
 if (app.Environment.IsProduction())
+{
+    app.UseHsts();
     app.UseHttpsRedirection();
+}
 
 // Before authentication, so responses the auth handlers end themselves (the OIDC callback) still carry one.
 app.UseMiddleware<CorrelationIdMiddleware>();
@@ -135,7 +148,6 @@ app.UseRateLimiter();
 
 app.MapPoWatchHealth();
 
-app.UsePoWatchResponseHeaders();
 // Static assets (WASM framework files, JS, CSS) must stay anonymous so the client can load and reach /login.
 app.MapStaticAssets().AllowAnonymous();
 

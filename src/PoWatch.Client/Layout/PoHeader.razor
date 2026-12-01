@@ -2,6 +2,7 @@
 @using PoWatch.Shared.Services
 @implements IDisposable
 @inject SensingSession Sensing
+@inject PoWatchApiClient Api
 @inject DrawerState Drawers
 @inject LiveHeaderState LiveHeader
 @inject NavigationManager Navigation
@@ -30,9 +31,9 @@
     {
         <SessionControls />
 
-        @* While sensing runs and all is well, the OBSERVING pill already says so; the link comes back when
-           there is something to see (a problem, queued saves, a pause) and whenever the camera is off. *@
-        @if (HealthLabel != "Sensing active")
+        @* Surface system status in the top bar only when something needs attention (errors, queued saves, or paused).
+           When idle or healthy, Status stays one click away inside the account menu and BottomNav. *@
+        @if (HealthLabel is "Needs attention" or "Saving queued" or "Paused")
         {
             <a href="diag" class="term-button session-health" data-test="session-health" title="System status and diagnostics">
                 @HealthLabel
@@ -100,9 +101,15 @@
         <div class="po-header__actions">
             <AuthorizeView>
                 <Authorized Context="auth">
-                    <span class="po-header__email" title="@EmailOf(auth.User)" data-test="header-email">@EmailOf(auth.User)</span>
-                    @* No settings gear (owner, 2026-11-23): /settings (recording, people, alerts, sign out) opens
-                       from Ctrl+K, and the bell's "watch rules" and "name everyone" links open it in the drawer. *@
+                    @* Account menu on the email (no settings gear): gives touch and desktop users one-tap access to Settings, System status, and Sign out. *@
+                    <details class="export-menu" data-test="account-menu">
+                        <summary class="po-header__email" title="@EmailOf(auth.User)" data-test="header-email">@EmailOf(auth.User) ▾</summary>
+                        <div class="export-menu-items">
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="OpenSettings" data-test="account-settings"><span>Settings</span><b>→</b></RadzenButton>
+                            <a class="term-menu-item" href="diag" data-test="account-diag"><span>System status</span><b>→</b></a>
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="SignOutAsync" Disabled="@_signingOut" data-test="header-sign-out"><span>Sign out</span><b>@(_signingOut ? "…" : "→")</b></RadzenButton>
+                        </div>
+                    </details>
                 </Authorized>
                 <NotAuthorized>
                     <a class="po-link-btn filled small" href="login" data-test="header-sign-in">Sign in</a>
@@ -138,6 +145,28 @@
 
     /// <summary>Send whatever is waiting instead of waiting for the next automatic pass.</summary>
     private Task FlushOutboxAsync() => Sensing.SendOutboxAsync();
+
+    private bool _signingOut;
+
+    private void OpenSettings() => Drawers.Toggle(DrawerState.Settings);
+
+    private async Task SignOutAsync()
+    {
+        _signingOut = true;
+        try
+        {
+            if (Sensing.IsRunning) await Sensing.StopAsync();
+            await Api.LogoutAsync();
+        }
+        catch (HttpRequestException)
+        {
+            // The cookie may already be gone; the reload below settles it either way.
+        }
+        finally
+        {
+            Navigation.NavigateTo("login", forceLoad: true);
+        }
+    }
 
     private Task ShowAllPanelsAsync() => LiveHeader.OnShowAll?.Invoke() ?? Task.CompletedTask;
     private Task HideAllPanelsAsync() => LiveHeader.OnHideAll?.Invoke() ?? Task.CompletedTask;

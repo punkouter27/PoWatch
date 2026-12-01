@@ -24,12 +24,6 @@
                             <div class="mic-level" title="Live microphone level" aria-hidden="true">
                                 <span style="width: @((int)Math.Round(L.SoundLevel * 100))%"></span>
                             </div>
-                            @if (L.SoundMinutes.Average is { } sAvg)
-                            {
-                                <Sparkline Values="@L.SoundMinutes.Points" Max="1" Average="@sAvg"
-                                           AverageLabel="@($"1m avg {sAvg:P0}")"
-                                           Label="Ambient sound level per minute" />
-                            }
                         }
                     </div>
                 }
@@ -37,12 +31,11 @@
         }
         @if (LightSeries() is { Count: > 1 } lightCurve)
         {
-            var lightAvg = Sensing.IsRunning ? L.LightMinutes.Average : lightCurve.Average();
+            @* Light (area) and sound (line) on one minute clock: the lights going off and the room going quiet line up. *@
             <div class="env-light-spark" data-test="env-light-curve">
-                <Sparkline Values="@lightCurve" Max="1" Cyan="true"
-                           Average="@lightAvg"
-                           AverageLabel="@(lightAvg is { } la ? $"1m avg {la:P0} light" : null)"
-                           Label="Room brightness per minute over this session" />
+                <TrendChart Values="@lightCurve" Second="@SoundSeries()" Title="Light" SecondTitle="Sound"
+                            Max="1" Format="{0:P0}" ShowMean="true" Class="env-trend" Test="env-light-sound-chart"
+                            Label="Room brightness and sound level per minute over this session" />
             </div>
         }
         @if (Data is { } env)
@@ -97,6 +90,10 @@
         if (Sensing.IsRunning && L.LightMinutes.Points.Count > 1) return L.LightMinutes.Points;
         return Data?.LightCurve.Select(p => p.Luminance).ToList() ?? [];
     }
+
+    /// <summary>Sound per minute while listening; none otherwise (the server keeps no sound curve).</summary>
+    private IReadOnlyList<double>? SoundSeries() =>
+        Sensing.IsRunning && Sensing.Listening && L.SoundMinutes.Points.Count > 1 ? L.SoundMinutes.Points : null;
 
     private bool HasReadings => Sensing.IsRunning && (L.Light is not null || !string.IsNullOrEmpty(L.LastSound) || Sensing.Listening);
 

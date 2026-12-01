@@ -3,11 +3,11 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
-    <!-- Do NOT set IsTrimmable on this assembly: routable @page components are discovered via
-         reflection (RouteTableFactory), so member-level trimming deletes every page and the router
-         404s all routes in the published app (this took prod down on 2026-07-22). Framework
-         assemblies are still trimmed by the default Blazor WASM publish. -->
+    <!-- Routable @page components are rooted via TrimmerRoots.xml so RouteTableFactory can always
+         discover them while framework and unused library code stays aggressively trimmed. -->
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <!-- Enable WASM SIMD for faster vector math in PoWatch.Shared without full AOT payload bloat. -->
+    <WasmEnableSIMD>true</WasmEnableSIMD>
     <!-- Trim-safe options/config binding (clears IL2026 on Configure/Get). -->
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <!-- IL2111: emitted by the framework Router source generator for NotFoundPage; not user-addressable. -->
@@ -26,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 

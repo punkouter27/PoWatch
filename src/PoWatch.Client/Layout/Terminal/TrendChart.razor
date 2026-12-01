@@ -1,0 +1,120 @@
+@* A minute-by-minute RadzenChart: an area (or line) of one series, right-aligned so the last point is "now",
+   with optional dashed mean, a reference line (the usual value), a second series, markers and an annotated
+   peak. Mini draws no axes and no margins: a strip the height its CSS gives it. Hover shows each minute. *@
+<div class="trend @(Mini ? "trend--mini" : null) @Class" data-test="@Test">
+    <RadzenChart Animate="false" aria-label="@Label"
+                 MarginTop="@(Mini ? 1 : null)" MarginBottom="@(Mini ? 1 : null)" MarginLeft="@(Mini ? 0 : null)" MarginRight="@(Mini ? 0 : null)">
+        @if (Line)
+        {
+            <RadzenLineSeries Data="@_points" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@Title" Smooth="true" StrokeWidth="1.5">
+                @Overlays
+            </RadzenLineSeries>
+        }
+        else
+        {
+            <RadzenAreaSeries Data="@_points" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@Title" Smooth="true" StrokeWidth="1.5">
+                @Overlays
+            </RadzenAreaSeries>
+        }
+        @if (_second.Count > 0)
+        {
+            <RadzenLineSeries Data="@_second" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@SecondTitle" Smooth="true" StrokeWidth="1.5">
+                <RadzenMarkers Visible="@Markers" MarkerType="MarkerType.Circle" Size="4" />
+            </RadzenLineSeries>
+        }
+        <RadzenCategoryAxis Min="@(1 - _slots)" Max="0" Visible="@(!Mini)" Formatter="@MinuteLabel">
+            <RadzenGridLines Visible="false" />
+        </RadzenCategoryAxis>
+        <RadzenValueAxis Min="0" Max="@Max" Visible="@(!Mini)" FormatString="@Format">
+            <RadzenGridLines Visible="false" />
+        </RadzenValueAxis>
+        <RadzenLegend Visible="@(!Mini && _second.Count > 0)" Position="LegendPosition.Top" />
+        <RadzenChartTooltipOptions Visible="true" Shared="@(_second.Count > 0)" />
+    </RadzenChart>
+</div>
+
+@code {
+    /// <summary>One minute: X is minutes before now (0 is now, −5 five minutes ago).</summary>
+    public sealed record Point(double X, double Y);
+
+    private List<Point> _points = [];
+    private List<Point> _second = [];
+    private Point? _peak;
+    private int _slots = 2;
+    private (int Count, double First, double Last, int SecondCount, double SecondLast, double? Max, double? Ref) _seen;
+
+    [Parameter, EditorRequired] public IReadOnlyList<double> Values { get; set; } = [];
+
+    /// <summary>A second series on the same clock, drawn as a line (Smile beside Mood, sound beside light).</summary>
+    [Parameter] public IReadOnlyList<double>? Second { get; set; }
+
+    [Parameter] public string Title { get; set; } = "Value";
+    [Parameter] public string SecondTitle { get; set; } = "Second";
+
+    /// <summary>Top of the value axis; the data's own maximum when null.</summary>
+    [Parameter] public double? Max { get; set; }
+
+    /// <summary>How many minutes span the width; the longest series when null. Keeps strips on one clock.</summary>
+    [Parameter] public int? Slots { get; set; }
+
+    /// <summary>The value axis and tooltip format, e.g. "{0:P0}".</summary>
+    [Parameter] public string Format { get; set; } = "{0:0.##}";
+
+    [Parameter] public bool ShowMean { get; set; }
+
+    /// <summary>A dotted line at a fixed value (the usual daily mean); none when null.</summary>
+    [Parameter] public double? Reference { get; set; }
+
+    [Parameter] public string ReferenceTitle { get; set; } = "Usual";
+
+    /// <summary>Writes the highest minute's value over it.</summary>
+    [Parameter] public bool AnnotatePeak { get; set; }
+
+    [Parameter] public bool Markers { get; set; }
+
+    /// <summary>A line instead of a filled area.</summary>
+    [Parameter] public bool Line { get; set; }
+
+    /// <summary>No axes, legend or margins: a thin strip.</summary>
+    [Parameter] public bool Mini { get; set; }
+
+    [Parameter] public string Label { get; set; } = "Trend";
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Test { get; set; }
+
+    /// <summary>Live re-renders four times a second; the points are rebuilt only when the data moved.</summary>
+    protected override void OnParametersSet()
+    {
+        var second = Second ?? [];
+        var seen = (Values.Count, Values.Count > 0 ? Values[0] : 0, Values.Count > 0 ? Values[^1] : 0,
+            second.Count, second.Count > 0 ? second[^1] : 0, Max, Reference);
+        if (seen == _seen && _points.Count > 0) return;
+        _seen = seen;
+        _slots = Math.Max(2, Slots ?? Math.Max(Values.Count, second.Count));
+        _points = Align(Values);
+        _second = Align(second);
+        _peak = AnnotatePeak && _points.Count > 1 ? _points.MaxBy(p => p.Y) : null;
+    }
+
+    private static List<Point> Align(IReadOnlyList<double> values) =>
+        [.. values.Select((v, i) => new Point(i - (values.Count - 1), double.IsFinite(v) ? v : 0))];
+
+    private RenderFragment Overlays => @<text>
+        <RadzenMarkers Visible="@Markers" MarkerType="MarkerType.Circle" Size="4" />
+        @if (ShowMean && _points.Count > 1)
+        {
+            <RadzenSeriesMeanLine Visible="true" />
+        }
+        @if (Reference is { } reference && double.IsFinite(reference))
+        {
+            <RadzenSeriesReferenceLine Value="@reference" Title="@ReferenceTitle" />
+        }
+        @if (_peak is { } peak && peak.Y > 0)
+        {
+            <RadzenSeriesAnnotation TItem="Point" Data="@peak" Text="@string.Format(CultureInfo.InvariantCulture, Format, peak.Y)" OffsetY="-8" />
+        }
+    </text>;
+
+    private static string MinuteLabel(object value) =>
+        value is double x ? (Math.Abs(x) < 0.5 ? "now" : string.Create(CultureInfo.InvariantCulture, $"−{-x:0}m")) : string.Empty;
+}

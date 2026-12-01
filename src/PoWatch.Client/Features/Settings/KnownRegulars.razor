@@ -1,10 +1,9 @@
 @inject PoWatchApiClient Api
 @inject SensingSession Sensing
 
-@* Who PoWatch recognises by look (never by face), read-only: regulars are never named, so the
-   stories say "Person 3 came back", not who they are. One card per regular, sorted. *@
-<TerminalPanel Title="Who PoWatch knows" Test="regulars-board" Flush="true">
-    <Aside>@_regulars.Count KNOWN · ANONYMOUS</Aside>
+@* Repeat visitors recognised by appearance (anonymous until named on /people). *@
+<TerminalPanel Title="Repeat sightings" Test="regulars-board" Flush="true">
+    <Aside>@_regulars.Count SEEN · <a class="term-link" href="people">Manage on People →</a></Aside>
     <ChildContent>
         <div class="regulars-bar">
             <RadzenSelectBar TValue="string" @bind-Value="_sort" Size="ButtonSize.Small" aria-label="Sort by">
@@ -30,7 +29,7 @@
         }
         else if (_regulars.Count == 0)
         {
-            <p class="term-empty">Nobody recognised yet. People and animals seen more than once are remembered by look as "Person 1", "Cat 1" and so on, never by name.</p>
+            <p class="term-empty">Nobody recognised yet. Repeat visitors appear here as "Person 1", "Cat 1", and can be named or merged on <a class="term-link" href="people">People</a>.</p>
         }
         else
         {

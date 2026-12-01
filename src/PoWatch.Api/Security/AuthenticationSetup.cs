@@ -71,10 +71,11 @@ public static class AuthenticationSetup
         if (oidcConfigured)
         {
             var allowedTenants = azureAd.GetSection("AllowedTenants").Get<string[]>() ?? [];
+            var allowAnyTenant = !bool.TryParse(azureAd["AllowAnyTenant"], out var explicitAllowAny) || explicitAllowAny;
             var instance = (azureAd["Instance"] ?? "https://login.microsoftonline.com/").TrimEnd('/');
             var tenant = azureAd["TenantId"] ?? "common"; // /common accepts work/school + personal accounts
             if (allowedTenants.Length == 0 && builder.Environment.IsProduction())
-                Serilog.Log.Warning("AzureAd:AllowedTenants is empty: any Microsoft account can sign in and get its own data partition. List the tenant ids that may use this app.");
+                Serilog.Log.Error("AzureAd:AllowedTenants is empty in Production: set AzureAd:AllowedTenants (or AzureAd:AllowAnyTenant=false to fail closed) so arbitrary Microsoft accounts cannot allocate partitions.");
 
             auth.AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
             {
@@ -96,19 +97,7 @@ public static class AuthenticationSetup
                 // Rule 4.3: shape-based issuer validation against an allowed tenant list.
                 options.TokenValidationParameters.ValidateIssuer = true;
                 options.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
-                {
-                    if (allowedTenants.Length == 0)
-                        return issuer; // no restriction configured
-                    // The tenant is the issuer's first path segment (https://login.microsoftonline.com/{tid}/v2.0).
-                    // Compare it whole: a substring match would also accept a tenant id that merely contains an allowed one.
-                    var tenantId = Uri.TryCreate(issuer, UriKind.Absolute, out var uri) && uri.Segments.Length > 1
-                        ? uri.Segments[1].Trim('/')
-                        : null;
-                    if (allowedTenants.Contains(tenantId, StringComparer.OrdinalIgnoreCase))
-                        return issuer;
-                    throw new SecurityTokenInvalidIssuerException(
-                        $"Issuer '{issuer}' is not in the configured AllowedTenants list.");
-                };
+                    ValidateAllowedTenantIssuer(issuer, allowedTenants, allowAnyTenant);
                 // Canonical UserSignedIn record. OnTokenValidated fires exactly once per interactive
                 // sign-in — after validation, before the session cookie is issued — so it needs no
                 // dedupe, and a rejected token never reaches it.
@@ -128,17 +117,7 @@ public static class AuthenticationSetup
                     ValidAudiences = [clientId!, $"api://{clientId}"],
                     ValidateIssuer = true,
                     IssuerValidator = (issuer, _, _) =>
-                    {
-                        if (allowedTenants.Length == 0)
-                            return issuer;
-                        var tenantId = Uri.TryCreate(issuer, UriKind.Absolute, out var uri) && uri.Segments.Length > 1
-                            ? uri.Segments[1].Trim('/')
-                            : null;
-                        if (allowedTenants.Contains(tenantId, StringComparer.OrdinalIgnoreCase))
-                            return issuer;
-                        throw new SecurityTokenInvalidIssuerException(
-                            $"Issuer '{issuer}' is not in the configured AllowedTenants list.");
-                    }
+                        ValidateAllowedTenantIssuer(issuer, allowedTenants, allowAnyTenant)
                 };
                 options.Events = new JwtBearerEvents
                 {
@@ -188,5 +167,24 @@ public static class AuthenticationSetup
             .SetFallbackPolicy(fallbackPolicy);
 
         return oidcConfigured;
+    }
+
+    private static string ValidateAllowedTenantIssuer(string issuer, string[] allowedTenants, bool allowAnyTenant)
+    {
+        if (allowedTenants.Length == 0)
+        {
+            if (allowAnyTenant) return issuer;
+            throw new SecurityTokenInvalidIssuerException("No AllowedTenants configured and AllowAnyTenant is false.");
+        }
+
+        // The tenant is the issuer's first path segment (https://login.microsoftonline.com/{tid}/v2.0).
+        // Compare it whole: a substring match would also accept a tenant id that merely contains an allowed one.
+        var tenantId = Uri.TryCreate(issuer, UriKind.Absolute, out var uri) && uri.Segments.Length > 1
+            ? uri.Segments[1].Trim('/')
+            : null;
+        if (allowedTenants.Contains(tenantId, StringComparer.OrdinalIgnoreCase))
+            return issuer;
+
+        throw new SecurityTokenInvalidIssuerException($"Issuer '{issuer}' is not in the configured AllowedTenants list.");
     }
 }

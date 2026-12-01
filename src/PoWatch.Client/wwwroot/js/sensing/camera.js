@@ -62,7 +62,7 @@
         NotSupportedError: 'This browser cannot use a camera here.',
         OverconstrainedError: 'The camera could not be opened at a usable size.',
       }[e?.name] ?? 'The camera could not be started.';
-      return `${why} The demo (“No camera? Try the demo”) works without one.`;
+      return why;
     }
   }
 

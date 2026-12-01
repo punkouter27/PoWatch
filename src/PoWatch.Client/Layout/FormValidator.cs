@@ -1,23 +1,22 @@
-using FluentValidation;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using PoWatch.Shared.Validation;
 
 namespace PoWatch.Client.Layout;
 
 /// <summary>
-/// Wires a FluentValidation <see cref="IValidator{T}"/> into Blazor's
+/// Wires a zero-reflection <see cref="IFormValidator{T}"/> into Blazor's
 /// <see cref="EditContext"/> so inline field errors render automatically in
-/// EditForm / RadzenTemplateForm without reflection-heavy third-party packages.
+/// EditForm / RadzenTemplateForm without third-party validation libraries.
 /// </summary>
-public sealed class FluentValidationValidator<TModel> : ComponentBase, IDisposable where TModel : class
+public sealed class FormValidator<TModel> : ComponentBase, IDisposable where TModel : class
 {
     private ValidationMessageStore? _messages;
     private EditContext? _subscribed;
 
     [CascadingParameter] private EditContext? CurrentEditContext { get; set; }
 
-    [Parameter, EditorRequired] public IValidator<TModel> Validator { get; set; } = default!;
+    [Parameter, EditorRequired] public IFormValidator<TModel> Validator { get; set; } = default!;
 
     protected override void OnInitialized()
     {
@@ -36,8 +35,7 @@ public sealed class FluentValidationValidator<TModel> : ComponentBase, IDisposab
             return;
 
         _messages.Clear();
-        ValidationResult result = Validator.Validate(model);
-        foreach (ValidationFailure failure in result.Errors)
+        foreach (var failure in Validator.Validate(model))
             _messages.Add(_subscribed.Field(failure.PropertyName), failure.ErrorMessage);
 
         _subscribed.NotifyValidationStateChanged();
@@ -49,9 +47,11 @@ public sealed class FluentValidationValidator<TModel> : ComponentBase, IDisposab
             return;
 
         _messages.Clear(e.FieldIdentifier);
-        ValidationResult result = Validator.Validate(model, options => options.IncludeProperties(e.FieldIdentifier.FieldName));
-        foreach (ValidationFailure failure in result.Errors)
-            _messages.Add(e.FieldIdentifier, failure.ErrorMessage);
+        foreach (var failure in Validator.Validate(model))
+        {
+            if (string.Equals(failure.PropertyName, e.FieldIdentifier.FieldName, StringComparison.Ordinal))
+                _messages.Add(e.FieldIdentifier, failure.ErrorMessage);
+        }
 
         _subscribed.NotifyValidationStateChanged();
     }

@@ -18,11 +18,11 @@
                         <ZChip Z="@Anomaly("motion")?.Z" Today="@(Sensing.IsRunning ? L.Motion : null)" Mean="@Anomaly("motion")?.Mean" />
                     }
                 </StatCell>
-                <Sparkline Values="@(Sensing.IsRunning && L.MotionMinutes.Points.Count > 1 ? L.MotionMinutes.Points : L.MotionHistory)"
-                           Baseline="@UsualMotionLine()"
-                           Average="@L.MotionMinutes.Average"
-                           AverageLabel="@(L.MotionMinutes.Average is { } ma ? $"1m avg {ma:P1}" : null)"
-                           Label="Activity per minute with average and usual daily mean" />
+                @* Activity per minute with the session mean dashed, the usual daily mean dotted and the peak written on it. *@
+                <TrendChart Values="@(Sensing.IsRunning && L.MotionMinutes.Points.Count > 1 ? L.MotionMinutes.Points : L.MotionHistory)"
+                            Title="Activity" Format="{0:P1}" ShowMean="true" AnnotatePeak="true"
+                            Reference="@UsualMotion()" ReferenceTitle="Usual"
+                            Class="metric-trend" Test="activity-trend" Label="Activity per minute with average, usual daily mean and peak" />
             </RadzenCard>
         </div>
         <FactRow Test="activity-facts" Facts="@([
@@ -127,11 +127,8 @@
 
     private bool Unusual => HasBaseline && ZChip.IsUnusual(Anomaly("motion")?.Z);
 
-    private IReadOnlyList<double>? UsualMotionLine()
-    {
-        if (!HasBaseline || Anomaly("motion")?.Mean is not { } mean || mean <= 0 || L.MotionHistory.Count < 2) return null;
-        return [mean, mean];
-    }
+    private double? UsualMotion() =>
+        HasBaseline && Anomaly("motion")?.Mean is { } mean && mean > 0 ? mean : null;
 
     private List<WhoList.Row> Doing() =>
         [.. B.InView.Select(b => new WhoList.Row($"Body {b.Slot}",

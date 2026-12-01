@@ -63,7 +63,7 @@ jobs:
         run: dotnet build *.slnx -c Release
 
       # Cheap static checks the build does not cover: naming, layout, unused CSS/components (hygiene),
-      # each test tier's case cap, and the standalone JS tests for the sensory layer (no packages needed).
+      # each test tier's case cap, Bicep compilation, client trim gate, and standalone sensory JS tests.
       - name: Repo checks
         shell: pwsh
         run: |
@@ -71,6 +71,8 @@ jobs:
           ./scripts/check-test-caps.ps1
           node scripts/sensory-audio.test.cjs
           node scripts/sensory-visual.test.cjs
+          az bicep build --file infra/main.bicep --outfile (Join-Path ([IO.Path]::GetTempPath()) 'powatch-template.json')
+          dotnet publish src/PoWatch.Client/PoWatch.Client.csproj -c Release --no-build -p:PublishTrimmed=true -o (Join-Path ([IO.Path]::GetTempPath()) 'powatch-trim-gate')
 
       - name: Unit tests
         run: dotnet test tests/*.Unit/*.csproj -c Release --no-build

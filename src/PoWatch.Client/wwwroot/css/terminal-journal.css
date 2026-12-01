@@ -119,7 +119,6 @@
     .replay-stage { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(180px, 0.8fr); }
 }
 
-.term-button--on { border-color: var(--term-accent); color: var(--term-accent); }
 .tray-item--week { text-decoration: none; border-left-color: var(--term-green); }
 .tray-item--week .tray-kicker { color: var(--term-green); }
 .tray-item--week b { font-weight: 500; font-size: 12px; line-height: 1.45; }
@@ -145,7 +144,6 @@
 
 @media print { .po-version { display: none; } }
 
-.try-demo { margin-left: 8px; min-height: 28px; }
 
 .history-skel-sessions { height: 96px !important; }
 

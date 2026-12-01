@@ -1,10 +1,15 @@
+@* Which kinds of line a timeline shows, as one Radzen select bar; each item keeps its own test id. *@
 <div class="moment-filters" role="group" aria-label="@Label">
-    @foreach (var (key, label, _) in TimelineEntry.Filters)
-    {
-        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(Value == key ? "pw-plain term-button term-button--on" : "pw-plain term-button")"
-                aria-pressed="@(Value == key ? "true" : "false")" Click="() => ValueChanged.InvokeAsync(key)"
-                data-test="@($"{TestPrefix}-filter-{key}")">@label</RadzenButton>
-    }
+    <RadzenSelectBar TValue="string" Value="@Value" Change="@(v => ValueChanged.InvokeAsync(v))" Size="ButtonSize.ExtraSmall" aria-label="@Label">
+        <Items>
+            @foreach (var (key, label, _) in TimelineEntry.Filters)
+            {
+                <RadzenSelectBarItem Value="@key" Text="@label">
+                    <Template><span data-test="@($"{TestPrefix}-filter-{key}")">@label</span></Template>
+                </RadzenSelectBarItem>
+            }
+        </Items>
+    </RadzenSelectBar>
     @ChildContent
 </div>
 

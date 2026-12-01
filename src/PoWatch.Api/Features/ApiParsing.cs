@@ -1,6 +1,6 @@
 using System.Globalization;
-using FluentValidation;
 using PoWatch.Domain.Services;
+using PoWatch.Shared.Validation;
 
 namespace PoWatch.Api.Features;
 
@@ -19,12 +19,12 @@ internal static class ApiParsing
     /// Null when <paramref name="value"/> passes the form's shared rules (PoWatch.Shared/Validation), else the
     /// 400 ValidationProblem listing each field's message, the same words the browser shows inline.
     /// </summary>
-    public static IResult? Invalid<T>(IValidator<T> validator, T value)
+    public static IResult? Invalid<T>(IFormValidator<T> validator, T value)
     {
-        var result = validator.Validate(value);
-        return result.IsValid
+        var errors = validator.Validate(value);
+        return errors.Count == 0
             ? null
-            : Results.ValidationProblem(result.Errors
+            : Results.ValidationProblem(errors
                 .GroupBy(e => e.PropertyName)
                 .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).Distinct().ToArray()));
     }

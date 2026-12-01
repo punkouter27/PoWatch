@@ -1,4 +1,5 @@
-using PoWatch.Api.Features.Ask;
+using PoWatch.Api.Features.Ai;
+using PoWatch.Api.Features.Alerts;
 using PoWatch.Api.Features.Auth;
 using PoWatch.Api.Features.Data;
 using PoWatch.Api.Features.Dev;
@@ -31,7 +32,7 @@ internal static class FeatureRoutes
         app.MapRecapsFeature();
         app.MapStoriesFeature();
         app.MapStatsFeature();
-        app.MapAskFeature();
+        app.MapAlertsFeature();
         app.MapAiModelsFeature();
         app.MapDataFeature();
         app.MapProfileFeature();

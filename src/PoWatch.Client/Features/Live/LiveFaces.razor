@@ -21,6 +21,18 @@
             <div class="metric-cards" data-test="face-trends">
                 <RadzenCard class="metric-card">
                     <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
+                    @* The faces in view now on a dial, with the session mean as the band it usually sits in. *@
+                    @if ((NowValue(f => f.Beauty) ?? T.SessionBeauty) is { } dial)
+                    {
+                        <RadzenRadialGauge class="metric-gauge" aria-label="@($"Beauty {dial:0} of 100")" data-test="face-beauty-gauge">
+                            <RadzenRadialGaugeScale Min="0" Max="100" Step="25" StartAngle="-110" EndAngle="110" ShowTickLabels="false" TickPosition="GaugeTickPosition.None" Radius="0.95" Y="0.62">
+                                <RadzenRadialGaugeScaleRange From="0" To="40" />
+                                <RadzenRadialGaugeScaleRange From="40" To="70" />
+                                <RadzenRadialGaugeScaleRange From="70" To="100" />
+                                <RadzenRadialGaugeScalePointer Value="@dial" Length="0.8" ShowValue="false" />
+                            </RadzenRadialGaugeScale>
+                        </RadzenRadialGauge>
+                    }
                     <Sparkline Values="@T.BeautyMinutes.Points" Max="100"
                                Average="@T.BeautyMinutes.Average"
                                AverageLabel="@(T.BeautyMinutes.Average is { } ba ? $"1m avg {ba:0}" : null)"
@@ -47,7 +59,29 @@
                       "Mean face length/width per minute over this session", ShapeHint())
                 @Card("Heart rate · exp", Now(f => f.HeartRateBpm, "0"), "bpm", T.HeartRate, "0", null, false, " bpm", "face-pulse-trend",
                       "Mean camera heart rate per minute (experimental)", T.HeartRate.Mean is null ? "Experimental · hold still in good light" : null)
+                @if (T.EmotionShares.Count > 0)
+                {
+                    @* The session's mood mix as a donut; the most common mood is written in its middle. *@
+                    <RadzenCard class="metric-card" data-test="face-mood-mix">
+                        <StatCell Label="Mood mix" Value="@T.EmotionShares[0].Emotion" Hint="Share of readings per emotion this session" />
+                        <RadzenChart class="metric-donut" Animate="false" aria-label="Mood mix this session">
+                            <RadzenDonutSeries Data="@MoodMix()" CategoryProperty="@nameof(Share.Name)" ValueProperty="@nameof(Share.Percent)" InnerRadius="34">
+                                <TitleTemplate>
+                                    <div class="donut-title">@T.EmotionShares[0].Share.ToString("0", CultureInfo.InvariantCulture)%</div>
+                                </TitleTemplate>
+                            </RadzenDonutSeries>
+                            <RadzenLegend Visible="false" />
+                        </RadzenChart>
+                    </RadzenCard>
+                }
             </div>
+            @if (T.Smile.Minutes.Points.Count > 1 || T.Mood.Minutes.Points.Count > 1)
+            {
+                @* Smile and mood on one clock, a dot per minute; hover a dot for that minute's values. *@
+                <TrendChart Values="@T.Smile.Minutes.Points" Second="@T.Mood.Minutes.Points" Title="Smile" SecondTitle="Mood"
+                            Max="100" Format="{0:0}" Line="true" Markers="true" Class="face-trend" Test="face-smile-mood-chart"
+                            Label="Smile and mood per minute over this session" />
+            }
             @* How many are in view and the most at once live in In frame; labelled is in this panel's title bar. *@
 
             @if (Sensing.Faces.Count == 0)
@@ -120,7 +154,8 @@
             {
                 <div class="model-progress" data-test="faces-loading" role="status">
                     <span class="term-stat-hint">Loading face models (~190 MB first time) for age, presentation &amp; labels…</span>
-                    <div class="model-progress-track"><span class="model-progress-bar"></span></div>
+                    <RadzenSkeleton Variant="SkeletonVariant.Text" Animation="SkeletonAnimation.Wave" class="model-skeleton" />
+                    <RadzenSkeleton Variant="SkeletonVariant.Text" Animation="SkeletonAnimation.Wave" class="model-skeleton model-skeleton--short" />
                 </div>
             }
 
@@ -193,11 +228,20 @@
         : !Sensing.FacesRead ? "Face models loading…" : "Reading this face…";
 
     /// <summary>One reading averaged over the faces in view right now; "—" when none has it.</summary>
-    private string Now(Func<FaceReadout, double?> read, string format)
+    private string Now(Func<FaceReadout, double?> read, string format) =>
+        NowValue(read) is { } value ? value.ToString(format, CultureInfo.InvariantCulture) : "—";
+
+    /// <summary>One reading averaged over the faces in view right now; null when none has it.</summary>
+    private double? NowValue(Func<FaceReadout, double?> read)
     {
         var values = Sensing.Faces.Select(read).OfType<double>().ToList();
-        return values.Count == 0 ? "—" : values.Average().ToString(format, CultureInfo.InvariantCulture);
+        return values.Count == 0 ? null : values.Average();
     }
+
+    /// <summary>One slice of the mood donut.</summary>
+    private sealed record Share(string Name, double Percent);
+
+    private List<Share> MoodMix() => [.. T.EmotionShares.Select(e => new Share(e.Emotion, e.Share))];
 
     /// <summary>
     /// One trend card in the Beauty/Age style: the faces in view now, the session mean and range (or

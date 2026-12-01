@@ -17,11 +17,31 @@ public static class SafeJsInterop
     private const DynamicallyAccessedMemberTypes JsonSerialized =
         DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties;
 
+    private static readonly Dictionary<string, string[]> LazyBridges = new(StringComparer.Ordinal)
+    {
+        ["powatchPose3d"] = ["js/pose-3d.js"],
+        ["powatchCloth"] = ["js/posture-cloth.js"],
+        ["powatchReplayFlow"] = ["js/replay-flow.js"],
+        ["powatchLocalAi"] = ["js/local-ai.js"],
+        ["powatchTts"] = ["js/tts.js"],
+        ["powatchReplay"] = ["js/heat-gl.js", "js/replay.js"],
+    };
+
+    /// <summary>Ensures any lazy-loaded JS bridge for <paramref name="identifier"/> is loaded before invocation.</summary>
+    public static async Task EnsureBridgeAsync(this IJSRuntime js, string identifier)
+    {
+        var dot = identifier.IndexOf('.', StringComparison.Ordinal);
+        var root = dot > 0 ? identifier[..dot] : identifier;
+        if (LazyBridges.TryGetValue(root, out var scripts))
+            await js.InvokeAsync<bool>("powatchLoader.ensure", [scripts]);
+    }
+
     /// <summary>Fire-and-forget; never throws. Returns true when the JS call actually ran.</summary>
     public static async Task<bool> TryInvokeVoidAsync(this IJSRuntime js, string identifier, params object?[] args)
     {
         try
         {
+            await js.EnsureBridgeAsync(identifier);
             await js.InvokeVoidAsync(identifier, args);
             return true;
         }
@@ -36,6 +56,7 @@ public static class SafeJsInterop
     {
         try
         {
+            await js.EnsureBridgeAsync(identifier);
             return await js.InvokeAsync<T?>(identifier, args);
         }
         catch (Exception ex) when (IsBridgeFailure(ex))

@@ -5,7 +5,7 @@ using PoWatch.Application.Contracts;
 using PoWatch.Domain.Models;
 using PoWatch.Domain.Services;
 using PoWatch.Shared.Models;
-using PoWatch.Application.Features.Ask;
+using PoWatch.Application.Features.Alerts;
 using PoWatch.Application.Features.Recaps;
 
 namespace PoWatch.Application.Features.Digest;

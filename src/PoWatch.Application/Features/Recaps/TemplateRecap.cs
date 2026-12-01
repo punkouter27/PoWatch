@@ -1,5 +1,4 @@
 using System.Globalization;
-using Humanizer;
 using PoWatch.Domain.Models;
 using PoWatch.Shared.Models;
 using PoWatch.Application.Features.Stories;
@@ -100,7 +99,7 @@ public static class TemplateRecap
         });
 
         if (facts.Objects.Regulars.FirstOrDefault() is { } top)
-            parts.Add($"{top.DisplayName} dropped by most ({"visit".ToQuantity(top.Visits)}, {Duration(TimeSpan.FromSeconds(top.DwellSeconds))} in frame).");
+            parts.Add($"{top.DisplayName} dropped by most ({Quantity(top.Visits, "visit")}, {Duration(TimeSpan.FromSeconds(top.DwellSeconds))} in frame).");
 
         if (p.BusiestStartUtc is { } busiest)
             parts.Add($"The busiest minute was {Local(busiest, facts.Zone)}.");
@@ -120,7 +119,7 @@ public static class TemplateRecap
         if (facts.Objects.Rarest is { } rarest)
             highlights.Add($"Rarest sighting: {rarest}.");
         if (facts.Environment.Switches.Count > 0)
-            highlights.Add($"The lights were switched {"time".ToQuantity(facts.Environment.Switches.Count)}.");
+            highlights.Add($"The lights were switched {Quantity(facts.Environment.Switches.Count, "time")}.");
         if (facts.Environment.Words.Count > 0)
             highlights.Add($"The model kept mentioning: {string.Join(", ", facts.Environment.Words.Take(4).Select(w => w.Word))}.");
         if (facts.Environment.WeirdestCaption is { } weird)
@@ -132,8 +131,29 @@ public static class TemplateRecap
         return highlights;
     }
 
-    internal static string Duration(TimeSpan span) =>
-        span.TotalSeconds < 1 ? "no time" : span.Humanize(2, CultureInfo.InvariantCulture, minUnit: TimeUnit.Second);
+    internal static string Duration(TimeSpan span)
+    {
+        if (span.TotalSeconds < 1) return "no time";
+        var units = new (int Value, string Name)[]
+        {
+            (span.Days / 7, "week"),
+            (span.Days % 7, "day"),
+            (span.Hours, "hour"),
+            (span.Minutes, "minute"),
+            (span.Seconds, "second"),
+        };
+        var parts = new List<string>(2);
+        foreach (var (value, name) in units)
+        {
+            if (value <= 0) continue;
+            parts.Add(Quantity(value, name));
+            if (parts.Count == 2) break;
+        }
+        return parts.Count == 0 ? "no time" : string.Join(", ", parts);
+    }
+
+    private static string Quantity(long count, string singular) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? singular : $"{singular}s")}");
 
     private static string Local(DateTimeOffset? instant, TimeZoneInfo zone) =>
         instant is { } at ? TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture) : "—";

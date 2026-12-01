@@ -114,7 +114,6 @@
 
 .live-steps { margin: 0; padding-left: 1.4em; text-align: left; line-height: 1.6; }
 .live-steps b { color: #fff; }
-.live-standby .try-demo { justify-self: center; }
 
 .live-error { color: var(--term-red); font: 12px var(--term-mono); margin: 6px 0 0; }
 
@@ -296,7 +295,7 @@
 
 /* /diag (System status) is drawn by po-tokens.css (.po-diag); the signed-in operator tabs reuse the terminal panels. */
 
-/* Inline form errors (FluentValidationValidator + ValidationMessage) sit on their own line under the field. */
+/* Inline form errors (FormValidator + ValidationMessage) sit on their own line under the field. */
 .form-error { flex-basis: 100%; color: var(--term-red); font: 12px var(--term-mono); margin: 2px 0 0; }
 .rule-form { flex-wrap: wrap; }
 

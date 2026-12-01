@@ -1,6 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
-using PoWatch.Application.Features.Ask;
+using PoWatch.Application.Features.Alerts;
 
 namespace PoWatch.Unit;
 

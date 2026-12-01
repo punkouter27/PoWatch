@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PoWatch.Application.Features.Ask;
+using PoWatch.Application.Features.Alerts;
 using PoWatch.Application.Features.Data;
 using PoWatch.Application.Features.Digest;
 using PoWatch.Application.Features.Ingest;

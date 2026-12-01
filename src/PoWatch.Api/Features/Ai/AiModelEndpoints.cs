@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 using PoWatch.Application.Contracts;
 using PoWatch.Shared.Models;
 
-namespace PoWatch.Api.Features.Ask;
+namespace PoWatch.Api.Features.Ai;
 
 internal static class AiModelEndpoints
 {

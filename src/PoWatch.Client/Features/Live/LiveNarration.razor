@@ -36,6 +36,14 @@
     ])" />
     <div class="narration-controls">
         <TimelineFilters @bind-Value="_filter" TestPrefix="narration" Label="Filter narration" />
+        @* The same lines three ways: the running list, a table to sort and group, or a timeline. *@
+        <RadzenSelectBar TValue="string" @bind-Value="_view" Size="ButtonSize.ExtraSmall" aria-label="Show narration as" class="narration-view" data-test="narration-view">
+            <Items>
+                <RadzenSelectBarItem Value="@("list")" Text="List" />
+                <RadzenSelectBarItem Value="@("table")" Text="Table" />
+                <RadzenSelectBarItem Value="@("timeline")" Text="Timeline" />
+            </Items>
+        </RadzenSelectBar>
         <div class="narration-search">
             <RadzenTextBox class="pw-plain narration-search-input" Value="@SearchQuery"
                            Placeholder="Search narration…" aria-label="Search narration"
@@ -54,6 +62,49 @@
     @if (collapsed.Count == 0)
     {
         <p class="term-empty" data-test="narration-empty">@(all.Count > 0 ? "No matching events yet." : Empty)</p>
+    }
+    else if (_view == "table")
+    {
+        @* Every line in a grid: sort by any column, drag a column header up to group (by kind, say), and
+           open a row for the full line and its picture. Virtualised, so a long session scrolls smoothly. *@
+        <RadzenDataGrid TItem="TimelineEntry" Data="@filtered" class="narration-grid" data-test="narration-grid"
+                        AllowSorting="true" AllowGrouping="true" AllowColumnResize="true" AllowVirtualization="true"
+                        Density="Density.Compact" GridLines="DataGridGridLines.Horizontal" ExpandMode="DataGridExpandMode.Single"
+                        EmptyText="No matching events yet.">
+            <Template Context="row">
+                <div class="narration-row-detail">
+                    <span>@row.Sentence</span>
+                    @if (row.ImageUrl is { } image)
+                    {
+                        <img src="@image" alt="@row.Text" loading="lazy" />
+                    }
+                </div>
+            </Template>
+            <Columns>
+                <RadzenDataGridColumn TItem="TimelineEntry" Property="@nameof(TimelineEntry.AtUtc)" Title="Time" Width="74px">
+                    <Template Context="row">@row.AtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)</Template>
+                </RadzenDataGridColumn>
+                <RadzenDataGridColumn TItem="TimelineEntry" Property="@nameof(TimelineEntry.Tag)" Title="Kind" Width="64px" />
+                <RadzenDataGridColumn TItem="TimelineEntry" Property="@nameof(TimelineEntry.Sentence)" Title="What" />
+                <RadzenDataGridColumn TItem="TimelineEntry" Property="@nameof(TimelineEntry.Who)" Title="Who" Width="90px" />
+            </Columns>
+        </RadzenDataGrid>
+    }
+    else if (_view == "timeline")
+    {
+        <RadzenTimeline class="narration-timeline" data-test="narration-timeline" LinePosition="LinePosition.Start" AlignItems="AlignItems.Start">
+            <Items>
+                @foreach (var (entry, count) in collapsed.Take(40))
+                {
+                    <RadzenTimelineItem @key="entry" PointSize="PointSize.ExtraSmall" PointStyle="@PointFor(entry.Kind)">
+                        <LabelContent><span class="tl-when">@entry.AtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span></LabelContent>
+                        <ChildContent>
+                            <span class="tl-what"><b>@entry.Tag</b> @entry.Sentence@(count > 1 ? $" ×{count}" : null)</span>
+                        </ChildContent>
+                    </RadzenTimelineItem>
+                }
+            </Items>
+        </RadzenTimeline>
     }
     else
     {
@@ -85,7 +136,19 @@
     private bool _wasRecording;
     private DateTimeOffset _lastRender;
     private string _filter = "all";
+    private string _view = "list";
     private ElementReference _watchedList;
+
+    /// <summary>The timeline point's colour per kind, matching the list's tag colours.</summary>
+    private static PointStyle PointFor(string kind) => kind switch
+    {
+        "caption" => PointStyle.Primary,
+        "speech" => PointStyle.Info,
+        "sound" => PointStyle.Success,
+        "enter" or "exit" => PointStyle.Warning,
+        "moment" => PointStyle.Danger,
+        _ => PointStyle.Base,
+    };
 
     private LiveSensingState L => Sensing.Live;
 

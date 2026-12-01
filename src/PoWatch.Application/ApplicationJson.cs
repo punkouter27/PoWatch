@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
-using PoWatch.Application.Features.Ask;
+using PoWatch.Application.Features.Alerts;
 
 namespace PoWatch.Application;
 

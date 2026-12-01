@@ -1,0 +1,129 @@
+@inject SensingSession Sensing
+@using PoWatch.Shared.Services
+
+@* The room's space in one 16×9 grid with edge labels, colour legend, clickable cell details, human zone names, and net doorway traffic. *@
+<TerminalPanel Title="@LivePanels.Title("space")" Class="cell-heat" Test="live-motion-grid">
+    <Aside>
+        <span class="space-switch" role="group" aria-label="Which heat to show">
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "motion" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "motion" ? "true" : "false")" Click='() => SetSpaceMode("motion")' data-test="space-motion">MOTION</RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_spaceMode == "people" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_spaceMode == "people" ? "true" : "false")" Click='() => SetSpaceMode("people")' data-test="space-people">PEOPLE</RadzenButton>
+        </span>
+    </Aside>
+    <ChildContent>
+        <div class="live-heat-frame">
+            <span class="heat-edge heat-edge--top" aria-hidden="true">TOP</span>
+            <div class="live-heat-mid">
+                <span class="heat-edge heat-edge--side" aria-hidden="true">L</span>
+                <div class="live-heat">
+                    @if (_spaceMode == "people")
+                    {
+                        <HeatGrid Values="@(Space?.PresenceHeat ?? [])" Label="Where tracked people and animals were centred today" Backdrop="@Backdrop"
+                                  Selected="@_pickedCell" OnCellClick="PickSpaceCell"
+                                  CellTitle="@((i, v) => $"{ColorNamer.ZoneName(i)} ({ColorNamer.ZoneCode(i)}) · {v:P0}")" />
+                    }
+                    else
+                    {
+                        <HeatGrid Values="@L.Heat.Select(v => (double)v).ToList()" Label="Where motion is happening right now" Backdrop="@Backdrop"
+                                  Selected="@_pickedCell" OnCellClick="PickSpaceCell"
+                                  CellTitle="@((i, v) => $"{ColorNamer.ZoneName(i)} ({ColorNamer.ZoneCode(i)}) · {v:P0} motion")" />
+                    }
+                </div>
+                <span class="heat-edge heat-edge--side" aria-hidden="true">R</span>
+            </div>
+            <span class="heat-edge heat-edge--bottom" aria-hidden="true">BOTTOM</span>
+        </div>
+        <div class="heat-legend" data-test="space-legend">
+            <span aria-hidden="true">Quiet</span>
+            <span class="heat-legend-bar" aria-hidden="true"></span>
+            <span aria-hidden="true">Busy</span>
+            @if (Sensing.IsRunning && !Sensing.Paused)
+            {
+                <RadzenProgressBarCircular Value="@BusyNow" Max="100" ShowValue="true" Size="ProgressBarCircularSize.ExtraSmall"
+                                           ProgressBarStyle="ProgressBarStyle.Primary" class="busy-meter" aria-label="@($"{BusyNow:0}% of the room moving now")"
+                                           title="Share of the room with motion right now" data-test="space-busy-now" />
+            }
+        </div>
+        @if (Sensing.IsRunning && TrafficBins() is { Count: > 0 } traffic)
+        {
+            <RadzenChart class="space-traffic" Animate="false" aria-label="People coming in and going out per five minutes" data-test="space-traffic">
+                <RadzenStackedColumnSeries Data="@traffic" CategoryProperty="@nameof(TrafficBin.At)" ValueProperty="@nameof(TrafficBin.In)" Title="In" />
+                <RadzenStackedColumnSeries Data="@traffic" CategoryProperty="@nameof(TrafficBin.At)" ValueProperty="@nameof(TrafficBin.Out)" Title="Out" />
+                <RadzenValueAxis Min="0" FormatString="{0:0}"><RadzenGridLines Visible="false" /></RadzenValueAxis>
+                <RadzenLegend Position="LegendPosition.Top" />
+                <RadzenChartTooltipOptions Shared="true" />
+            </RadzenChart>
+        }
+        @if (_pickedCell >= 0)
+        {
+            var val = _peopleHeat
+                ? (Space is { PresenceHeat.Count: > 0 } && _pickedCell < Space.PresenceHeat.Count ? Space.PresenceHeat[_pickedCell] : 0)
+                : (_pickedCell < L.Heat.Count ? L.Heat[_pickedCell] : 0);
+            <p class="live-census space-picked" data-test="space-picked">
+                <span class="live-heat-label">CELL</span>
+                <b>@ColorNamer.ZoneName(_pickedCell)</b> · @val.ToString("P0", CultureInfo.InvariantCulture) @(_peopleHeat ? "presence today" : "motion now")
+            </p>
+        }
+        @if (Space is { } space)
+        {
+            var cameIn = space.Entries.Values.Sum();
+            var wentOut = space.Exits.Values.Sum();
+            var net = cameIn - wentOut;
+            var netLabel = net == 0 ? "balanced" : $"{(net > 0 ? "+" : "")}{net} net";
+            var hot = space.HottestCell >= 0 ? ColorNamer.ZoneName(space.HottestCell) : null;
+            var favourite = space.FavouriteSpotCell >= 0 ? ColorNamer.ZoneName(space.FavouriteSpotCell) : null;
+            var sameSpot = hot is not null && hot == favourite;
+            <FactRow Test="stats-space" Facts="@([
+                new(sameSpot ? "Hot spot & favourite" : "Hot spot", hot ?? "—", sameSpot ? "Where the most motion was and where people were centred most today" : "The zone with the most motion today"),
+                new("Favourite", sameSpot ? null : favourite, "Where tracked people and animals were centred most today"),
+                new("Traffic", $"{cameIn} in · {wentOut} out", $"Tracks crossing frame edges today ({netLabel})"),
+                new("Net flow", netLabel, space.BusiestEdge != "None" ? $"Busiest door: {space.BusiestEdge}" : "Entries minus exits today"),
+            ])" />
+            <ShareBar Label="Comings and goings by frame edge today" Test="space-edges"
+                      Parts="@([.. space.Entries.Keys.Union(space.Exits.Keys).Select(edge => new ShareBar.Part(edge.ToLowerInvariant(), space.Entries.GetValueOrDefault(edge) + space.Exits.GetValueOrDefault(edge), Note: $"{space.Entries.GetValueOrDefault(edge)} in · {space.Exits.GetValueOrDefault(edge)} out")).OrderByDescending(p => p.Value)])" />
+        }
+        else
+        {
+            <p class="term-empty" data-test="space-empty">Spots and doors appear after the first minute of watching today.</p>
+        }
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    [Parameter] public SpaceStatsDto? Space { get; set; }
+    [Parameter] public string? Backdrop { get; set; }
+
+    private bool _peopleHeat;
+    private string _spaceMode = "motion";
+    private int _pickedCell = -1;
+
+    private LiveSensingState L => Sensing.Live;
+
+    private void SetSpaceMode(string mode)
+    {
+        _spaceMode = mode;
+        _peopleHeat = mode == "people";
+    }
+
+    private void PickSpaceCell(int index) => _pickedCell = _pickedCell == index ? -1 : index;
+
+    /// <summary>Comings and goings in one five-minute stretch, labelled by its start.</summary>
+    private sealed record TrafficBin(string At, int In, int Out);
+
+    /// <summary>The share (0–100) of the motion map's cells with any motion right now.</summary>
+    private double BusyNow => L.Heat.Count == 0 ? 0 : 100.0 * L.Heat.Count(v => v > 0.05) / L.Heat.Count;
+
+    /// <summary>The last hour of comings and goings in five-minute stretches, oldest first; empty when nobody came or went.</summary>
+    private List<TrafficBin> TrafficBins()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var lines = L.Narration.Where(e => e.Kind is "enter" or "exit" && now - e.AtUtc < TimeSpan.FromHours(1)).ToList();
+        if (lines.Count == 0) return [];
+        var oldest = Math.Min(11, lines.Max(e => (int)((now - e.AtUtc).TotalMinutes / 5)));
+        return [.. Enumerable.Range(0, oldest + 1).Reverse().Select(back =>
+        {
+            var inBin = lines.Where(e => (int)((now - e.AtUtc).TotalMinutes / 5) == back).ToList();
+            var start = now.AddMinutes(-5 * back).ToLocalTime();
+            return new TrafficBin(start.ToString("HH:mm", CultureInfo.InvariantCulture), inBin.Count(e => e.Kind == "enter"), inBin.Count(e => e.Kind == "exit"));
+        })];
+    }
+}

@@ -4,7 +4,7 @@
 self.importScripts('./service-worker-assets.js');
 self.addEventListener('install', event => event.waitUntil(onInstall()));
 self.addEventListener('activate', event => event.waitUntil(onActivate()));
-const serverRoutes = /^\/(api|auth|hubs|health|scalar|openapi|signin-oidc|signout-callback-oidc)(\/|$)/;
+const serverRoutes = /^\/(api|auth|hubs|health|s|scalar|openapi|signin-oidc|signout-callback-oidc)(\/|$)/;
 // Only the app's own files are answered here. Everything else is left to the browser untouched: a
 // request relayed through this worker loses its page (so Chrome cannot ask for local-network access
 // when captions call Ollama on localhost), and its failure surfaced here as an uncaught rejection.
@@ -17,8 +17,8 @@ self.addEventListener('fetch', event => {
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [/\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.svg$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/];
-// The vision model's runtime is ~20 MB and only needed with captions on: fetched on first use, not at install.
-const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/transformers/];
+// The vision and landmark runtimes (~36 MB combined) are only needed once sensing starts: fetched on first use, not at install.
+const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/transformers/, /^lib\/mediapipe/];
 
 const baseUrl = new URL('/', self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);

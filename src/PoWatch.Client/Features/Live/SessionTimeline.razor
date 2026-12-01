@@ -14,19 +14,11 @@
     <div class="session-timeline" data-test="session-timeline" role="group" aria-label="This session minute by minute">
         @foreach (var lane in lanes)
         {
-            var offset = span - lane.Points.Count;
+            @* A small area chart per signal on the shared clock: rising or falling reads at a glance, hover gives the minute. *@
             <div class="tl-lane" title="@lane.Title">
                 <span class="tl-label">@lane.Label</span>
-                <svg class="tl-strip @lane.Tone" viewBox="0 0 @span 1" preserveAspectRatio="none" aria-hidden="true">
-                    @for (var i = 0; i < lane.Points.Count; i++)
-                    {
-                        var shade = Math.Clamp(lane.Points[i] / lane.Max, 0, 1);
-                        @if (shade > 0.02)
-                        {
-                            <rect x="@(offset + i)" y="0" width="1.02" height="1" opacity="@Fraction(0.15 + (0.85 * shade))" />
-                        }
-                    }
-                </svg>
+                <TrendChart Values="@lane.Points" Max="@lane.Max" Slots="@span" Mini="true" Class="@($"tl-trend {lane.Tone}")"
+                            Title="@lane.Label" Format="@lane.Format" Label="@lane.Title" />
                 <span class="tl-now">@lane.Now</span>
             </div>
         }
@@ -53,7 +45,7 @@
 }
 
 @code {
-    private sealed record Lane(string Label, IReadOnlyList<double> Points, double Max, string Now, string Tone, string Title);
+    private sealed record Lane(string Label, IReadOnlyList<double> Points, double Max, string Now, string Tone, string Title, string Format = "{0:P0}");
 
     private DateTimeOffset _lastRender;
 
@@ -77,7 +69,7 @@
         var lanes = new List<Lane>
         {
             new("PEOPLE", L.PeopleMinutes.Points, Math.Max(1, Peak(L.PeopleMinutes.Points)), L.PeopleNow.ToString(ic), "tl-strip--accent",
-                "People in frame, averaged per minute"),
+                "People in frame, averaged per minute", "{0:0.0}"),
         };
         // Motion, sound and light have their own panels (Activity, Light & sound); these rows are the person.
         if (Sensing.Desk.FocusMinutes.Points.Count > 0)
@@ -96,7 +88,7 @@
         {
             lanes.Add(new("UPRIGHT", Sensing.Bodies.UprightMinutes.Points, 100,
                 Sensing.Bodies.PostureScore is { } up ? $"{up.ToString("0", ic)}%" : "—", "tl-strip--green",
-                "Share of each minute sitting or standing upright rather than slumped"));
+                "Share of each minute sitting or standing upright rather than slumped", "{0:0}%"));
         }
         return lanes;
     }

@@ -4,19 +4,17 @@ using Microsoft.JSInterop;
 using PoWatch.Client.Services;
 using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
+using Radzen;
 
 namespace PoWatch.Client.Features.Live;
 
 /// <summary>The Live page's state and behaviour; the markup is in Live.razor.</summary>
 public sealed partial class Live
 {
-    /// <summary>Spreadsheet-style cell name: columns A–P, rows 1–9.</summary>
-    private static string Cell(int index) => $"{(char)('A' + (index % 16))}{(index / 16) + 1}";
-
     private Guid _sessionId;
     private StatsQuery _query = StatsQuery.For("session");
 
-    private ElementReference _slot;
+    private LiveCamera? _camera;
     private ElementReference _grid;
 
     /// <summary>The account's panel order and hidden panels; every panel in the default order until loaded.</summary>
@@ -25,15 +23,9 @@ public sealed partial class Live
 
     /// <summary>Set when the grid changed shape, so the camera is docked again over its (moved or new) slot.</summary>
     private bool _layoutChanged;
-    private bool _peopleHeat;
-    private string _spaceMode = "motion";
-    private int _pickedCell = -1;
-    private bool _showBoxes = true;
-    private bool _showFaces = true;
-    private bool _showPose = true;
     private bool _privacyBlur;
-    private bool _voiceAlerts;
     private bool _cameraExpanded;
+    private bool _showStandbyPanels;
     private string _narrationSearch = string.Empty;
     private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
@@ -155,39 +147,16 @@ public sealed partial class Live
         await StartAsync(demo: mode == "demo");
     }
 
-    private void SetSpaceMode(string mode)
-    {
-        _spaceMode = mode;
-        _peopleHeat = mode == "people";
-    }
-
-    private static string OnOff(bool on) => on ? "ON" : "OFF";
-
-    private async Task ToggleVoiceAlertsAsync()
-    {
-        _voiceAlerts = !_voiceAlerts;
-        await JS.TryInvokeVoidAsync("powatchTts.setEnabled", _voiceAlerts);
-    }
-
-    private void PickSpaceCell(int index) => _pickedCell = _pickedCell == index ? -1 : index;
-
-    private void TogglePause() => Sensing.SetPaused(!Sensing.Paused);
-
-    private async Task ToggleFaceOverlayAsync()
-    {
-        _showFaces = !_showFaces;
-        await JS.TryInvokeVoidAsync("powatchFaces.setVisible", _showFaces);
-    }
-
-    private async Task TogglePoseOverlayAsync()
-    {
-        _showPose = !_showPose;
-        await JS.TryInvokeVoidAsync("powatchBodies.setVisible", _showPose);
-    }
-
     private async Task ToggleCameraExpandAsync()
     {
         _cameraExpanded = !_cameraExpanded;
+        _layoutChanged = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task RevealStandbyPanelsAsync()
+    {
+        _showStandbyPanels = true;
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
     }
@@ -254,6 +223,7 @@ public sealed partial class Live
         var now = DateTimeOffset.UtcNow;
         if (now - _lastRender < TimeSpan.FromMilliseconds(250)) return;
         _lastRender = now;
+        ToastArrivals(now);
         // Nothing new has been seen for a while: dim the feed so the captions stay readable. The video
         // lives in the layout, so the class goes on it through the dock's own script.
         var still = Sensing.IsRunning && L.LastCaptionUtc is { } captionAt && now - captionAt > StillAfter;
@@ -263,6 +233,33 @@ public sealed partial class Live
             _ = JS.TryInvokeVoidAsync("powatchFeed.still", still);
         }
         InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>The newest coming already toasted; earlier lines (and the ones before Live opened) never toast.</summary>
+    private DateTimeOffset _toastedUpTo = DateTimeOffset.UtcNow;
+
+    private DateTimeOffset _lastNewFaceToast;
+
+    /// <summary>
+    /// A small toast when someone comes in: a known regular by name every time, someone not known at most
+    /// once every five minutes so a busy room does not bury the page.
+    /// </summary>
+    private void ToastArrivals(DateTimeOffset now)
+    {
+        if (!Sensing.IsRunning) return;
+        foreach (var entry in L.Narration.Where(e => e.Kind == "enter" && e.AtUtc > _toastedUpTo).ToList())
+        {
+            _toastedUpTo = entry.AtUtc;
+            if (entry.Who is { } who)
+            {
+                Notify.Notify(new NotificationMessage { Severity = NotificationSeverity.Info, Summary = $"{who} came in", Detail = DisplayText.LocalTime(entry.AtUtc), Duration = 5000 });
+            }
+            else if (entry.Text == "person" && now - _lastNewFaceToast >= TimeSpan.FromMinutes(5))
+            {
+                _lastNewFaceToast = now;
+                Notify.Notify(new NotificationMessage { Severity = NotificationSeverity.Info, Summary = "Someone new is here", Detail = DisplayText.LocalTime(entry.AtUtc), Duration = 5000 });
+            }
+        }
     }
 
     private void OnStatsChanged(StatsChangedDto change)
@@ -352,11 +349,15 @@ public sealed partial class Live
     /// <summary>The camera panel can be hidden; the camera keeps sensing, only the picture goes away.</summary>
     private async Task DockFeedAsync()
     {
-        if (_hidden.Contains(LivePanels.Camera)) await JS.TryInvokeVoidAsync("powatchFeed.undock");
-        else await Sensing.DockFeedAsync(_slot);
+        if (_hidden.Contains(LivePanels.Camera) || _camera is null) await JS.TryInvokeVoidAsync("powatchFeed.undock");
+        else await Sensing.DockFeedAsync(_camera.Slot);
     }
 
+    private bool IsStandbyFocus => !Sensing.IsRunning && _firstRun && !_showStandbyPanels && !_hidden.Contains(LivePanels.Camera);
+
     private List<string> VisiblePanels => [.. _order.Where(id => !_hidden.Contains(id))];
+
+    private List<string> ShownPanels => IsStandbyFocus ? [LivePanels.Camera] : VisiblePanels;
 
     private bool IsDefaultLayout => _hidden.Count == 0 && _order.SequenceEqual(LivePanels.DefaultOrder);
 
@@ -400,8 +401,6 @@ public sealed partial class Live
     [JSInvokable]
     public Task MovePanel(string id, string target) =>
         InvokeAsync(() => SaveLayoutAsync(LivePanels.Move(_order, id, target), _hidden));
-
-    private static string Pct(double value) => DisplayText.Fraction(value);
 
     public async ValueTask DisposeAsync()
     {

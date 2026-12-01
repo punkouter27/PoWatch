@@ -1,20 +1,20 @@
 using Microsoft.AspNetCore.SignalR;
 using PoWatch.Api.Features.Stats;
 using PoWatch.Api.Security;
-using PoWatch.Application.Features.Ask;
+using PoWatch.Application.Features.Alerts;
 using PoWatch.Shared.Models;
-using FluentValidation;
+using PoWatch.Shared.Validation;
 
-namespace PoWatch.Api.Features.Ask;
+namespace PoWatch.Api.Features.Alerts;
 
 /// <summary>Watch-rule drafting and alert relay. There is no free-form Ask: PoWatch answers no questions.</summary>
-internal static class AskEndpoints
+internal static class AlertEndpoints
 {
     public const string AlertMethod = "alert";
 
-    internal static IEndpointRouteBuilder MapAskFeature(this IEndpointRouteBuilder app)
+    internal static IEndpointRouteBuilder MapAlertsFeature(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/ask/rule", async (RuleDraftRequestDto request, UserId _, AssistService assist, IValidator<RuleDraftRequestDto> rules, CancellationToken ct) =>
+        app.MapPost("/api/ask/rule", async (RuleDraftRequestDto request, UserId _, AssistService assist, IFormValidator<RuleDraftRequestDto> rules, CancellationToken ct) =>
             {
                 if (ApiParsing.Invalid(rules, request) is { } invalid) return invalid;
                 var text = request.Text.Trim();

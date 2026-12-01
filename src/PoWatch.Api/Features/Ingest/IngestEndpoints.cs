@@ -1,4 +1,3 @@
-using FluentValidation;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Hybrid;
 using PoWatch.Api.Features.Stats;
@@ -6,6 +5,7 @@ using PoWatch.Api.Security;
 using PoWatch.Application.Features.Ingest;
 using PoWatch.Domain.Models;
 using PoWatch.Shared.Models;
+using PoWatch.Shared.Validation;
 
 namespace PoWatch.Api.Features.Ingest;
 
@@ -17,16 +17,16 @@ internal static class IngestEndpoints
                 Guid id,
                 IngestBatchDto batch,
                 UserId userId,
-                IValidator<IngestBatchDto> validator,
+                IFormValidator<IngestBatchDto> validator,
                 IngestService service,
                 HybridCache cache,
                 IHubContext<StatsHub> hub,
                 CancellationToken ct) =>
             {
 
-                var shape = await validator.ValidateAsync(batch, ct);
-                if (!shape.IsValid)
-                    return Results.BadRequest(Rejected(shape.Errors.Select(e => e.ErrorMessage)));
+                var shapeErrors = validator.Validate(batch);
+                if (shapeErrors.Count > 0)
+                    return Results.BadRequest(Rejected(shapeErrors.Select(e => e.ErrorMessage)));
 
                 var outcome = await service.IngestAsync(
                     userId,
@@ -110,29 +110,37 @@ internal static class IngestEndpoints
 }
 
 /// <summary>Shape checks that must pass before the batch can be mapped; domain invariants are checked after.</summary>
-internal sealed class IngestBatchValidator : AbstractValidator<IngestBatchDto>
+internal sealed class IngestBatchValidator : IFormValidator<IngestBatchDto>
 {
-    public IngestBatchValidator()
+    public IReadOnlyList<FieldError> Validate(IngestBatchDto batch)
     {
-        RuleFor(b => b.BatchKey).NotEmpty();
-        RuleFor(b => b.Ticks).Must(t => t.Count <= IngestBatchDto.MaxTicks)
-            .WithMessage($"A batch holds at most {IngestBatchDto.MaxTicks} ticks.");
-        RuleFor(b => b.Events).Must(e => e.Count <= IngestBatchDto.MaxEvents)
-            .WithMessage($"A batch holds at most {IngestBatchDto.MaxEvents} events.");
-        RuleForEach(b => b.Events).ChildRules(e =>
+        List<FieldError>? errors = null;
+        if (batch.BatchKey == Guid.Empty)
+            (errors ??= []).Add(new(nameof(IngestBatchDto.BatchKey), "'Batch Key' must not be empty."));
+        if (batch.Ticks.Count > IngestBatchDto.MaxTicks)
+            (errors ??= []).Add(new(nameof(IngestBatchDto.Ticks), $"A batch holds at most {IngestBatchDto.MaxTicks} ticks."));
+        if (batch.Events.Count > IngestBatchDto.MaxEvents)
+            (errors ??= []).Add(new(nameof(IngestBatchDto.Events), $"A batch holds at most {IngestBatchDto.MaxEvents} events."));
+
+        foreach (var x in batch.Events)
         {
-            e.RuleFor(x => x.Kind)
-                .Must(k => Enum.TryParse<SceneEventKind>(k, ignoreCase: true, out var kind) && Enum.IsDefined(kind))
-                .WithMessage(x => $"Unknown event kind '{x.Kind}'.");
+            if (!(Enum.TryParse<SceneEventKind>(x.Kind, ignoreCase: true, out var kind) && Enum.IsDefined(kind)))
+                (errors ??= []).Add(new(nameof(SceneEventDto.Kind), $"Unknown event kind '{x.Kind}'."));
             // Caption and moment text later reaches the recap prompt; nothing sensing produces is longer.
-            e.RuleFor(x => x.Text).MaximumLength(SceneEventDto.MaxTextLength);
-            e.RuleFor(x => x.Class).MaximumLength(SceneEventDto.MaxNameLength);
-            e.RuleFor(x => x.TrackId).MaximumLength(SceneEventDto.MaxNameLength);
-            e.RuleFor(x => x.RegularId).MaximumLength(SceneEventDto.MaxNameLength);
-            e.RuleFor(x => x.ImagePath).MaximumLength(SceneEventDto.MaxTextLength);
-            e.RuleFor(x => x.Edge)
-                .Must(edge => string.IsNullOrWhiteSpace(edge) || (Enum.TryParse<FrameEdge>(edge, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)))
-                .WithMessage(x => $"Unknown frame edge '{x.Edge}'.");
-        });
+            if (x.Text is { Length: > SceneEventDto.MaxTextLength })
+                (errors ??= []).Add(new(nameof(SceneEventDto.Text), $"Text must be at most {SceneEventDto.MaxTextLength} characters."));
+            if (x.Class is { Length: > SceneEventDto.MaxNameLength })
+                (errors ??= []).Add(new(nameof(SceneEventDto.Class), $"Class must be at most {SceneEventDto.MaxNameLength} characters."));
+            if (x.TrackId is { Length: > SceneEventDto.MaxNameLength })
+                (errors ??= []).Add(new(nameof(SceneEventDto.TrackId), $"TrackId must be at most {SceneEventDto.MaxNameLength} characters."));
+            if (x.RegularId is { Length: > SceneEventDto.MaxNameLength })
+                (errors ??= []).Add(new(nameof(SceneEventDto.RegularId), $"RegularId must be at most {SceneEventDto.MaxNameLength} characters."));
+            if (x.ImagePath is { Length: > SceneEventDto.MaxTextLength })
+                (errors ??= []).Add(new(nameof(SceneEventDto.ImagePath), $"ImagePath must be at most {SceneEventDto.MaxTextLength} characters."));
+            if (!string.IsNullOrWhiteSpace(x.Edge) && !(Enum.TryParse<FrameEdge>(x.Edge, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)))
+                (errors ??= []).Add(new(nameof(SceneEventDto.Edge), $"Unknown frame edge '{x.Edge}'."));
+        }
+
+        return errors ?? (IReadOnlyList<FieldError>)[];
     }
 }

@@ -139,7 +139,17 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   feeds it; `audio-layer.js` sends each second's voiced share with its loudness. Like body readings it is held
   for the session only and never stored or sent. It shows as `DeskHabitsRow` in This session and as the FOCUS
   and TALK rows of the session timeline (motion, sound and light have their own panels). Movement map keeps
-  MOTION and PEOPLE; the decorative demo effects and the visits-per-hour, comings and light-switch counts are gone.
+  MOTION and PEOPLE; the decorative demo effects and the light-switch counts are gone.
+- **Radzen charts on Live (2026-11-30).** Minute-by-minute trends with axes and hover use `Layout/Terminal/TrendChart`
+  (RadzenChart: area or line, dashed mean, dotted usual level, second series, annotated peak; `Mini` is an axis-less
+  strip, used by the session timeline's lanes); only the small metric cards keep the SVG `Sparkline`. Live also uses
+  RadzenArcGauge (talk share), RadzenRadialGauge (score dial), a donut (mood mix), column charts (visits by hour, the
+  day's shape, five-minute comings and goings), RadzenTimeline (comings and goings; narration's Timeline view),
+  RadzenDataGrid (narration's Table view), RadzenDataList plus ContextMenuService (Known people), RadzenSkeleton,
+  RadzenProgressBarCircular (busy now) and NotificationService toasts when someone comes in. Every new piece steps
+  out in short cells like the rest (`terminal-dash.css`, end of file). Panels still move by their grip
+  (`live-layout.js`), not RadzenDropZone, and the grid is never a splitter (Live is always 3×3). There is no
+  "Try the demo" button any more; `?start=demo` still starts the demo.
 - **Panel names and the camera bar (2026-11-30).** Panel titles live only in `LivePanels.All` (Shared); each
   panel's title bar reads `LivePanels.Title(id)`. The camera's overlay toggles (boxes, faces, pose, blur, speak
   alerts) sit in one View menu (`cam-view-menu`); its title bar keeps Pause and Expand.
