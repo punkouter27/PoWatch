@@ -17,22 +17,9 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 - Zero warnings (targeted suppressions with comment for generated/3rd-party code only). Keep docs updated.
 - Caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (`scripts/check-test-caps.ps1`, `scripts/check-hygiene.ps1`).
 
-## Reinforcement-learning training must use UNITE
+## Do NOT use the UNITE framework
 
-Owner rule (2026-11-29), for every Po app. Any new RL training in this repo, for any creature or robot, uses the UNITE
-framework at `../PoPunkouterSoftware/docs/unite`. Read its `RULES.md` before training. This applies whenever this repo
-trains an RL policy, including the first time it does.
+Owner rule (2026-11-30): **Unreal apps use UNITE; non-Unreal apps do not.** This repo is not an Unreal app, so it
+does not use UNITE (`../PoPunkouterSoftware/docs/unite`). Any RL training here uses this repo's own pipeline. Do not
+adopt UNITE contracts, sidecars or `unite_train.py`. This replaces the earlier "RL training must use UNITE" rule.
 
-- **Train against the creature's contract.** Use `docs/unite/creatures/<creature>/contract.json`, which fixes the
-  131-observation / 28-action role-ordered interface and the contract physics, and use the real-Earth envelope in
-  `training-envelope.json`. If the body has no contract there, stop and report. Do not invent one.
-- **Export to the UNITE format.** That means a plain-MLP ONNX with no normalisation in the graph and a sidecar beside it.
-  It must pass `tools/verify_policy.py`. It may be called portable only after it passes the 10-corner envelope eval.
-- **Read UNITE by path.** Never copy UNITE files into this repo. Loaders and observation builders here are this repo's
-  own code; repos share no code.
-- **Load portable brains unchanged.** A brain trained elsewhere is not retrained or re-exported here. One example is the
-  Unitree R1 walk brain at `PoRobotTrain/logs/unite/r1_walk_*/policy.onnx`.
-- **Legacy brains are grandfathered.** Shipped non-UNITE brains keep running and are not migrated. New training runs,
-  including retrains of those brains, use UNITE.
-- **Direction: UNITE everywhere.** Owner direction (2026-11-30): every Po repo that trains RL ends up fully on UNITE.
-  This repo trains none today; if it ever does, it starts on UNITE with no legacy path.
