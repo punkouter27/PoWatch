@@ -1,7 +1,5 @@
 # AGENTS.md
 
-For UNITE model and brain work, follow the shared guidance in `../PoPunkouterSoftware/docs/unite/docs/AGENTS-SECTION.md`.
-
 Independent Po web app: this repo owns every file; only `PoShared` Azure resources may be shared. See [README.md](README.md), [docs/development.md](docs/development.md), and `docs/adr/`.
 
 ## Core Standards
@@ -17,9 +15,10 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 - Zero warnings (targeted suppressions with comment for generated/3rd-party code only). Keep docs updated.
 - Caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (`scripts/check-test-caps.ps1`, `scripts/check-hygiene.ps1`).
 
-## Do NOT use the UNITE framework
+## UNITE is not used here
 
-Owner rule (2026-11-30): **Unreal apps use UNITE; non-Unreal apps do not.** This repo is not an Unreal app, so it
-does not use UNITE (`../PoPunkouterSoftware/docs/unite`). Any RL training here uses this repo's own pipeline. Do not
-adopt UNITE contracts, sidecars or `unite_train.py`. This replaces the earlier "RL training must use UNITE" rule.
-
+Owner rule (2026-12-01): the UNITE framework comes from PoPunkouterSoftware (`../PoPunkouterSoftware/docs/unite`), and
+all UNITE training is done there, never in an app's repo. **Only the Unreal apps and PoRobotTrain (the virtual and real
+Unitree R1) use UNITE** (they load the finished brains). **Unity apps do not use UNITE.** This repo is a web app, so it
+does not use UNITE: no UNITE contracts, sidecars, loaders or `unite_train.py` here. This replaces the earlier "RL
+training must use UNITE" rule.
