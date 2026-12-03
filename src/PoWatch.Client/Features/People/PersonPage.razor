@@ -23,13 +23,13 @@ else
     <div class="person-profile" data-test="person-profile">
         <TerminalPanel Title="@p.DisplayName" Class="person-profile-head" Test="person-head">
             <Aside>
-                <span class="person-window" role="group" aria-label="Days shown">
+                <span class="space-switch" role="group" aria-label="Days shown">
                     @foreach (var days in WindowChoices)
                     {
                         var d = days;
-                        <RadzenButton ButtonStyle="@(d == _days ? ButtonStyle.Primary : ButtonStyle.Base)" Size="ButtonSize.ExtraSmall"
-                                      Variant="@(d == _days ? Variant.Filled : Variant.Text)" class="pw-plain"
-                                      Click="() => SetWindowAsync(d)" data-test="@($"person-window-{d}")">@(d)d</RadzenButton>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(d == _days ? "pw-plain on" : "pw-plain")"
+                                      aria-pressed="@(d == _days ? "true" : "false")"
+                                      Click="() => SetWindowAsync(d)" data-test="@($"person-window-{d}")">@(d)D</RadzenButton>
                     }
                 </span>
             </Aside>

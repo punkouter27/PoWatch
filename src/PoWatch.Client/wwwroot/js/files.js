@@ -51,7 +51,10 @@
             event.preventDefault();
             fetchAndSave(saveLink);
         }
-        const menu = target.closest('.export-menu-items');
+        // A chosen menu action (a link or button) closes its menu; a picker inside one (the AI models'
+        // dropdowns) does not, or the menu would shut before the choice is made.
+        const action = target.closest('a, button');
+        const menu = action ? action.closest('.export-menu-items') : null;
         if (menu) {
             const details = menu.closest('details');
             if (details) details.open = false;

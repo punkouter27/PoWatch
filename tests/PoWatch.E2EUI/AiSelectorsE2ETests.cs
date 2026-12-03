@@ -42,8 +42,10 @@ public sealed class AiSelectorsE2ETests(PlaywrightFixture fixture)
         page.ClearErrors();
 
         // Exercise the real session scheduler without downloading GPU models or requesting a camera.
+        // The sensing bridges load on first use (lazy-loader.js); load them now so the stubs below replace them.
         await page.EvaluateAsync("""
-            () => {
+            async () => {
+                await powatchLoader.ensure(['js/sensing/camera.js', 'js/caption-index.js', 'js/sensing/inference-bridge.js', 'js/sensing/detector-bridge.js']);
                 window.captionCalls = [];
                 powatchInference.startPreview = async () => 'OK';
                 powatchInference.captureAndInfer = async (...args) => {

@@ -333,7 +333,7 @@
 .person-back { margin: 0 0 8px; font: 12px var(--term-mono); }
 .person-profile { display: grid; gap: 12px; min-width: 0; }
 .person-profile .person-card-top { margin-bottom: 10px; }
-.person-window { display: inline-flex; gap: 2px; }
+.person-presence :is(.term-heat, .stats-axis) { max-width: 640px; margin-inline: auto; }
 .person-insights { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
 .person-insight { margin: 0; padding: 4px 10px; border-left: 3px solid var(--term-line); font: 12px var(--term-mono); color: var(--term-text); }
 .person-insight--up { border-left-color: var(--term-green); }

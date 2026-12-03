@@ -17,6 +17,8 @@ public static class SafeJsInterop
     private const DynamicallyAccessedMemberTypes JsonSerialized =
         DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties;
 
+    // Each bridge lists every lazy script it reads, dependencies first: inference-bridge.js takes
+    // powatchCamera when it loads, so camera.js must already be there.
     private static readonly Dictionary<string, string[]> LazyBridges = new(StringComparer.Ordinal)
     {
         ["powatchLocalAi"] = ["js/local-ai.js"],
@@ -27,10 +29,10 @@ public static class SafeJsInterop
         ["powatchBlobUpload"] = ["js/blob-upload.js"],
         ["powatchCaptionIndex"] = ["js/caption-index.js"],
         ["powatchCamera"] = ["js/sensing/camera.js"],
-        ["powatchPixels"] = ["js/sensing/pixel-layer.js"],
-        ["powatchAudio"] = ["js/sensing/audio-layer.js"],
+        ["powatchPixels"] = ["js/timelapse.js", "js/sensing/pixel-layer.js"],
+        ["powatchAudio"] = ["js/cues.js", "js/sensing/audio-layer.js"],
         ["powatchDetector"] = ["js/sensing/detector-bridge.js"],
-        ["powatchInference"] = ["js/caption-index.js", "js/sensing/inference-bridge.js"],
+        ["powatchInference"] = ["js/sensing/camera.js", "js/caption-index.js", "js/sensing/inference-bridge.js"],
         ["powatchFaces"] = ["js/face-overlay.js"],
         ["powatchBodies"] = ["js/body-overlay.js"],
         ["powatchReplay"] = ["js/cues.js", "js/fx.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],
