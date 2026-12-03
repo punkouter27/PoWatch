@@ -204,7 +204,7 @@
 /* A narrow cell (a phone or a split screen): fewer columns, and the title bar keeps the title and the
    panel's own controls but drops the decorations. */
 @container cell (max-width: 240px) {
-    .term-stats, .cell-env .term-stats { grid-template-columns: minmax(0, 1fr); }
+    .dash-grid .term-stats, .dash-grid .cell-env .term-stats { grid-template-columns: minmax(0, 1fr); }
     .metric-cards { grid-template-columns: minmax(0, 1fr); }
     .fact-row { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
     .term-stat-hint, .term-spark-avg-label, .heat-edge, .heat-legend, .panel-grip { display: none; }
@@ -233,9 +233,20 @@
     .metric-card .term-spark { display: none; }
     .term-stat-value, .metric-card .term-stat-value { font-size: 13px; }
 }
-/* A very narrow camera cell keeps its corner readout small. */
+/* A very narrow camera cell keeps its corner readout compact on one line without obscuring the frame. */
 @container cell (max-width: 200px) {
-    .live-hud { font-size: 9px; padding: 1px 5px; top: 4px; left: 4px; }
+    .live-hud {
+        font-size: 9px;
+        padding: 2px 6px;
+        gap: 3px;
+        top: 4px;
+        left: 4px;
+        max-width: calc(100% - 8px);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .live-demo-note { font-size: 8px; right: 4px; bottom: 4px; }
 }
 
 /* A short or narrow window also loses the slack between the pieces, which is a few pixels on every row. */

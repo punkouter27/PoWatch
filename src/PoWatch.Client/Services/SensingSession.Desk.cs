@@ -46,6 +46,7 @@ public sealed partial class SensingSession
         var (slot, m) = frame.MaxBy(f => f.Metrics.Quality);
         _deskSlot = slot;
         Desk.OnFace(DeskSeconds, new DeskFrame(m.LookingAtScreen, m.DistanceBand == "Too close", m.PitchDeg, m.EyesClosed, m.MouthOpen));
+        StepAutonomyOnDeskFace(m, Math.Clamp(m.MouthOpen * 4.0, 0.0, 1.0));
     }
 
     /// <summary>The desk face's jaw-open blendshape from one blendshape handover ([smile, brow, blink, jawOpen, …] per slot).</summary>

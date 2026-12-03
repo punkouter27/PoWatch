@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PoWatch.Shared.Autonomy;
 using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
 
@@ -51,6 +52,7 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
     private TickBatcher _batcher = new(TimeProvider.System);
     private CentroidTracker _tracker = CentroidTracker.ForLive();
     private HighlightRules _highlights = new(TimeProvider.System);
+    private readonly SensorProtectionFsm _protection = new();
     private CancellationTokenSource? _run;
     private DateTimeOffset _lastPixel, _lastDetect, _lastThumb, _lastAccel = DateTimeOffset.UtcNow;
     private double _movedSince;
@@ -71,19 +73,22 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
         set => Preferences.Default.Set(RulesKey, JsonSerializer.Serialize(value, MobileJsonContext.Default.ListWatchRule));
     }
 
-    /// <summary>Base detector cadence about once a second, as the browser; slower on low battery or when hot (item 2).</summary>
+    /// <summary>Base detector cadence about once a second, governed by the Item 2 SensorProtectionFsm.</summary>
     private TimeSpan DetectEvery
     {
         get
         {
-            int heat = host.ThermalLevel;
-            bool onBattery = Battery.Default.PowerSource == BatteryPowerSource.Battery;
-            (TimeSpan every, string? why) = heat >= 4 ? (TimeSpan.MaxValue, "phone too hot — detector paused")
-                : heat >= 3 ? (TimeSpan.FromSeconds(5), "phone hot — detector slowed")
-                : onBattery && Battery.Default.ChargeLevel is >= 0 and < 0.3 ? (TimeSpan.FromSeconds(3), "battery low — detector slowed")
-                : (TimeSpan.FromSeconds(1), null);
-            Live.Throttle = why;
-            return every;
+            var decision = _protection.Evaluate(new SensorHardwareTelemetry(
+                NowSeconds: DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                ThermalLevel: host.ThermalLevel,
+                OnBattery: Battery.Default.PowerSource == BatteryPowerSource.Battery,
+                BatteryCharge: Battery.Default.ChargeLevel,
+                AmbientLux: Live.Lux,
+                PressureHpa: Live.PressureHpa,
+                DeviceBumped: Live.DeviceMoving));
+            if (decision.ResetPixelBaseline) _pixels.Reset();
+            Live.Throttle = decision.ThrottleReason;
+            return decision.DetectorInterval;
         }
     }
 

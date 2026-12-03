@@ -42,8 +42,11 @@ public sealed partial class SensingSession
             waiting = [];
         }
         var left = waiting.Count;
+        LastOutboxPlan = PlanOutboxFlush(left);
+        var sentThisPass = 0;
         foreach (var entry in waiting)
         {
+            if (sentThisPass >= LastOutboxPlan.MaxTickBatchesThisPass) break;
             if (!Guid.TryParse(entry.SessionId, out var sessionId) || Read(entry.Json) is not { } batch)
             {
                 // Unreadable: it can never be sent, so it must not block the queue.
@@ -54,7 +57,10 @@ public sealed partial class SensingSession
 
             try
             {
+                var sw = System.Diagnostics.Stopwatch.GetTimestamp();
                 var result = await api.PostBatchAsync(sessionId, batch, ct);
+                _outboxPlanner.RecordSuccess(System.Diagnostics.Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                sentThisPass++;
                 // Null means the server refused it outright; retrying would never help.
                 if (result is null) Live.RejectedBatches++;
                 else Live.BatchesSent++;
@@ -70,6 +76,7 @@ public sealed partial class SensingSession
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
+                _outboxPlanner.RecordTransportFailure();
                 if (IsRunning && !ct.IsCancellationRequested)
                 {
                     if (Live.LastError is null) Cue("error");

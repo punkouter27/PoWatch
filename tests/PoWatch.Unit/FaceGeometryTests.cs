@@ -88,41 +88,27 @@ public sealed class FaceGeometryTests
     }
 
     [Fact]
-    public void A_canonical_face_scores_near_the_top_and_is_perfectly_symmetric()
+    public void Canonical_proportions_symmetry_and_deviations_score_consistently()
     {
-        var score = FaceGeometry.Read(Face());
+        var canonical = FaceGeometry.Read(Face());
+        Assert.NotNull(canonical);
+        Assert.Equal(1, canonical!.Value.Symmetry, 3);
+        Assert.True(canonical.Value.Canons > 0.95, $"canons were {canonical.Value.Canons}");
+        Assert.True(canonical.Value.Beauty >= 95, $"beauty was {canonical.Value.Beauty}");
 
-        Assert.NotNull(score);
-        Assert.Equal(1, score!.Value.Symmetry, 3);
-        Assert.True(score.Value.Canons > 0.95, $"canons were {score.Value.Canons}");
-        Assert.True(score.Value.Beauty >= 95, $"beauty was {score.Value.Beauty}");
-    }
-
-    [Fact]
-    public void A_mouth_too_wide_for_the_nose_loses_the_golden_proportion()
-    {
-        var canonical = FaceGeometry.Read(Face())!.Value;
         var wide = FaceGeometry.Read(Face(mouthWidth: 0.0972))!.Value;
+        Assert.True(wide.Canons < canonical.Value.Canons);
+        Assert.True(wide.Beauty < canonical.Value.Beauty - 5, $"beauty went from {canonical.Value.Beauty} to {wide.Beauty}");
 
-        Assert.True(wide.Canons < canonical.Canons);
-        Assert.True(wide.Beauty < canonical.Beauty - 5, $"beauty went from {canonical.Beauty} to {wide.Beauty}");
-    }
-
-    [Fact]
-    public void A_face_out_of_true_loses_symmetry_and_the_score_follows()
-    {
         var lopsided = Face();
         foreach (var point in new[] { 11, 12, 13, 14, 15, 16 }) lopsided[point * 2] += 0.03;
-
-        var canonical = FaceGeometry.Read(Face())!.Value;
         var scored = FaceGeometry.Read(lopsided)!.Value;
-
         Assert.True(scored.Symmetry < 0.9, $"symmetry was {scored.Symmetry}");
-        Assert.True(scored.Beauty < canonical.Beauty);
+        Assert.True(scored.Beauty < canonical.Value.Beauty);
     }
 
     [Fact]
-    public void Too_few_or_broken_landmarks_score_nothing()
+    public void Invalid_extreme_or_out_of_range_faces_are_rejected_or_clamped()
     {
         var shortOfALandmark = Face().Take((FaceGeometry.Points * FaceGeometry.ValuesPerPoint) - 2).ToArray();
         var broken = Face();
@@ -130,23 +116,9 @@ public sealed class FaceGeometryTests
 
         Assert.Null(FaceGeometry.Read(shortOfALandmark));
         Assert.Null(FaceGeometry.Read(broken));
-    }
-
-    [Fact]
-    public void A_face_too_small_in_frame_scores_nothing()
-    {
         Assert.Null(FaceGeometry.Read(Face(faceWidth: FaceGeometry.MinFaceWidth / 2)));
-    }
-
-    [Fact]
-    public void A_face_wider_than_a_face_scores_nothing()
-    {
         Assert.Null(FaceGeometry.Read(Face(faceWidth: FaceGeometry.MaxFaceWidth + 0.01)));
-    }
 
-    [Fact]
-    public void An_absurd_face_stays_within_zero_and_a_hundred()
-    {
         var absurd = Face(mouthWidth: 0.25, noseWidth: 0.01, browY: 0.10, mouthY: 0.79);
         var score = FaceGeometry.Read(absurd)!.Value;
 
