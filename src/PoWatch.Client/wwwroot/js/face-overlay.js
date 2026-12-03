@@ -190,7 +190,10 @@
 
   function draw() {
     const canvas = ensureCanvas();
-    if (!canvas) return;
+    if (!canvas) {
+      ensureTags();
+      return;
+    }
     const { w, h } = size(canvas);
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);

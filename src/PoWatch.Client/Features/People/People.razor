@@ -4,8 +4,9 @@
 <PageTitle>People · PoWatch</PageTitle>
 <h1 class="visually-hidden">People</h1>
 
+<div class="people-stack">
 <TerminalPanel Title="People" Class="people-page" Test="people-page">
-    <Aside>@_people.Count IDENTIFIED</Aside>
+    <Aside>@(_loadFailed ? "UNAVAILABLE" : $"{_people.Count} IDENTIFIED")</Aside>
     <ChildContent>
         <p class="term-stat-hint">
             Unique people detected by the camera start as <b>Person #1</b>, <b>Person #2</b>, etc.
@@ -21,6 +22,14 @@
         @if (!_loaded)
         {
             <Skeleton Heights="@([120, 120])" />
+        }
+        else if (_loadFailed)
+        {
+            <p class="live-error" role="alert" data-test="people-error">
+                Could not load people — the server did not answer.
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
+                              Disabled="@_busy" Click="LoadAsync" data-test="people-retry">Retry</RadzenButton>
+            </p>
         }
         else if (_people.Count == 0)
         {
@@ -168,8 +177,12 @@
     </ChildContent>
 </TerminalPanel>
 
+<KnownRegulars OnPeoplePage="true" />
+</div>
+
 @code {
     private bool _loaded;
+    private bool _loadFailed;
     private bool _busy;
     private string? _notice;
     private List<PersonProfileDto> _people = [];
@@ -181,10 +194,13 @@
 
     private async Task LoadAsync()
     {
-        var people = Api.ListPeopleAsync();
-        var suggestions = Api.GetPersonMergeSuggestionsAsync();
-        _people = [.. await people];
-        _suggestions = await suggestions;
+        var peopleTask = Api.ListPeopleAsync();
+        var suggestionsTask = Api.GetPersonMergeSuggestionsAsync();
+        var people = await peopleTask;
+        var suggestions = await suggestionsTask;
+        _loadFailed = people is null;
+        _people = people is null ? [] : [.. people];
+        _suggestions = people is null ? [] : suggestions;
         _loaded = true;
     }
 

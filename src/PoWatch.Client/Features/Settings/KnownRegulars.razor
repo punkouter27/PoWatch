@@ -2,8 +2,17 @@
 @inject SensingSession Sensing
 
 @* Repeat visitors recognised by appearance (anonymous until named on /people). *@
-<TerminalPanel Title="Repeat sightings" Test="regulars-board" Flush="true">
-    <Aside>@_regulars.Count SEEN · <a class="term-link" href="people">Manage on People →</a></Aside>
+<TerminalPanel Title="@(OnPeoplePage ? "Known people" : "Repeat sightings")" Test="regulars-board" Flush="true">
+    <Aside>
+        @if (OnPeoplePage)
+        {
+            @($"{_regulars.Count} KNOWN")
+        }
+        else
+        {
+            @($"{_regulars.Count} SEEN · ")<a class="term-link" href="people">Manage on People →</a>
+        }
+    </Aside>
     <ChildContent>
         <div class="regulars-bar">
             <RadzenSelectBar TValue="string" @bind-Value="_sort" Size="ButtonSize.Small" aria-label="Sort by">
@@ -29,7 +38,16 @@
         }
         else if (_regulars.Count == 0)
         {
-            <p class="term-empty">Nobody recognised yet. Repeat visitors appear here as "Person 1", "Cat 1", and can be named or merged on <a class="term-link" href="people">People</a>.</p>
+            <p class="term-empty">
+                @if (OnPeoplePage)
+                {
+                    @("Nobody recognised yet. Repeat visitors appear here as \"Person 1\", \"Cat 1\" once the camera sees them.")
+                }
+                else
+                {
+                    @("Nobody recognised yet. Repeat visitors appear here as \"Person 1\", \"Cat 1\", and can be named or merged on ")<a class="term-link" href="people">People</a>@(".")
+                }
+            </p>
         }
         else
         {
@@ -61,6 +79,9 @@
 </TerminalPanel>
 
 @code {
+    /// <summary>When rendered on /people itself, title the panel "Known people" and omit the self-link.</summary>
+    [Parameter] public bool OnPeoplePage { get; set; }
+
     private List<RegularDto> _regulars = [];
     private ObjectStatsDto? _today;
     private string? _message;

@@ -99,11 +99,17 @@ public sealed class PersonProfileAveragingTests
     [Fact]
     public async Task A_new_face_without_a_portrait_is_not_saved_as_a_blank_card()
     {
-        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
-        await service.ObserveAsync(User, new ObservePersonRequestDto { SessionId = Guid.NewGuid(), Descriptor = Me },
-            TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        var store = new MemoryPersonStore();
+        var service = new PersonProfileService(store, new MemoryPersonDayStore(), TimeProvider.System);
+        await service.ObserveAsync(User, new ObservePersonRequestDto { SessionId = Guid.NewGuid(), Descriptor = Me }, ct);
 
-        Assert.Empty(await service.ListAsync(User, TestContext.Current.CancellationToken));
+        Assert.Empty(await service.ListAsync(User, ct));
+
+        // Older profiles already saved without a portrait still appear on /people (with the #N placeholder).
+        await store.UpsertAsync(new PersonProfile { Id = "p-legacy", UserId = User, Number = 1, Descriptor = [.. Me] }, ct);
+        var listed = Assert.Single(await service.ListAsync(User, ct));
+        Assert.Equal("p-legacy", listed.Id);
     }
 
     [Fact]

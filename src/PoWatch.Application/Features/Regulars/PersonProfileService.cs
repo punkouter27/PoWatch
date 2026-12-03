@@ -19,12 +19,7 @@ public sealed class PersonProfileService(IPersonProfileStore store, IPersonDaySt
     public async Task<IReadOnlyList<PersonProfileDto>> ListAsync(string userId, CancellationToken cancellationToken)
     {
         var profiles = await store.ListAsync(userId, cancellationToken);
-        // An unnamed person with no portrait is only a half-read face: it stays matchable (and takes the
-        // next portrait it is seen with) but is not shown as a blank card to tag.
-        return [.. profiles
-            .Where(p => !string.IsNullOrWhiteSpace(p.CustomName) || !string.IsNullOrEmpty(p.ThumbnailDataUrl))
-            .OrderBy(p => p.Number)
-            .Select(ToDto)];
+        return [.. profiles.OrderBy(p => p.Number).Select(ToDto)];
     }
 
     public async Task<ObservePersonResultDto> ObserveAsync(string userId, ObservePersonRequestDto request, CancellationToken cancellationToken)

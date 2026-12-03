@@ -69,13 +69,8 @@ public sealed class PersonHistoryService(IPersonProfileStore people, IPersonDayS
     /// Pairs of cards that look alike (within <see cref="PersonProfile.SuggestMergeDistance"/>), were never in
     /// view together, and are not named as two different people: closest first.
     /// </summary>
-    public async Task<IReadOnlyList<PersonMergeSuggestionDto>> SuggestionsAsync(string userId, CancellationToken cancellationToken)
-    {
-        var all = (await people.ListAsync(userId, cancellationToken))
-            .Where(p => !string.IsNullOrWhiteSpace(p.CustomName) || !string.IsNullOrEmpty(p.ThumbnailDataUrl))
-            .ToList();
-        return Suggest(all);
-    }
+    public async Task<IReadOnlyList<PersonMergeSuggestionDto>> SuggestionsAsync(string userId, CancellationToken cancellationToken) =>
+        Suggest(await people.ListAsync(userId, cancellationToken));
 
     internal static List<PersonMergeSuggestionDto> Suggest(IReadOnlyList<PersonProfile> all)
     {

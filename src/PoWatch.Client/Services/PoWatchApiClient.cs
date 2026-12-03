@@ -119,8 +119,9 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<ObserveRegularResultDto?> ObserveRegularAsync(ObserveRegularRequestDto request, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PostAsJsonAsync("api/regulars/observe", request, Json.ObserveRegularRequestDto, ct), Json.ObserveRegularResultDto, cancellationToken);
 
-    public async Task<IReadOnlyList<PersonProfileDto>> ListPeopleAsync(CancellationToken cancellationToken = default) =>
-        await ReadAsync(ct => httpClient.GetAsync("api/people", ct), Json.ListPersonProfileDto, cancellationToken) ?? [];
+    /// <summary>Null when the list could not be read, so the page can tell "none yet" from "server away".</summary>
+    public async Task<IReadOnlyList<PersonProfileDto>?> ListPeopleAsync(CancellationToken cancellationToken = default) =>
+        await ReadAsync(ct => httpClient.GetAsync("api/people", ct), Json.ListPersonProfileDto, cancellationToken);
 
     public Task<ObservePersonResultDto?> ObservePersonAsync(ObservePersonRequestDto request, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PostAsJsonAsync("api/people/observe", request, Json.ObservePersonRequestDto, ct), Json.ObservePersonResultDto, cancellationToken);

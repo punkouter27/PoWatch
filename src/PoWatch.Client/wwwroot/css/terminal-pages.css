@@ -303,6 +303,7 @@
 
 /* ── People naming & profile management page (/people) ── */
 
+.people-stack { display: grid; gap: 12px; min-width: 0; }
 .people-notice { margin: 8px 0; padding: 6px 10px; border-radius: var(--term-radius); border: 1px solid var(--term-green); background: color-mix(in srgb, var(--term-green) 14%, transparent); font: 12px var(--term-mono); color: var(--term-text); }
 .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; margin-top: 12px; }
 .person-card { display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel-2); min-width: 0; }

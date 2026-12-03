@@ -68,7 +68,7 @@
 
 /* Cards flow as many across as fit; the name is edited in place; the merge bar floats over the page. */
 .regulars-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-bottom: 1px solid var(--term-line); font: var(--fs-sm) var(--term-mono); }
-.regulars-cards { list-style: none; margin: 0; padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--term-gap); }
+.regulars-cards { list-style: none; margin: 0; padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--term-gap); }
 .regular-card { display: grid; gap: 8px; align-content: start; padding: 10px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel); }
 .regular-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .regular-kind { font: 600 var(--fs-xs) var(--term-mono); letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 6px; border-radius: 2px; color: var(--term-accent); background: var(--term-panel-2); }
