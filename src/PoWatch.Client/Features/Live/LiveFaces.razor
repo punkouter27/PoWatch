@@ -21,18 +21,6 @@
             <div class="metric-cards" data-test="face-trends">
                 <RadzenCard class="metric-card">
                     <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
-                    @* The faces in view now on a dial, with the session mean as the band it usually sits in. *@
-                    @if ((NowValue(f => f.Beauty) ?? T.SessionBeauty) is { } dial)
-                    {
-                        <RadzenRadialGauge class="metric-gauge" aria-label="@($"Beauty {dial:0} of 100")" data-test="face-beauty-gauge">
-                            <RadzenRadialGaugeScale Min="0" Max="100" Step="25" StartAngle="-110" EndAngle="110" ShowTickLabels="false" TickPosition="GaugeTickPosition.None" Radius="0.95" Y="0.62">
-                                <RadzenRadialGaugeScaleRange From="0" To="40" />
-                                <RadzenRadialGaugeScaleRange From="40" To="70" />
-                                <RadzenRadialGaugeScaleRange From="70" To="100" />
-                                <RadzenRadialGaugeScalePointer Value="@dial" Length="0.8" ShowValue="false" />
-                            </RadzenRadialGaugeScale>
-                        </RadzenRadialGauge>
-                    }
                     <Sparkline Values="@T.BeautyMinutes.Points" Max="100"
                                Average="@T.BeautyMinutes.Average"
                                AverageLabel="@(T.BeautyMinutes.Average is { } ba ? $"1m avg {ba:0}" : null)"

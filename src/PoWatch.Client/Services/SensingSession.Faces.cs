@@ -70,11 +70,23 @@ public sealed partial class SensingSession
     }
 
     /// <summary>
+    /// One face and one person in view are the same person: the person's regular takes the face's name,
+    /// so every panel uses one label. With more people it is not known which face is on which body.
+    /// </summary>
+    private void LinkFaceToRegular(IReadOnlyList<FaceReadout> faces)
+    {
+        if (faces.Count != 1 || _personBySlot.GetValueOrDefault(faces[0].Slot) is not { } person) return;
+        var people = Live.Tracks.Where(t => t.Label == "person").Take(2).ToList();
+        if (people.Count == 1 && Live.RegularFor(people[0].TrackId) is { } regular) Live.NameRegular(regular.Id, person.DisplayName);
+    }
+
+    /// <summary>
     /// Hands face-overlay.js the label of every face in view, preferring the persistent cross-session
     /// "Person N" label when matched in Azure Table Storage.
     /// </summary>
     private void PushFaceLabels(IReadOnlyList<FaceReadout> faces)
     {
+        LinkFaceToRegular(faces);
         var resolved = faces.Select(f => (f.Slot, Name: _personBySlot.GetValueOrDefault(f.Slot)?.DisplayName ?? f.Label ?? string.Empty)).ToList();
         var key = string.Join(',', resolved.Select(f => $"{f.Slot}:{f.Name}"));
         if (key == _faceLabelKey) return;

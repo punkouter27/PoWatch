@@ -165,7 +165,9 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   page-size type and taller charts (≥380 px and ≥540 px tall), all via `@container cell` tiers in `terminal-dash.css`.
 - **Live is one screen (2026-11-26).** The nine panels fill the window: `.dash`
   is the height of `main` and the grid takes every pixel the bar and the models strip leave, in three even rows. So
-  the page never scrolls and no cell shows a scrollbar; a cell adapts instead. Head, cards and facts step down a
+  the page never scrolls; a cell adapts instead, and since 2026-12-02 whatever still does not fit while observing
+  scrolls inside its own panel with a thin bar rather than being clipped (the camera never scrolls; the idle board
+  still fits with no panel scrolling, which `ViewportFitE2ETests` checks). Head, cards and facts step down a
   size, and the least important rows step out as the cell gets shorter (`@container cell` on `.live-slot`, at 240 px
   and 200 px): footnotes, the body-language blocks, the posture split, the caption words, the hour-by-hour card, the
   narration's minimap and filters, the Space frame-edge bar and sparklines, and list rows past the second. A short

@@ -23,7 +23,8 @@
                 new("Empty for", stay.LongestEmptySeconds >= 1 ? DisplayText.Duration(stay.LongestEmptySeconds) : null, "The longest stretch with nobody in frame"),
             ])" />
         }
-        @if (Sensing.IsRunning && L.PeopleMinutes.Average is { } peopleAvg)
+        @* A people-per-minute line says nothing in its first few minutes (one flat line across the panel). *@
+        @if (Sensing.IsRunning && L.PeopleMinutes.Points.Count >= MinTrendMinutes && L.PeopleMinutes.Average is { } peopleAvg)
         {
             <div class="inframe-people-spark" data-test="inframe-people-spark">
                 <Sparkline Values="@L.PeopleMinutes.Points" Average="@peopleAvg"
@@ -35,7 +36,8 @@
         {
             <WhoList Rows="@WhoIsHere()" Label="Tracked right now" />
         }
-        @if (VisitsByHour() is { Count: > 0 } hours)
+        @* One column is not a pattern: visits by hour appears once visits span two hours. *@
+        @if (VisitsByHour() is { Count: > 1 } hours)
         {
             <div class="inframe-chart" data-test="visits-by-hour">
                 <p class="panel-subhead">VISITS BY HOUR</p>
@@ -186,6 +188,9 @@
 </TerminalPanel>
 
 @code {
+    /// <summary>Minutes of data before a per-minute trend is worth the room it takes.</summary>
+    private const int MinTrendMinutes = 5;
+
     /// <summary>Classes seen in the range; kept until the next answer, so a failed refresh keeps the table.</summary>
     [Parameter] public ObjectStatsDto? Objects { get; set; }
 

@@ -47,9 +47,27 @@ public sealed class LiveSensingState
     public string SceneActivity =>
         PeopleNow == 0 ? "Empty room"
         : Motion > 0.14 ? "Moving around"
-        : SoundLevel > 0.35 ? "Speaking / call"
+        : SoundLevel > 0.35 ? LoudWord()
         : SittingFor >= TimeSpan.FromSeconds(15) ? "Working at desk"
         : "Present & calm";
+
+    /// <summary>
+    /// What a loud room is, by what was last heard: words heard lately read as speaking, a named sound
+    /// (music, a dog) as hearing it. A loud room is not called a conversation unless words were heard.
+    /// </summary>
+    private string LoudWord()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (LastHeardUtc is { } heard && now - heard < RecentSound) return "Speaking";
+        if (LastSound is { Length: > 0 } sound && LastSoundUtc is { } at && now - at < RecentSound)
+            return $"Hearing {sound.ToLowerInvariant()}";
+        return "Noisy";
+    }
+
+    private static readonly TimeSpan RecentSound = TimeSpan.FromSeconds(20);
+
+    /// <summary>When words were last heard (speech transcribed), for <see cref="SceneActivity"/>.</summary>
+    public DateTimeOffset? LastHeardUtc { get; private set; }
 
     public double Motion { get; private set; }
     public IReadOnlyList<double> MotionHistory => _motion;
@@ -94,6 +112,7 @@ public sealed class LiveSensingState
 
     public void RecordHeard(DateTimeOffset atUtc, string text, string? speaker = null)
     {
+        LastHeardUtc = atUtc;
         Narrate(new TimelineEntry(atUtc, "speech", text, speaker));
     }
 
@@ -209,8 +228,39 @@ public sealed class LiveSensingState
     /// <summary>The name of a regular seen this session, by id; null when they have not been.</summary>
     public string? RegularNamed(string regularId) => _regularsSeen.TryGetValue(regularId, out var r) ? r.DisplayName : null;
 
+    /// <summary>Names a regular took from the face recognised on them (<see cref="NameRegular"/>), by regular id.</summary>
+    private readonly Dictionary<string, string> _nameByRegular = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gives a regular the name of the person whose face was recognised on them (the name People shows), so
+    /// Camera, Who's here, Known people and the narration all call one person the same thing.
+    /// </summary>
+    public void NameRegular(string regularId, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || _nameByRegular.GetValueOrDefault(regularId) == name) return;
+        _nameByRegular[regularId] = name;
+        if (_regularsSeen.TryGetValue(regularId, out var seen)) _regularsSeen[regularId] = Renamed(seen, name);
+        foreach (var (trackId, regular) in _regularByTrack.Where(kv => kv.Value.Id == regularId).ToList())
+        {
+            _regularByTrack[trackId] = Renamed(regular, name);
+            NameLines(trackId, name);
+        }
+    }
+
+    private static RegularDto Renamed(RegularDto r, string name) => new()
+    {
+        Id = r.Id,
+        Class = r.Class,
+        DisplayName = name,
+        FirstSeenUtc = r.FirstSeenUtc,
+        LastSeenUtc = r.LastSeenUtc,
+        Visits = r.Visits,
+        DwellSeconds = r.DwellSeconds,
+    };
+
     public void AssignRegular(string trackId, RegularDto regular, IReadOnlyList<float>? signature = null)
     {
+        if (_nameByRegular.TryGetValue(regular.Id, out var name)) regular = Renamed(regular, name);
         _regularByTrack[trackId] = regular;
         _regularsSeen[regular.Id] = regular;
         _regularLastSeen[regular.Id] = DateTimeOffset.UtcNow;

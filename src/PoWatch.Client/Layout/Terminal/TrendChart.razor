@@ -22,7 +22,7 @@
                 <RadzenMarkers Visible="@Markers" MarkerType="MarkerType.Circle" Size="4" />
             </RadzenLineSeries>
         }
-        <RadzenCategoryAxis Min="@(1 - _slots)" Max="0" Visible="@(!Mini)" Formatter="@MinuteLabel">
+        <RadzenCategoryAxis Min="@(1 - _slots)" Max="0" Step="@TickStep" Visible="@(!Mini)" Formatter="@MinuteLabel">
             <RadzenGridLines Visible="false" />
         </RadzenCategoryAxis>
         <RadzenValueAxis Min="0" Max="@Max" Visible="@(!Mini)" FormatString="@Format">
@@ -115,6 +115,12 @@
         }
     </text>;
 
+    /// <summary>Whole minutes between ticks, about four ticks across, so no two ticks round to one label.</summary>
+    private double TickStep => Math.Max(1, Math.Ceiling((_slots - 1) / 4.0));
+
+    /// <summary>"now", "−3m"; a tick between whole minutes gets no label, so "−2m −2m −1m −1m" cannot happen.</summary>
     private static string MinuteLabel(object value) =>
-        value is double x ? (Math.Abs(x) < 0.5 ? "now" : string.Create(CultureInfo.InvariantCulture, $"−{-x:0}m")) : string.Empty;
+        value is double x && Math.Abs(x - Math.Round(x)) < 0.01
+            ? (Math.Abs(x) < 0.5 ? "now" : string.Create(CultureInfo.InvariantCulture, $"−{-x:0}m"))
+            : string.Empty;
 }

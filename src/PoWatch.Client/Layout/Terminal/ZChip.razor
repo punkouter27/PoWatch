@@ -1,4 +1,7 @@
-@* How far today sits from your usual, in plain words (with optional multiplier) and standard deviations in tooltip. Flagged at |z| ≥ 2. *@
+@* How far today sits from your usual, in plain words (with optional multiplier) and standard deviations in tooltip. Flagged at |z| ≥ 2.
+   Today and Mean must be the same measure as Z (the day so far against the usual day), never a reading
+   from this second, or the words can contradict the numbers beside them. Colour is status, not direction:
+   amber when unusual, green when within the usual range. *@
 <span class="@CssClass" title="@Tooltip">@Summary</span>
 
 @code {
@@ -17,14 +20,14 @@
             if (Z >= 2)
             {
                 if (Today is { } t && Mean is > 0.001 and var m && t / m >= 1.4)
-                    return FormattableString.Invariant($"{t / m:0.0}× busier than usual");
-                return "Higher than usual";
+                    return FormattableString.Invariant($"Today {t / m:0.0}× usual");
+                return "Today higher than usual";
             }
             if (Z <= -2)
             {
                 if (Today is { } t && Mean is > 0.001 and var m && t / m <= 0.6)
-                    return "Much quieter than usual";
-                return "Lower than usual";
+                    return "Today much lower than usual";
+                return "Today lower than usual";
             }
             return "Within usual range";
         }
@@ -46,6 +49,6 @@
     private string CssClass => Z switch
     {
         null => "term-z",
-        { } z => $"term-z {(z >= 0.5 ? "term-z--up" : z <= -0.5 ? "term-z--down" : string.Empty)} {(Math.Abs(z) >= 2 ? "term-z--flag" : string.Empty)}"
+        { } z => Math.Abs(z) >= 2 ? "term-z term-z--flag" : "term-z term-z--ok"
     };
 }

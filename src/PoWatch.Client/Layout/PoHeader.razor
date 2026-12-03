@@ -45,8 +45,9 @@
         @if (LiveHeader.IsLiveActive)
         {
             <details class="export-menu panels-menu" data-test="panels-menu">
-                <summary class="term-button" title="Show, hide and reorder the panels">
-                    <span class="panels-menu-label">Panels </span>@(LiveHeader.VisiblePanels.Count)/@LivePanels.All.Count ▾
+                @* "Layout", with a count only when something is hidden: 9/9 every day said nothing. *@
+                <summary class="term-button" title="@($"Show, hide and reorder the panels ({LiveHeader.VisiblePanels.Count} of {LivePanels.All.Count} shown)")">
+                    <span aria-hidden="true">⊞ </span><span class="panels-menu-label">Layout</span>@(LiveHeader.VisiblePanels.Count < LivePanels.All.Count ? $" {LiveHeader.VisiblePanels.Count}/{LivePanels.All.Count}" : null) ▾
                 </summary>
                 <div class="export-menu-items panels-menu-items">
                     <div class="panels-menu-all">

@@ -11,7 +11,7 @@
         {
             <FactRow Test="regulars-facts" Facts="@([
                 new("Known here", L.Regulars.Count(r => Here(r.Id)).ToString(CultureInfo.InvariantCulture), "Regulars in the frame right now"),
-                new("New faces", L.Tracks.Count(t => t.Label == "person" && L.RegularFor(t.TrackId) is null).ToString(CultureInfo.InvariantCulture), "People in the frame right now who are not a regular"),
+                new("New faces", NewFaces() is > 0 and var fresh ? fresh.ToString(CultureInfo.InvariantCulture) : null, "People in the frame right now who are not a regular"),
             ])" />
         }
         @{ var ordered = OrderedRegulars(); }
@@ -45,8 +45,8 @@
                                 }
                                 <b>@r.DisplayName</b>
                             </span>
-                            <span class="regular-meta">
-                                @StatusNote(r, here, sessionSec)
+                            <span class="regular-meta" title="@StatusNote(r, here, sessionSec)">
+                                <span>@StatusNote(r, here, sessionSec)</span>
                                 @if (r.Visits > 0)
                                 {
                                     <small class="regular-history">@r.Visits visits · @DisplayText.Duration(r.DwellSeconds) all-time</small>
@@ -97,6 +97,9 @@
             .OrderByDescending(r => Here(r.Id))
             .ThenByDescending(r => L.RegularLastSeen(r.Id) ?? r.LastSeenUtc)
             .ToList();
+
+    /// <summary>People in frame not recognised as a regular; the fact is left out at zero, so it takes no room.</summary>
+    private int NewFaces() => L.Tracks.Count(t => t.Label == "person" && L.RegularFor(t.TrackId) is null);
 
     private bool Here(string regularId) =>
         L.Tracks.Any(t => L.RegularFor(t.TrackId)?.Id == regularId);

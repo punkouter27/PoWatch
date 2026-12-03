@@ -2,25 +2,29 @@
 @inject SensingSession Sensing
 @inject LiveHeaderState LiveHeader
 
-<span class="term-status @(Sensing.IsRunning ? (Sensing.Live.Demo ? "term-status--demo" : "term-status--live") : string.Empty)"
-      data-test="session-status" title="@(Sensing.Live.Demo ? "Scripted demo, not a real camera" : null)">
-    <span aria-hidden="true">● </span><span role="status">@(Sensing.IsRunning ? "OBSERVING" : "STANDBY")</span>
+@* One pill: the recording state, how long it has run and the way to stop it, together, instead of three
+   separate boxes in the header. *@
+<span class="session-pill @(Sensing.IsRunning ? "session-pill--on" : null)">
+    <span class="term-status @(Sensing.IsRunning ? (Sensing.Live.Demo ? "term-status--demo" : "term-status--live") : string.Empty)"
+          data-test="session-status" title="@(Sensing.Live.Demo ? "Scripted demo, not a real camera" : null)">
+        <span aria-hidden="true">● </span><span role="status">@(Sensing.IsRunning ? "OBSERVING" : "STANDBY")</span>
+        @if (Sensing.IsRunning)
+        {
+            <span class="term-status-detail"> · @Uptime</span>
+        }
+    </span>
     @if (Sensing.IsRunning)
     {
-        <span class="term-status-detail"> · @Uptime</span>
+        <RadzenButton Text="■ Stop" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.ExtraSmall" class="session-pill-stop"
+                      Click="@Sensing.StopAsync" title="Stop observing" aria-label="Stop observing" data-test="header-stop" />
+    }
+    else
+    {
+        <RadzenButton Text="@(_starting ? "Starting..." : "Start camera")" Icon="videocam" Size="ButtonSize.Small"
+                      class="header-start-btn" Disabled="@_starting" Click="StartCameraAsync"
+                      title="Start camera" aria-label="Start camera" data-test="start-camera" />
     }
 </span>
-@if (Sensing.IsRunning)
-{
-    <RadzenButton Text="Stop" ButtonStyle="ButtonStyle.Danger" Size="ButtonSize.Small"
-                  Click="@Sensing.StopAsync" data-test="header-stop" />
-}
-else
-{
-    <RadzenButton Text="@(_starting ? "Starting..." : "Start camera")" Icon="videocam" Size="ButtonSize.Small"
-                  class="header-start-btn" Disabled="@_starting" Click="StartCameraAsync"
-                  title="Start camera" aria-label="Start camera" data-test="start-camera" />
-}
 
 @code {
     private Timer? _clock;

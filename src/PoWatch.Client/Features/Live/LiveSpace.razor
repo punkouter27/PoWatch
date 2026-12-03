@@ -38,9 +38,14 @@
             <span aria-hidden="true">Busy</span>
             @if (Sensing.IsRunning && !Sensing.Paused)
             {
-                <RadzenProgressBarCircular Value="@BusyNow" Max="100" ShowValue="true" Size="ProgressBarCircularSize.ExtraSmall"
-                                           ProgressBarStyle="ProgressBarStyle.Primary" class="busy-meter" aria-label="@($"{BusyNow:0}% of the room moving now")"
-                                           title="Share of the room with motion right now" data-test="space-busy-now" />
+                @* The ring's own value text prints the raw double (6.1111…%) and runs over the legend; it is
+                   rounded and written beside the ring instead. *@
+                var busy = Math.Round(BusyNow);
+                <span class="busy-now" title="Share of the room with motion right now" data-test="space-busy-now">
+                    <RadzenProgressBarCircular Value="@busy" Max="100" ShowValue="false" Size="ProgressBarCircularSize.ExtraSmall"
+                                               ProgressBarStyle="ProgressBarStyle.Primary" class="busy-meter" aria-label="@($"{busy:0}% of the room moving now")" />
+                    <span class="busy-now-text">@busy.ToString("0", CultureInfo.InvariantCulture)% now</span>
+                </span>
             }
         </div>
         @if (Sensing.IsRunning && TrafficBins() is { Count: > 0 } traffic)

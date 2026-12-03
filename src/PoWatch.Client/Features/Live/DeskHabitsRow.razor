@@ -12,27 +12,27 @@
         <div class="fact" data-test="desk-focus" title="Time looking at the screen this session; glances under 10 s do not end a stretch">
             <dt>Focus</dt>
             <dd>@(d.HasFace ? DisplayText.Duration(d.FocusSeconds) : "—")</dd>
-            <small>@(d.HasFace ? $"Longest {Minutes(d.LongestFocusSeconds)}" + (d.FocusNowSeconds >= 60 ? $" · now {Minutes(d.FocusNowSeconds)}" : null) : "Waiting for a face")</small>
+            <small title="@(d.HasFace ? $"Longest {Minutes(d.LongestFocusSeconds)}" + (d.FocusNowSeconds >= 60 ? $" · now {Minutes(d.FocusNowSeconds)}" : null) : "Waiting for a face")">@(d.HasFace ? $"Longest {Minutes(d.LongestFocusSeconds)}" + (d.FocusNowSeconds >= 60 ? $" · now {Minutes(d.FocusNowSeconds)}" : null) : "Waiting for a face")</small>
         </div>
         <div class="fact" data-test="desk-distance" title="Your face closer to the screen than is comfortable for the eyes">
             <dt>Distance</dt>
             <dd class="@(d.TooCloseNowSeconds >= DeskHabits.TooCloseNudgeSeconds ? "desk-warn" : null)">@(!d.HasFace ? "—" : d.TooCloseNowSeconds >= DeskHabits.TooCloseNudgeSeconds ? "Move back" : d.TooCloseNowSeconds > 0 ? "Close" : "Good")</dd>
-            <small>@(d.HasFace ? $"{Minutes(d.TooCloseSeconds)} too close" : null)</small>
+            <small title="@(d.HasFace ? $"{Minutes(d.TooCloseSeconds)} too close" : null)">@(d.HasFace ? $"{Minutes(d.TooCloseSeconds)} too close" : null)</small>
         </div>
         <div class="fact" data-test="desk-neck" title="Head tipped down (phone, keyboard, low screen): strain on the neck">
             <dt>Neck</dt>
             <dd class="@(d.HeadDownNowSeconds >= DeskHabits.HeadDownNudgeSeconds ? "desk-warn" : null)">@(!d.HasFace ? "—" : d.HeadDownNowSeconds >= DeskHabits.HeadDownNudgeSeconds ? "Lift your head" : d.HeadDownNowSeconds > 0 ? "Head down" : "Level")</dd>
-            <small>@(d.HasFace ? $"{Minutes(d.HeadDownSeconds)} head down" : null)</small>
+            <small title="@(d.HasFace ? $"{Minutes(d.HeadDownSeconds)} head down" : null)">@(d.HasFace ? $"{Minutes(d.HeadDownSeconds)} head down" : null)</small>
         </div>
         <div class="fact" data-test="desk-tired" title="Yawns in the last 15 minutes, and how much of the last 5 your eyes were closed">
             <dt>Tiredness</dt>
             <dd class="@(d.Tired ? "desk-warn" : null)">@(!d.HasFace ? "—" : d.TiredSince is { } since ? $"Tired since {ClockAt(since)}" : "Alert")</dd>
-            <small>@(d.HasFace ? $"{d.Yawns} yawn{(d.Yawns == 1 ? null : "s")}" + (d.EyesClosedShare is { } eyes ? $" · eyes shut {eyes:P0}" : null) : null)</small>
+            <small title="@TiredNote(d)">@TiredNote(d)</small>
         </div>
         <div class="fact" data-test="desk-talking" title="Speech the microphone heard while your mouth moved; a call is you and others both talking in the last 3 minutes">
             <dt>Talking</dt>
             <dd class="@(d.InCall ? "desk-live" : null)">@(!Sensing.Listening ? "Mic off" : d.InCall ? "In a call" : DisplayText.Duration(d.TalkingSeconds))</dd>
-            <small>@(Sensing.Listening ? $"{d.Calls} call{(d.Calls == 1 ? null : "s")}" + (d.CallSeconds >= 60 ? $" · {Minutes(d.CallSeconds)}" : null) : null)</small>
+            <small title="@(Sensing.Listening ? $"{d.Calls} call{(d.Calls == 1 ? null : "s")}" + (d.CallSeconds >= 60 ? $" · {Minutes(d.CallSeconds)}" : null) : null)">@(Sensing.Listening ? $"{d.Calls} call{(d.Calls == 1 ? null : "s")}" + (d.CallSeconds >= 60 ? $" · {Minutes(d.CallSeconds)}" : null) : null)</small>
         </div>
     </dl>
 }
@@ -51,6 +51,10 @@
     }
 
     public void Dispose() => Sensing.Changed -= OnSensingChanged;
+
+    /// <summary>"2 yawns · eyes shut 12%"; null before a face.</summary>
+    private static string? TiredNote(DeskHabits d) =>
+        d.HasFace ? $"{d.Yawns} yawn{(d.Yawns == 1 ? null : "s")}" + (d.EyesClosedShare is { } eyes ? $" · eyes shut {eyes:P0}" : null) : null;
 
     private static string Minutes(double seconds) => seconds < 60 ? $"{(int)seconds}s" : $"{(int)(seconds / 60)}m";
 

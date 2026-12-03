@@ -12,10 +12,10 @@
         <div class="metric-cards">
             <RadzenCard class="metric-card">
                 <StatCell Label="Activity level" Value="@(Sensing.IsRunning ? L.Motion.ToString("P1", CultureInfo.InvariantCulture) : "—")"
-                          Hint="@(!Sensing.IsRunning ? "Available while observing" : HasBaseline ? $"Now · usual daily mean {DisplayText.Percent(Anomaly("motion")?.Mean)}" : "Now · share of the frame moving")" Test="metric-motion">
+                          Hint="@(!Sensing.IsRunning ? "Available while observing" : HasBaseline ? $"Now · today {DisplayText.Percent(Anomaly("motion")?.Today)} · usual day {DisplayText.Percent(Anomaly("motion")?.Mean)}" : "Now · share of the frame moving")" Test="metric-motion">
                     @if (HasBaseline)
                     {
-                        <ZChip Z="@Anomaly("motion")?.Z" Today="@(Sensing.IsRunning ? L.Motion : null)" Mean="@Anomaly("motion")?.Mean" />
+                        <ZChip Z="@Anomaly("motion")?.Z" Today="@Anomaly("motion")?.Today" Mean="@Anomaly("motion")?.Mean" />
                     }
                 </StatCell>
                 @* Activity per minute with the session mean dashed, the usual daily mean dotted and the peak written on it. *@
