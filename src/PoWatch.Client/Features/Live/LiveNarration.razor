@@ -8,7 +8,8 @@
 
 <div class="live-lines" data-test="live-narration">
     @{
-        var all = Lines().ToList();
+        // Distinct: an identical line twice would be a duplicate @key and crash the render.
+        var all = Lines().Distinct().ToList();
         var filtered = all.Where(e => TimelineEntry.Passes(e, _filter) && MatchesSearch(e)).ToList();
         var collapsed = CollapseRepeats(filtered);
     }

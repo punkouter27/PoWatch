@@ -153,7 +153,9 @@
         _data = replays.Any(r => r is null) ? null
             : From - SessionSkew is { } start && To + SessionSkew is { } end ? Window(replays!, start, end)
             : replays[0];
-        _lines = _data?.Events.Select(TimelineEntry.From).OfType<TimelineEntry>().OrderBy(e => e.AtUtc).ToList() ?? [];
+        // Distinct: the same line twice at the same second (two "Person 8 left" ticks) says nothing more, and
+        // as a duplicate @key it crashed the render ("More than one sibling ... has the same key value").
+        _lines = _data?.Events.Select(TimelineEntry.From).OfType<TimelineEntry>().Distinct().OrderBy(e => e.AtUtc).ToList() ?? [];
         (_frames, _canRecord, _loaded) = (frames, canRecord, true);
     }
 

@@ -245,6 +245,10 @@
     /* The board is the window, and each column scrolls on its own with a thin bar, so a long analysis or
        timeline is read to its end instead of being cut off at the window's edge. */
     .session-board { height: calc(100vh - 108px); grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
+    /* With a session open the index beside it is the same height and scrolls on its own too, so the page
+       never scrolls: a long list of days used to carry the board up and off the window, leaving it cut
+       short with blank space under it. */
+    .journal:has(.session-board) .journal-index { max-height: calc(100vh - 108px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--term-line) transparent; padding-right: 2px; }
     .session-bento { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); overflow: hidden; }
     .session-col { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--term-line) transparent; padding-right: 2px; }
     .session-col > .term-panel, .session-panel--grow { flex: none; }
