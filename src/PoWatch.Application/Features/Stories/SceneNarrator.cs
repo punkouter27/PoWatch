@@ -294,8 +294,20 @@ public static class SceneNarrator
     private static List<string> Sounds(IEnumerable<SceneEvent> beat) =>
         [.. beat.Where(e => e.Kind == SceneEventKind.Sound && !Untold(e.Text!)).Select(e => SoundPhrase(e.Text!)).Distinct()];
 
-    /// <summary>Who in the beat, each once, in order: a regular by label ("Person 3"), anyone else as "a dog".</summary>
-    private static List<string> Who(IEnumerable<SceneEvent> tracks, IReadOnlyDictionary<string, string> names) =>
+    /// <summary>
+    /// Who in the beat, each once, in order: a regular by label ("Person 3"), anyone else as "a dog". More than
+    /// three keeps the first two by name and counts the rest ("Person 11, Person 3 and 3 others"): a list of five
+    /// labels in one sentence is unreadable, and is usually one person recognised several ways.
+    /// </summary>
+    private static List<string> Who(IEnumerable<SceneEvent> tracks, IReadOnlyDictionary<string, string> names)
+    {
+        var who = Everyone(tracks, names);
+        return who.Count <= MaxNamed ? who : [who[0], who[1], $"{who.Count - 2} others"];
+    }
+
+    private const int MaxNamed = 3;
+
+    private static List<string> Everyone(IEnumerable<SceneEvent> tracks, IReadOnlyDictionary<string, string> names) =>
         [.. tracks
             .GroupBy(e => e.RegularId is { } id && names.TryGetValue(id, out var known) ? known : e.Class!.ToLowerInvariant())
             .Select(g => names.Values.Contains(g.Key)

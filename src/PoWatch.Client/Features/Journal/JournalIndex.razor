@@ -25,13 +25,16 @@
                                 <span>@day.ToString("ddd d MMM", CultureInfo.CurrentCulture)</span>
                                 <span class="term-stat-hint">@DisplayText.Duration(sessions.Sum(s => s.DurationSeconds))</span>
                             </a>
+                            @{ var longest = Math.Max(1, sessions.Max(x => x.DurationSeconds)); }
                             <RadzenDataList Data="@sessions" TItem="SessionDto" AllowPaging="false" ShowPagingSummary="false" class="journal-session-cards">
                                 <Template Context="s">
+                                    @* One line a session, with a bar for its length against the day's longest: the tag
+                                       (#0710) says nothing at a glance, so it moved to the tooltip. *@
                                     <a class="journal-session @(SessionId == s.Id ? "journal-on" : null)" href="@StoryLinks.Session(s.Id)" aria-current="@(SessionId == s.Id ? "page" : null)"
-                                       title="Open story, replay and timeline" data-test="story-open">
+                                       title="@($"Session {SessionDto.Tag(s.Id)}: open story, replay and timeline")" data-test="story-open">
                                         <span class="num">@Time(s.StartedUtc)–@(s.EndedUtc is { } end ? Time(end) : "now")</span>
                                         <span class="term-stat-hint">@(s.IsRunning ? "Recording" : DisplayText.Duration(s.DurationSeconds))</span>
-                                        <small>Session @SessionDto.Tag(s.Id)</small>
+                                        <i class="journal-session-bar" aria-hidden="true" style="width: @((100 * s.DurationSeconds / longest).ToString("0.#", CultureInfo.InvariantCulture))%"></i>
                                     </a>
                                 </Template>
                             </RadzenDataList>

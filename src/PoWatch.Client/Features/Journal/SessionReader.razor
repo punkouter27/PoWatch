@@ -3,7 +3,7 @@
 @inject PoWatchApiClient Api
 @inject IJSRuntime JS
 
-@* Compact no-scrollbar desktop bento layout for one session: top toolbar + slim story/numbers header,
+@* Desktop bento layout for one session, one window high with each column scrolling on its own: top toolbar + slim story/numbers header,
    then a 2-column grid with Captured Images + Replay/Timeline on the left and full Stored Analysis on the right. *@
 @if (!_loaded)
 {
@@ -42,7 +42,7 @@ else
                             <StatCell Label="Visits" Value="@p.Visits.ToString(CultureInfo.InvariantCulture)" />
                             <StatCell Label="Occupancy" Value="@p.Occupancy.ToString("0%", CultureInfo.InvariantCulture)" />
                             <StatCell Label="Peak at once" Value="@p.PeakConcurrency.ToString(CultureInfo.InvariantCulture)" />
-                            <StatCell Label="Seen" Value="@(_objects?.Classes.Count.ToString(CultureInfo.InvariantCulture) ?? "0")" Hint="@string.Join(", ", _objects?.Classes.Take(3).Select(c => c.Name) ?? [])" />
+                            <StatCell Label="Kinds of thing" Value="@(_objects?.Classes.Count.ToString(CultureInfo.InvariantCulture) ?? "0")" Hint="@string.Join(", ", _objects?.Classes.Take(3).Select(c => c.Name) ?? [])" />
                             <PostureCell Presence="@p" />
                         </div>
                     }
@@ -60,7 +60,7 @@ else
                             <div class="session-gallery" data-test="session-gallery">
                                 @foreach (var moment in _moments.Take(4))
                                 {
-                                    <figure class="session-snap @(moment.ImageUrl is null ? "session-snap--text" : null)">
+                                    <figure class="session-snap @(moment.ImageUrl is null ? "session-snap--text" : null)" title="@moment.Text">
                                         @if (moment.ImageUrl is { } url)
                                         {
                                             <a href="@url" target="_blank" rel="noopener" title="Open full-size snapshot">
@@ -136,8 +136,8 @@ else
                                         <FactRow Facts="@([
                                             new("Beauty", faces.MeanBeauty is { } b ? $"{b:0}" : null, faces.BeautyLow is { } bl && faces.BeautyHigh is { } bh ? $"Range {bl:0}–{bh:0}" : null),
                                             new("Age", faces.MeanAge is { } a ? $"{a:0} yrs" : null, faces.AgeLow is { } al && faces.AgeHigh is { } ah ? $"Range {al:0}–{ah:0}" : null),
-                                            new("Peak", faces.MaxFacesAtOnce > 0 ? faces.MaxFacesAtOnce.ToString(CultureInfo.InvariantCulture) : null),
-                                            new("Split", faces.MaleShare is { } m && faces.FemaleShare is { } f ? $"{m:0}% M / {f:0}% F" : null),
+                                            new("Faces at once", faces.MaxFacesAtOnce > 0 ? faces.MaxFacesAtOnce.ToString(CultureInfo.InvariantCulture) : null, "The most faces read in one frame (people can be in view without a readable face)"),
+                                            new("Looks", faces.MaleShare is { } m && faces.FemaleShare is { } f ? $"{m:0}% male · {f:0}% female" : null, "The face model's appearance guess, not anyone's gender"),
                                         ])" />
                                         @if (faces.BeautyHistory.Count > 1)
                                         {

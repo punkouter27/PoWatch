@@ -167,7 +167,7 @@
             if (readout) {
                 readout.textContent = i < 0
                     ? 'Nothing observed this minute'
-                    : `${Math.round(minutes[i].occupancy * 100)}% occupied · ${minutes[i].peak} at once · motion ${minutes[i].motion.toFixed(3)}`;
+                    : `${Math.round(minutes[i].occupancy * 100)}% occupied · ${minutes[i].peak} at once · ${Math.round(minutes[i].motion * 100)}% motion`;
             }
             window.powatchHeat?.draw(heat, i < 0 ? empty : grids.subarray(i * GRID, (i + 1) * GRID), 16, 9);
 
