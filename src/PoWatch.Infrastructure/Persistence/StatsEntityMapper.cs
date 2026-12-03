@@ -63,8 +63,8 @@ internal static class StatsEntityMapper
         ["StandingSeconds"] = tick.StandingSeconds,
         ["LyingSeconds"] = tick.LyingSeconds,
         ["Palette"] = ToJson(tick.Palette),
-        ["MotionGrid"] = Pack(tick.MotionGrid.ToArray()),
-        ["PresenceGrid"] = Pack(tick.PresenceGrid.ToArray()),
+        ["MotionGrid"] = Pack(tick.MotionGrid),
+        ["PresenceGrid"] = Pack(tick.PresenceGrid),
         ["Classes"] = ToJson(tick.Classes),
         ["ActiveTrackIds"] = ToJson(tick.ActiveTrackIds)
     };
@@ -159,6 +159,9 @@ internal static class StatsEntityMapper
 
     public static byte[] Pack(ReadOnlySpan<float> values) => MemoryMarshal.AsBytes(values).ToArray();
 
+    public static byte[] Pack(IReadOnlyList<float> values) =>
+        values is float[] array ? Pack(array.AsSpan()) : Pack(values.ToArray().AsSpan());
+
     public static float[] Unpack(byte[]? data) =>
         data is null ? [] : MemoryMarshal.Cast<byte, float>(data).ToArray();
 
@@ -187,6 +190,8 @@ internal static class StatsEntityMapper
 [JsonSerializable(typeof(IReadOnlyDictionary<FrameEdge, long>))]
 [JsonSerializable(typeof(Dictionary<FrameEdge, long>))]
 [JsonSerializable(typeof(PersonProfileStats))]
+[JsonSerializable(typeof(Dictionary<string, double>))]
+[JsonSerializable(typeof(Dictionary<string, CompanyTally>))]
 internal sealed partial class StoreJson : JsonSerializerContext
 {
     public static JsonTypeInfo<T> Info<T>() =>

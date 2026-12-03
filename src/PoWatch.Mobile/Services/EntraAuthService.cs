@@ -51,10 +51,10 @@ public sealed class EntraAuthService(MobileConfig config, SecureSessionStore ses
             throw new InvalidOperationException("Authorization code missing from Entra callback.");
         }
 
-        if (authResult.Properties.TryGetValue("state", out var returnedState)
-            && !string.Equals(returnedState, state, StringComparison.Ordinal))
+        if (!authResult.Properties.TryGetValue("state", out var returnedState)
+            || !string.Equals(returnedState, state, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("OAuth state mismatch.");
+            throw new InvalidOperationException("OAuth state missing or mismatched.");
         }
 
         using var tokenClient = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };

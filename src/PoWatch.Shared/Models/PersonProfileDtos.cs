@@ -63,6 +63,18 @@ public sealed class RenamePersonRequestDto
 public sealed class ObservePersonRequestDto
 {
     public Guid SessionId { get; init; }
+
+    /// <summary>The session's IANA/Windows time zone, so the reading lands on the user's local day and hour.</summary>
+    public string? TimeZoneId { get; init; }
+
+    /// <summary>What the person's body is doing now (a <c>BodyActivity</c> name), when theirs is the only body in view.</summary>
+    public string? Activity { get; init; }
+
+    /// <summary>Whether the face is talking right now.</summary>
+    public bool? IsTalking { get; init; }
+
+    /// <summary>The person this face slot already matched this session, kept while the face stays close.</summary>
+    public string? PersonId { get; init; }
     public List<float> Descriptor { get; init; } = [];
     public string? ThumbnailDataUrl { get; init; }
 
@@ -99,4 +111,103 @@ public sealed class ObservePersonResultDto
     public PersonProfileDto Person { get; init; } = new();
     public bool IsNew { get; init; }
     public bool ReturningFromPreviousSession { get; init; }
+}
+
+/// <summary>One day of a person's history: time in view and the day's mean readings.</summary>
+public sealed class PersonDayPointDto
+{
+    public DateOnly Day { get; init; }
+    public double PresentMinutes { get; init; }
+    public int Sessions { get; init; }
+    public double? Smile { get; init; }
+    public double? Mood { get; init; }
+    public double? Attention { get; init; }
+    public double? Talking { get; init; }
+    public double? Energy { get; init; }
+}
+
+/// <summary>A day's reading that is well off this person's own usual, e.g. "Smiling more than usual".</summary>
+public sealed class PersonInsightDto
+{
+    /// <summary>smile, mood, attention, talking, energy or presence.</summary>
+    public string Metric { get; init; } = string.Empty;
+    public string Text { get; init; } = string.Empty;
+    public DateOnly Day { get; init; }
+    public double Value { get; init; }
+    public double Usual { get; init; }
+
+    /// <summary>+1 above usual, -1 below.</summary>
+    public int Direction { get; init; }
+}
+
+/// <summary>When a person is around: weekday-by-hour minutes, streaks and gaps.</summary>
+public sealed class PersonPresenceDto
+{
+    public int DaysSeen { get; init; }
+    public double TotalMinutes { get; init; }
+    public double? MinutesPerDaySeen { get; init; }
+
+    /// <summary>Minutes in view per [weekday (Sunday = 0)][local hour].</summary>
+    public List<List<double>> HourByWeekday { get; init; } = [];
+    public int? BusiestHour { get; init; }
+    public DayOfWeek? BusiestWeekday { get; init; }
+
+    /// <summary>Consecutive days seen up to today or yesterday; 0 when the run has ended.</summary>
+    public int CurrentStreakDays { get; init; }
+    public int LongestStreakDays { get; init; }
+
+    /// <summary>Median days between days seen; null with fewer than three days seen.</summary>
+    public double? UsualGapDays { get; init; }
+    public int? DaysSinceLastSeen { get; init; }
+
+    /// <summary>Not seen for well over their usual gap.</summary>
+    public bool Overdue { get; init; }
+}
+
+/// <summary>Time spent on one activity (Still, Gesturing, Walking, Talking, …).</summary>
+public sealed class PersonActivityDto
+{
+    public string Label { get; init; } = string.Empty;
+    public double Minutes { get; init; }
+
+    /// <summary>Share of the time in view; activities can overlap (talking while still).</summary>
+    public double Share { get; init; }
+}
+
+/// <summary>Someone this person was in view with, and how they smiled together.</summary>
+public sealed class PersonCompanionDto
+{
+    public string PersonId { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+    public string? ThumbnailDataUrl { get; init; }
+    public double Minutes { get; init; }
+    public int DaysTogether { get; init; }
+    public double? SmileTogether { get; init; }
+}
+
+/// <summary>Everything kept about one person over a window of days.</summary>
+public sealed class PersonHistoryDto
+{
+    public PersonProfileDto Person { get; init; } = new();
+    public DateOnly From { get; init; }
+    public DateOnly To { get; init; }
+    public List<PersonDayPointDto> Days { get; init; } = [];
+    public List<PersonInsightDto> Insights { get; init; } = [];
+    public PersonPresenceDto Presence { get; init; } = new();
+    public List<PersonActivityDto> Activities { get; init; } = [];
+    public List<PersonCompanionDto> Companions { get; init; } = [];
+
+    /// <summary>This person's mean smile over the window, to compare with <see cref="PersonCompanionDto.SmileTogether"/>.</summary>
+    public double? SmileOverall { get; init; }
+}
+
+/// <summary>Two cards that look like the same person and were never seen together.</summary>
+public sealed class PersonMergeSuggestionDto
+{
+    /// <summary>The card to fold away (unnamed, or the less-seen one).</summary>
+    public PersonProfileDto Source { get; init; } = new();
+    public PersonProfileDto Target { get; init; } = new();
+
+    /// <summary>1 − the nearest cosine distance between their looks.</summary>
+    public double Similarity { get; init; }
 }

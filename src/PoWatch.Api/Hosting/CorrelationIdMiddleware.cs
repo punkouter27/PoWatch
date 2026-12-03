@@ -25,23 +25,20 @@ public sealed class CorrelationIdMiddleware
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var correlationId = context.Request.Headers.TryGetValue(HeaderName, out var existing)
+        var correlationId = context.Request.Headers.TryGetValue(HeaderName, out var existing) && IsSafeToken(existing.ToString())
             ? existing.ToString()
             : Guid.NewGuid().ToString();
 
         context.Response.Headers[HeaderName] = correlationId;
 
-        var sessionId = context.Request.Headers.TryGetValue("X-Session-ID", out var sessionHeader)
+        var rawSession = context.Request.Headers.TryGetValue("X-Session-ID", out var sessionHeader)
             ? sessionHeader.ToString()
-            : context.Request.Cookies.TryGetValue("session", out var sessionCookie) ? sessionCookie : "n/a";
+            : context.Request.Cookies.TryGetValue("session", out var sessionCookie) ? sessionCookie : null;
+        var sessionId = IsSafeToken(rawSession) ? rawSession! : "n/a";
 
         using (LogContext.PushProperty("CorrelationId", correlationId))
         using (LogContext.PushProperty("SessionId", sessionId))
-        using (_logger.BeginScope(new Dictionary<string, object>
-        {
-            ["CorrelationId"] = correlationId,
-            ["SessionId"] = sessionId
-        }))
+        using (_logger.BeginScope("CorrelationId:{CorrelationId} SessionId:{SessionId}", correlationId, sessionId))
         {
             _logger.LogDebug(
                 "Request started. Method={Method} Path={Path} CorrelationId={CorrelationId}",
@@ -55,5 +52,15 @@ public sealed class CorrelationIdMiddleware
                 "Request finished. StatusCode={StatusCode} DurationMs={DurationMs} CorrelationId={CorrelationId}",
                 context.Response.StatusCode, sw.ElapsedMilliseconds, correlationId);
         }
+    }
+
+    private static bool IsSafeToken(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > 64) return false;
+        foreach (var ch in value)
+        {
+            if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_' or '.')) return false;
+        }
+        return true;
     }
 }

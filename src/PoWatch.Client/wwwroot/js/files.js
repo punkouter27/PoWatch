@@ -43,8 +43,22 @@
         }
     }
 
+    document.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const saveLink = target.closest('a[data-fetch-save]');
+        if (saveLink) {
+            event.preventDefault();
+            fetchAndSave(saveLink);
+        }
+        const menu = target.closest('.export-menu-items');
+        if (menu) {
+            const details = menu.closest('details');
+            if (details) details.open = false;
+        }
+    });
+
     window.powatchFiles = {
-        /** For onclick="return powatchFiles.save(event, this)" on an <a href download>. */
         save(event, link) {
             event.preventDefault();
             fetchAndSave(link);

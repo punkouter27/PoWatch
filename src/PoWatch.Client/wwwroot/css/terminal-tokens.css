@@ -29,7 +29,6 @@
     --fs-lg: 16px;
     --term-gap: 10px;
     --term-radius: var(--po-radius-sm);
-    --term-glow: none;
     /* The phone tab bar along the bottom (0 elsewhere): floating bars sit above it. */
     --term-bottom-bar: 0px;
     /* Spring easings (linear() samples of a damped spring): one with a visible bounce, one that only settles. */

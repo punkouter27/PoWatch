@@ -19,21 +19,34 @@ public static class SafeJsInterop
 
     private static readonly Dictionary<string, string[]> LazyBridges = new(StringComparer.Ordinal)
     {
-        ["powatchPose3d"] = ["js/pose-3d.js"],
-        ["powatchCloth"] = ["js/posture-cloth.js"],
-        ["powatchStageGl"] = ["js/stage-gl.js"],
         ["powatchLocalAi"] = ["js/local-ai.js"],
         ["powatchTts"] = ["js/tts.js"],
-        ["powatchReplay"] = ["js/heat-gl.js", "js/replay.js"],
+        ["powatchCues"] = ["js/cues.js"],
+        ["powatchFx"] = ["js/fx.js"],
+        ["powatchTimelapse"] = ["js/timelapse.js"],
+        ["powatchBlobUpload"] = ["js/blob-upload.js"],
+        ["powatchCaptionIndex"] = ["js/caption-index.js"],
+        ["powatchCamera"] = ["js/sensing/camera.js"],
+        ["powatchPixels"] = ["js/sensing/pixel-layer.js"],
+        ["powatchAudio"] = ["js/sensing/audio-layer.js"],
+        ["powatchDetector"] = ["js/sensing/detector-bridge.js"],
+        ["powatchInference"] = ["js/caption-index.js", "js/sensing/inference-bridge.js"],
+        ["powatchFaces"] = ["js/face-overlay.js"],
+        ["powatchBodies"] = ["js/body-overlay.js"],
+        ["powatchReplay"] = ["js/cues.js", "js/fx.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],
     };
+
+    private static readonly HashSet<string> LoadedBridges = new(StringComparer.Ordinal);
 
     /// <summary>Ensures any lazy-loaded JS bridge for <paramref name="identifier"/> is loaded before invocation.</summary>
     public static async Task EnsureBridgeAsync(this IJSRuntime js, string identifier)
     {
         var dot = identifier.IndexOf('.', StringComparison.Ordinal);
         var root = dot > 0 ? identifier[..dot] : identifier;
-        if (LazyBridges.TryGetValue(root, out var scripts))
-            await js.InvokeAsync<bool>("powatchLoader.ensure", [scripts]);
+        if (!LazyBridges.TryGetValue(root, out var scripts) || LoadedBridges.Contains(root))
+            return;
+        if (await js.InvokeAsync<bool>("powatchLoader.ensure", [scripts]))
+            LoadedBridges.Add(root);
     }
 
     /// <summary>Fire-and-forget; never throws. Returns true when the JS call actually ran.</summary>

@@ -122,7 +122,7 @@ internal static class PoWatchPage
     /// <summary>The demo scene has no button (owner, 2026-11-23): it starts the way Ctrl+K does, ?start=demo.</summary>
     public static Task StartDemoAsync(this IPage page) => page.EvaluateAsync("Blazor.navigateTo('?start=demo')");
 
-    /// <summary>Opens Settings at one of its tabs: recording, people or account (look, alerts, sharing and your data).</summary>
+    /// <summary>Opens Settings at one of its tabs: recording, people, alerts, or advanced.</summary>
     public static async Task OpenSettingsAsync(this IPage page, string section)
     {
         await page.OpenSettingsAsync();

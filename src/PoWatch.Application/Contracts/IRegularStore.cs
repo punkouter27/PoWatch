@@ -10,6 +10,4 @@ public interface IRegularStore
     Task<Regular?> GetAsync(string userId, string regularId, CancellationToken cancellationToken);
 
     Task UpsertAsync(Regular regular, CancellationToken cancellationToken);
-
-    Task DeleteAsync(string userId, string regularId, CancellationToken cancellationToken);
 }

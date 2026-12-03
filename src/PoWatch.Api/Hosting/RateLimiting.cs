@@ -24,11 +24,16 @@ internal static class RateLimiting
                     return RateLimitPartition.GetNoLimiter(string.Empty);
 
                 var key = CurrentUser.Id(http.User) ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                var pathValue = path.Value ?? string.Empty;
+                var isSessionStory = pathValue.StartsWith("/api/sessions/", StringComparison.OrdinalIgnoreCase)
+                    && pathValue.EndsWith("/story", StringComparison.OrdinalIgnoreCase);
                 var (bucket, permitLimit) = path.StartsWithSegments("/auth") || path.StartsWithSegments("/s")
                     ? ("anon", 30)
-                    : path.StartsWithSegments("/api/ask") || path.StartsWithSegments("/api/recaps") || path.StartsWithSegments("/api/stories")
-                        ? ("ai", 60)
-                        : ("api", 300);
+                    : path.StartsWithSegments("/api/diag/client-error")
+                        ? ("client-error", 30)
+                        : path.StartsWithSegments("/api/ask") || path.StartsWithSegments("/api/recaps") || path.StartsWithSegments("/api/stories") || isSessionStory
+                            ? ("ai", 60)
+                            : ("api", 300);
 
                 return RateLimitPartition.GetSlidingWindowLimiter($"{bucket}:{key}", _ => new SlidingWindowRateLimiterOptions
                 {

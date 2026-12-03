@@ -59,7 +59,7 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   `js/sensing/inference-worker.js` (captions: models in `js/caption-models.js`, keep/reject rules in
   `js/caption-quality.js`, MiniLM embeddings in `js/embedder.js`), driven from `Client/Services/SensingSession.cs`.
   Faces go through `js/face-overlay.js` (a fixed canvas laid over the docked video; follows each face
-  as a slot) and `js/sensing/landmark-worker.js?task=face` (MediaPipe Face Landmarker, 478 points, names in
+  as a slot) and `js/sensing/landmark-worker.js` (MediaPipe Face Landmarker, 478 points, names in
   [GLOSSARY.md](../GLOSSARY.md)); its runtime is vendored at `wwwroot/lib/mediapipe-1.2.3/` and only the
   ~4 MB `.task` model is downloaded at run time. It is a module worker, so it must load the `_module_`
   wasm pair (`forVisionTasks(WASM, true)`), the only pair vendored; the classic pair failed every frame with
@@ -73,12 +73,14 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   `[JSExport]` typed arrays and live in `FaceReadings` for the session only (`FaceTrends` keeps a `MetricTrend` per
   metric — beauty, age, mood, smile, symmetry, proportions, blinks, face length/width, heart rate — with 5-second
   means, session mean and range, and 1-minute sparkline points; the session means go into the Journal summary and
-  each person's all-time stats); `MediaPipeFace` maps the
+  each person's all-time stats, and into that person's `PersonDay` row for the local day: presence per hour,
+  the day's readings, body activity, and who else was in view; see docs/adr/0005-person-history.md and
+  `/people/{id}`, served by `PersonHistoryService`); `MediaPipeFace` maps the
   mesh to the 68 iBUG points `FaceGeometry` scores. The overlay also paints one chip per face on its hairline,
   naming it "Person 2" (a quiet "…" until the face models have read it): .NET pushes each face's label down
   (`powatchFaces.labels`) whenever it changes, and `FaceLabeler`'s descriptor match gives someone who comes
   back the same number, so two people in the picture are never confused. Bodies go the same way through `js/body-overlay.js`
-  (faint stick figure, a slot per body) and `js/sensing/landmark-worker.js?task=body` (MediaPipe Pose Landmarker lite,
+  (faint stick figure, a slot per body) and `js/sensing/landmark-worker.js` (MediaPipe Pose Landmarker lite,
   33 points plus world metres, ~6 MB model): every 0.5 s they reach `SensingSession.Bodies.cs` and
   `BodyReadings` (`BodyGeometry` reads one frame: slump, shoulder tilt, body-language cues), which feed
   Live's Activity (activity, energy, left/right), Who's here (upright score, break nudge after 50 min of
@@ -117,8 +119,7 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   media query). `css/terminal-tokens.css` aliases the `--term-*` palette onto `--po-*`. The version badge
   is one `<footer class="po-version">v{YYMMDD}</footer>` (`Layout/BuildVersion.razor`; the HEAD commit's UTC date,
   `PoBuildStamp` in `Directory.Build.props`, read as `BuildVersion` metadata by the client and `/api/diag`), the last
-  thing in `<main>`: fixed in the corner on wide screens, in the page flow after the content on phones. Tab with nothing focused opens `/po-dev.html`
-  (`js/po-devwindow.js`).
+  thing in `<main>`: fixed in the corner on wide screens, in the page flow after the content on phones.
 - **Diagnostics: one page, one API.** `/diag` ("System status", `Features/Diagnostics/Diag.razor`, anonymous,
   the bare shell signed out, the full app shell signed in) follows the /diag contract in AGENTS.md: banner, then API / Data / Services from the anonymous
   `GET /api/diag` (`DiagReportDto`). Storage comes from the health checks; every external service (Microsoft
@@ -151,8 +152,8 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   (RadzenChart: area or line, dashed mean, dotted usual level, second series, annotated peak; `Mini` is an axis-less
   strip, used by the session timeline's lanes); only the small metric cards keep the SVG `Sparkline`. Live also uses
   RadzenArcGauge (talk share), RadzenRadialGauge (score dial), a donut (mood mix), column charts (visits by hour, the
-  day's shape, five-minute comings and goings), RadzenTimeline (comings and goings; narration's Timeline view),
-  RadzenDataGrid (narration's Table view), RadzenDataList plus ContextMenuService (Known people), RadzenSkeleton,
+  day's shape, five-minute comings and goings), RadzenTimeline (comings and goings),
+  RadzenDataList plus ContextMenuService (Known people), RadzenSkeleton,
   RadzenProgressBarCircular (busy now) and NotificationService toasts when someone comes in. Every new piece steps
   out in short cells like the rest (`terminal-dash.css`, end of file). Panels still move by their grip
   (`live-layout.js`), not RadzenDropZone, and the grid is never a splitter (Live is always 3×3). On first run the
@@ -210,5 +211,4 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   `/health/live` to serve the pushed commit; a red check stops the deploy. A second job, `mobile`, builds
   the Android target of `src/PoWatch.Mobile` without blocking the deploy. No infra job, no rollback, no PR
   runs. Run the narrow tests and `scripts/ci-checks.ps1` (hygiene, test caps) locally before pushing.
-  Markdown anywhere in the tree and `.github/skills/**` never deploy: the workflow's `paths-ignore` is
-  `['**/*.md', '.github/skills/**', 'SCREENSHOTS/**']`, so a prose-only push starts no run at all.
+  Markdown anywhere in the tree, `.github/skills/**`, and local-only dev scripts never deploy: the workflow's `paths-ignore` skips them cleanly.

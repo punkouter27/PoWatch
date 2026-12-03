@@ -40,7 +40,7 @@ public sealed partial class SensingSession
         [JSMarshalAs<JSType.Array<JSType.Number>>] double[] values,
         double seconds)
     {
-        if (s_bodies is not { IsRunning: true } session) return;
+        if (s_bodies is not { IsRunning: true, Paused: false } session) return;
         session.Bodies.OnLandmarks(slots, values, seconds);
         session.Notify();
     }

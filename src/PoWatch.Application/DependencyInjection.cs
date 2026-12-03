@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<StatsQueryService>();
         services.AddScoped<RegularsService>();
         services.AddScoped<PersonProfileService>();
+        services.AddScoped<PersonHistoryService>();
         services.AddScoped<RecapService>();
         services.AddScoped<StoryService>();
         services.AddScoped<PeriodStoryService>();

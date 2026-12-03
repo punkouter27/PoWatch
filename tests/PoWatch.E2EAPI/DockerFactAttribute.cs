@@ -23,20 +23,6 @@ public sealed class DockerFactAttribute : FactAttribute
     }
 }
 
-/// <summary>[Theory] counterpart of <see cref="DockerFactAttribute"/>.</summary>
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
-public sealed class DockerTheoryAttribute : TheoryAttribute
-{
-    public DockerTheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
-        : base(sourceFilePath, sourceLineNumber)
-    {
-        if (DockerAvailability.SkipReason is { } reason)
-        {
-            Skip = reason;
-        }
-    }
-}
-
 /// <summary>Asks the Docker CLI once per test run whether a Docker engine answers.</summary>
 public static class DockerAvailability
 {

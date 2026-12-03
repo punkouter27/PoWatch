@@ -109,11 +109,6 @@
         opacity: 1;
         transform: translateX(40%);
     }
-
-    @media (prefers-reduced-motion: reduce) {
-        .term-panel-head::after { transition: none; transform: none; }
-        .term-panel:hover .term-panel-head::after { opacity: 0.5; }
-    }
 }
 
 /* The models strip on Live: a label, then what sees, hears and writes, each a small dropdown and a status. */
@@ -173,11 +168,6 @@
     animation: po-ring-flash 1.4s ease-out 1 both;
 }
 @keyframes model-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
-@media (prefers-reduced-motion: reduce) {
-    .model-load--loading .model-load-dot, .model-load--fresh::after { animation: none; }
-    .model-load--fresh { border-color: var(--model-tone); }
-    .model-load-bar > span { transition: none; }
-}
 .ai-model-pull {
     font: 600 var(--fs-xs) var(--term-mono);
     letter-spacing: 0.08em;

@@ -26,7 +26,7 @@ public static class TelemetrySetup
         cfg.ReadFrom.Configuration(ctx.Configuration)
            .ReadFrom.Services(services)
            .Enrich.FromLogContext()
-           .Enrich.WithProperty("Application", "PoWatch")
+           .Enrich.WithProperty(PoPlatform.ApplicationProperty, PoPlatform.AppName)
            .Enrich.WithProperty("Environment", ctx.HostingEnvironment.EnvironmentName)
            .WriteTo.Console(
                formatProvider: CultureInfo.InvariantCulture,

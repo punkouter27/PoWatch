@@ -11,7 +11,6 @@ public sealed class LiveSensingState
 
     private readonly Queue<DateTimeOffset> _pixelTimes = new();
     private readonly List<double> _motion = [];
-    private readonly List<double> _light = [];
     private readonly float[] _heat = new float[144];
 
     public SessionDto? Session { get; set; }
@@ -80,7 +79,6 @@ public sealed class LiveSensingState
 
     /// <summary>The room's mean brightness in [0, 1] from the latest pixel sample (null before the first).</summary>
     public double? Light { get; private set; }
-    public IReadOnlyList<double> LightHistory => _light;
 
     /// <summary>Exponentially smoothed motion per grid cell, for the overlay.</summary>
     public IReadOnlyList<float> Heat => _heat;
@@ -97,7 +95,6 @@ public sealed class LiveSensingState
 
     /// <summary>When the latest highlight snapshot was captured, for HUD feedback.</summary>
     public DateTimeOffset? LastSnapshotUtc { get; private set; }
-    public string? LastSnapshotReason { get; private set; }
 
     /// <summary>Everything this session saw, said, heard, and who came and went, newest last: Live's narration.</summary>
     public IReadOnlyList<TimelineEntry> Narration => _narration;
@@ -132,7 +129,6 @@ public sealed class LiveSensingState
     public void RecordMoment(DateTimeOffset atUtc, string reason, string? imageUrl = null)
     {
         LastSnapshotUtc = atUtc;
-        LastSnapshotReason = reason;
         Narrate(new TimelineEntry(atUtc, "moment", reason, ImageUrl: imageUrl));
     }
 
@@ -151,7 +147,6 @@ public sealed class LiveSensingState
         Motion = sample.Motion;
         Light = sample.Luminance;
         Push(_motion, sample.Motion);
-        Push(_light, sample.Luminance);
         MotionMinutes.Add(sample.Motion, nowUtc);
         LightMinutes.Add(sample.Luminance, nowUtc);
         if (sample.Grid.Count == _heat.Length)

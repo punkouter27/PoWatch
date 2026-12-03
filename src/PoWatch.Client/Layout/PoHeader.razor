@@ -31,14 +31,9 @@
     {
         <SessionControls />
 
-        @* Surface system status in the top bar only when something needs attention (errors, queued saves, or paused).
-           When idle or healthy, Status stays one click away inside the account menu and BottomNav. *@
-        @if (HealthLabel is "Needs attention" or "Saving queued" or "Paused")
-        {
-            <a href="diag" class="term-button session-health" data-test="session-health" title="System status and diagnostics">
-                @HealthLabel
-            </a>
-        }
+        <a href="diag" class="term-button session-health" data-test="session-health" title="System status and diagnostics">
+            @HealthLabel
+        </a>
 
         <AiSelectors />
 
@@ -154,19 +149,7 @@
     private async Task SignOutAsync()
     {
         _signingOut = true;
-        try
-        {
-            if (Sensing.IsRunning) await Sensing.StopAsync();
-            await Api.LogoutAsync();
-        }
-        catch (HttpRequestException)
-        {
-            // The cookie may already be gone; the reload below settles it either way.
-        }
-        finally
-        {
-            Navigation.NavigateTo("login", forceLoad: true);
-        }
+        await BffAuthenticationStateProvider.SignOutAsync(Sensing, Api, JS, Navigation);
     }
 
     private Task ShowAllPanelsAsync() => LiveHeader.OnShowAll?.Invoke() ?? Task.CompletedTask;

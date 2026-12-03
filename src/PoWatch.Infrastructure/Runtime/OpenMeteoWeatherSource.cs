@@ -41,18 +41,27 @@ public sealed class OpenMeteoWeatherSource(HttpClient http, HybridCache cache, T
 
     public async Task<IReadOnlyList<(Place Place, string? Detail)>> SearchAsync(string name, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length < 2) return [];
-        var url = $"{SearchUrl}?name={Uri.EscapeDataString(name.Trim())}&count=6&language=en&format=json";
+        if (string.IsNullOrWhiteSpace(name)) return [];
+        var trimmed = name.Trim();
+        if (trimmed.Length < 2) return [];
+        var url = $"{SearchUrl}?name={Uri.EscapeDataString(trimmed)}&count=6&language=en&format=json";
         try
         {
-            using var document = JsonDocument.Parse(await http.GetStringAsync(url, cancellationToken));
-            if (!document.RootElement.TryGetProperty("results", out var results)) return [];
-            return results.EnumerateArray().Select(r =>
-            {
-                var detail = string.Join(", ", new[] { Text(r, "admin1"), Text(r, "country") }.Where(s => !string.IsNullOrEmpty(s)));
-                return (new Place(Text(r, "name") ?? "?", r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble(), Text(r, "timezone")),
-                    string.IsNullOrEmpty(detail) ? null : detail);
-            }).ToList();
+            return await cache.GetOrCreateAsync(
+                $"places:{trimmed.ToLowerInvariant()}",
+                async ct =>
+                {
+                    using var document = JsonDocument.Parse(await http.GetStringAsync(url, ct));
+                    if (!document.RootElement.TryGetProperty("results", out var results)) return [];
+                    return results.EnumerateArray().Select(r =>
+                    {
+                        var detail = string.Join(", ", new[] { Text(r, "admin1"), Text(r, "country") }.Where(s => !string.IsNullOrEmpty(s)));
+                        return (new Place(Text(r, "name") ?? "?", r.GetProperty("latitude").GetDouble(), r.GetProperty("longitude").GetDouble(), Text(r, "timezone")),
+                            string.IsNullOrEmpty(detail) ? null : detail);
+                    }).ToList();
+                },
+                new HybridCacheEntryOptions { Expiration = TimeSpan.FromMinutes(10), LocalCacheExpiration = TimeSpan.FromMinutes(10) },
+                cancellationToken: cancellationToken);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
         {
@@ -106,11 +115,13 @@ public sealed class OpenMeteoWeatherSource(HttpClient http, HybridCache cache, T
     }
 
     private static double? Number(JsonElement daily, string name, int i) =>
-        daily.TryGetProperty(name, out var values) && values[i].ValueKind == JsonValueKind.Number ? values[i].GetDouble() : null;
+        daily.TryGetProperty(name, out var values) && i < values.GetArrayLength() && values[i].ValueKind == JsonValueKind.Number
+            ? values[i].GetDouble()
+            : null;
 
     /// <summary>"2026-10-16T06:58" is the place's wall clock; it becomes an instant through the place's zone.</summary>
     private static DateTimeOffset? Instant(JsonElement daily, string name, int i, TimeZoneInfo zone) =>
-        daily.TryGetProperty(name, out var values) && values[i].GetString() is { } local
+        daily.TryGetProperty(name, out var values) && i < values.GetArrayLength() && values[i].GetString() is { } local
             && DateTime.TryParseExact(local, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var wallClock)
             ? LocalDay.ToUtc(wallClock, zone)
             : null;

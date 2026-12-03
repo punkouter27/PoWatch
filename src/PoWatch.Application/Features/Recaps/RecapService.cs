@@ -41,21 +41,8 @@ public sealed class RecapService(
             await MomentsAsync(userId, session, cancellationToken),
             cancellationToken, sessionId);
         var recap = await WriteAsync(facts, cancellationToken);
-        var summary = ParseSummary(session.SummaryJson);
+        var summary = SessionSummaryJson.Parse(session.SummaryJson);
         return summary is null ? recap : recap with { SessionSummary = summary };
-    }
-
-    private static SessionSummaryDto? ParseSummary(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try
-        {
-            return JsonSerializer.Deserialize(json, RecapSummaryJson.Default.SessionSummaryDto);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     /// <summary>A recap of part of a session, [<paramref name="fromUtc"/>, <paramref name="toUtc"/>): one story chapter.</summary>
@@ -85,17 +72,19 @@ public sealed class RecapService(
         var window = await stats.ResolveAsync(userId, StatsRange.Day, timeZoneId, null, cancellationToken, day);
         if (window is null) return null;
 
-        // Every session, not the latest hundred: a day long ago still has its moments.
-        var daySessions = (await sessions.ListAsync(userId, int.MaxValue, cancellationToken))
-            .Where(s => s.StartedUtc < window.ToUtc && (s.EndedUtc ?? DateTimeOffset.UtcNow) >= window.FromUtc);
-        var moments = new List<MomentDto>();
-        foreach (var session in daySessions)
-            moments.AddRange((await MomentsAsync(userId, session, cancellationToken)).Where(m => m.AtUtc >= window.FromUtc && m.AtUtc < window.ToUtc));
+        // Read the day's events once instead of once per session.
+        var dayEvents = (await sensingLog.GetEventsAsync(userId, day, cancellationToken))
+            .Where(e => e.Kind == SceneEventKind.Notable && e.AtUtc >= window.FromUtc && e.AtUtc < window.ToUtc)
+            .OrderByDescending(e => e.Score ?? 0)
+            .ThenBy(e => e.AtUtc)
+            .Take(12)
+            .ToList();
+        var moments = await SignMomentsAsync(userId, dayEvents, cancellationToken);
 
         var facts = await GatherAsync(userId, window,
             day.ToString("dddd d MMMM yyyy", CultureInfo.InvariantCulture),
             $"Daily recap · {window.Zone.Id}",
-            [.. moments.OrderByDescending(m => m.Score)],
+            moments,
             cancellationToken);
         return useAi ? await WriteAsync(facts, cancellationToken) : TemplateRecap.Build(facts);
     }
@@ -110,25 +99,22 @@ public sealed class RecapService(
         for (var day = LocalDay.Of(session.StartedUtc, zone); day <= LocalDay.Of(end, zone); day = day.AddDays(1))
             notable.AddRange((await sensingLog.GetEventsAsync(userId, day, cancellationToken)).Where(e => e.SessionId == session.Id && e.Kind == SceneEventKind.Notable));
 
-        var moments = new List<MomentDto>();
-        foreach (var moment in notable.OrderByDescending(e => e.Score ?? 0).ThenBy(e => e.AtUtc).Take(12))
+        var top = notable.OrderByDescending(e => e.Score ?? 0).ThenBy(e => e.AtUtc).Take(12).ToList();
+        return await SignMomentsAsync(userId, top, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<MomentDto>> SignMomentsAsync(string userId, IReadOnlyList<SceneEvent> notable, CancellationToken cancellationToken) =>
+        await Task.WhenAll(notable.Select(async moment =>
         {
             var url = moment.ImagePath is { } path ? await snapshots.CreateReadUrlAsync(userId, path, cancellationToken) : null;
-            moments.Add(new MomentDto { AtUtc = moment.AtUtc, Text = moment.Text ?? string.Empty, Score = moment.Score ?? 0, ImageUrl = url?.ToString() });
-        }
-        return moments;
-    }
+            return new MomentDto { AtUtc = moment.AtUtc, Text = moment.Text ?? string.Empty, Score = moment.Score ?? 0, ImageUrl = url?.ToString() };
+        }));
 
     /// <param name="sessionId">For a session or part of one: tell only its own ticks and events, not those of
     /// another session sharing the same minutes (a Stop and a Start a few seconds apart).</param>
     private async Task<RecapFacts> GatherAsync(string userId, StatsWindow window, string title, string subtitle, IReadOnlyList<MomentDto> moments, CancellationToken ct, Guid? sessionId = null)
     {
-        var presence = await stats.PresenceAsync(userId, window, ct);
-        var objects = await stats.ObjectsAsync(userId, window, ct);
-        var environment = await stats.EnvironmentAsync(userId, window, ct);
-        var patterns = window.Range == StatsRange.Day ? await stats.PatternsAsync(userId, window, ct) : null;
-        // Every tick and scene event of a short window: the story is told from them (SceneNarrator).
-        var raw = await stats.RawAsync(userId, window, ct);
+        var (presence, objects, environment, patterns, raw) = await stats.RecapBundleAsync(userId, window, window.Range == StatsRange.Day, ct);
         var events = raw?.Events.Where(e => sessionId is null || e.SessionId == sessionId).ToList();
         var ticks = raw?.Ticks.Where(t => sessionId is null || t.SessionId == sessionId).ToList();
         return new RecapFacts(title, subtitle, window.FromUtc, window.ToUtc, window.Zone, presence, objects, environment, patterns, moments, events, ticks);
@@ -173,7 +159,3 @@ public sealed class RecapService(
         }
     }
 }
-
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(SessionSummaryDto))]
-internal sealed partial class RecapSummaryJson : JsonSerializerContext;

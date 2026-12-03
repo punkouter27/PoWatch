@@ -55,16 +55,17 @@ public sealed class SessionService(ISessionRepository sessions, TimeProvider tim
 
     public async Task<IReadOnlyList<Session>> ListAsync(string userId, int take, CancellationToken cancellationToken)
     {
-        await ExpireStaleAsync(userId, cancellationToken);
-        return await sessions.ListAsync(userId, Math.Clamp(take, 1, MaxListed), cancellationToken);
+        var all = await ExpireStaleAsync(userId, cancellationToken);
+        var limit = Math.Clamp(take, 1, MaxListed);
+        return all.Count <= limit ? all : all.Take(limit).ToList();
     }
 
     /// <summary>Every session that overlaps [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), oldest first, however long ago.</summary>
     public async Task<IReadOnlyList<Session>> ListBetweenAsync(string userId, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken)
     {
-        await ExpireStaleAsync(userId, cancellationToken);
+        var all = await ExpireStaleAsync(userId, cancellationToken);
         var now = time.GetUtcNow();
-        return (await sessions.ListAsync(userId, int.MaxValue, cancellationToken))
+        return all
             .Where(s => s.StartedUtc < toUtc && (s.EndedUtc ?? now) >= fromUtc)
             .OrderBy(s => s.StartedUtc)
             .ToList();
@@ -72,12 +73,20 @@ public sealed class SessionService(ISessionRepository sessions, TimeProvider tim
 
     public DateTimeOffset Now => time.GetUtcNow();
 
-    private async Task ExpireStaleAsync(string userId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<Session>> ExpireStaleAsync(string userId, CancellationToken cancellationToken)
     {
         var cutoff = time.GetUtcNow() - StaleAfter;
         var sessionsForUser = await sessions.ListAsync(userId, int.MaxValue, cancellationToken);
-        foreach (var session in sessionsForUser.Where(s => s.IsRunning && s.LastActivityUtc < cutoff))
+        List<Session>? updated = null;
+        for (var i = 0; i < sessionsForUser.Count; i++)
+        {
+            var session = sessionsForUser[i];
+            if (!session.IsRunning || session.LastActivityUtc >= cutoff) continue;
             await sessions.StopIfStaleAsync(userId, session.Id, cutoff, cancellationToken);
+            updated ??= [.. sessionsForUser];
+            updated[i] = session.Stop(Max(session.LastActivityUtc, session.StartedUtc));
+        }
+        return updated ?? sessionsForUser;
     }
 
     private static DateTimeOffset Max(DateTimeOffset a, DateTimeOffset b) => a > b ? a : b;

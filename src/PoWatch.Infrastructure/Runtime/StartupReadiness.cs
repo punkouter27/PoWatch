@@ -1,4 +1,4 @@
-namespace PoWatch.Infrastructure;
+namespace PoWatch.Infrastructure.Runtime;
 
 /// <summary>
 /// Process-wide readiness snapshot for infrastructure dependencies that are initialised at boot.

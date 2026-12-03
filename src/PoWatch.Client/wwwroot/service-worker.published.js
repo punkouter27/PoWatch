@@ -16,9 +16,14 @@ self.addEventListener('fetch', event => {
 
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
-const offlineAssetsInclude = [/\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.svg$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/];
-// The vision and landmark runtimes (~36 MB combined) are only needed once sensing starts: fetched on first use, not at install.
-const offlineAssetsExclude = [/^service-worker\.js$/, /^lib\/transformers/, /^lib\/mediapipe/];
+const offlineAssetsInclude = [/\.dll$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.svg$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/];
+// Heavy runtimes (~36 MB) and lazy-loaded feature scripts are fetched on first use, not at SW install.
+const offlineAssetsExclude = [
+    /^service-worker\.js$/,
+    /^lib\/transformers/,
+    /^lib\/mediapipe/,
+    /^js\/(heat-gl|replay|local-ai|tts)\.js$/,
+];
 
 const baseUrl = new URL('/', self.origin);
 const manifestUrlList = self.assetsManifest.assets.map(asset => new URL(asset.url, baseUrl).href);
@@ -45,6 +50,6 @@ async function onFetch(event) {
     // Any in-app address is the one page; a file from the manifest is itself.
     const shouldServeIndexHtml = event.request.mode === 'navigate' && !manifestUrlList.some(known => known === event.request.url);
     const cache = await caches.open(cacheName);
-    const cachedResponse = await cache.match(shouldServeIndexHtml ? 'index.html' : event.request);
+    const cachedResponse = await cache.match(shouldServeIndexHtml ? 'index.html' : event.request, { ignoreSearch: true });
     return cachedResponse || fetch(event.request);
 }

@@ -78,13 +78,16 @@
 
     private static readonly string[] Days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+    /// <summary>Optional pre-fetched patterns from the parent Journal page so expanding avoids a duplicate API call.</summary>
+    [Parameter] public PatternStatsDto? InitialPatterns { get; set; }
+
     private List<Hour> _curve = [];
     private DeskHistorySummary? _deskHistory;
     private List<DeskPoint> _deskPoints = [];
 
     protected override async Task<PatternStatsDto?> LoadAsync(StatsQuery query)
     {
-        var patternsTask = Api.GetPatternsAsync(query);
+        var patternsTask = InitialPatterns is not null ? Task.FromResult<PatternStatsDto?>(InitialPatterns) : Api.GetPatternsAsync(query);
         var sessionsTask = Api.ListSessionsAsync(100);
         await Task.WhenAll(patternsTask, sessionsTask);
 

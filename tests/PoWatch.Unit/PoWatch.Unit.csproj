@@ -14,7 +14,6 @@
        host into a no-I/O suite invites accidental HTTP/host-bound tests. Host-level coverage lives in
        PoWatch.Integration and PoWatch.E2EAPI. -->
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
     <PackageReference Include="CsCheck" />
     <PackageReference Include="Verify.XunitV3" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

@@ -25,20 +25,6 @@ public sealed class E2EFactAttribute : FactAttribute
     }
 }
 
-/// <summary>[Theory] counterpart of <see cref="E2EFactAttribute"/>.</summary>
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
-public sealed class E2ETheoryAttribute : TheoryAttribute
-{
-    public E2ETheoryAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
-        : base(sourceFilePath, sourceLineNumber)
-    {
-        if (E2EAvailability.SkipReason is { } reason)
-        {
-            Skip = reason;
-        }
-    }
-}
-
 /// <summary>Checks once per test run that an app answers and a browser is installed.</summary>
 public static class E2EAvailability
 {

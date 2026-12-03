@@ -131,20 +131,13 @@
   // session dies), so each load and each run takes a turn here, one at a time, in call order.
   let gpuTail = Promise.resolve();
   let gpuWanted = 0;
-  let gpuLastWaitMs = 0;
   window.powatchWorkerRpc.gpu = {
     /** Something holds or waits for the GPU: a detector tick skips instead of queueing behind it. */
     get busy() { return gpuWanted > 0; },
-    /** Item 1 telemetry: last observed GPU queue wait in milliseconds. */
-    get lastWaitMs() { return gpuLastWaitMs; },
     /** Runs `task` (returns a promise) once the GPU is free; resolves or rejects as the task does. */
     run(task) {
       gpuWanted++;
-      const enqueuedAt = performance.now();
-      const turn = gpuTail.then(() => {
-        gpuLastWaitMs = Math.round((performance.now() - enqueuedAt) * 10) / 10;
-        return task();
-      }).finally(() => { gpuWanted--; });
+      const turn = gpuTail.then(() => task()).finally(() => { gpuWanted--; });
       gpuTail = turn.catch(() => { });
       return turn;
     },

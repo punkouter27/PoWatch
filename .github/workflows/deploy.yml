@@ -16,8 +16,8 @@ on:
   push:
     branches: [master]
     # `*` does not cross `/` in path filters, so `*.md` alone misses every nested Markdown file (docs/,
-    # .github/skills/). Skills are prose and cannot change the build, so they never deploy either.
-    paths-ignore: ['**/*.md', '.github/skills/**', 'SCREENSHOTS/**']
+    # .github/skills/). Local-only dev scripts and skills never change production builds.
+    paths-ignore: ['**/*.md', '.github/skills/**', 'scripts/screenshots.ps1', 'scripts/setup.ps1', 'scripts/mobile-dev.ps1', 'scripts/caption-eval/**']
   workflow_dispatch:
 
 concurrency:
@@ -67,6 +67,8 @@ jobs:
       - name: Repo checks
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/check-hygiene.ps1
           ./scripts/check-test-caps.ps1
           node scripts/sensory-audio.test.cjs

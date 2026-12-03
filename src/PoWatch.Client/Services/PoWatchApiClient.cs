@@ -131,6 +131,13 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<PersonProfileDto?> MergePeopleAsync(string sourceId, string targetId, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PostAsync($"api/people/{Uri.EscapeDataString(sourceId)}/merge/{Uri.EscapeDataString(targetId)}", content: null, ct), Json.PersonProfileDto, cancellationToken);
 
+    /// <summary>Null when the person is gone or the server could not be reached.</summary>
+    public Task<PersonHistoryDto?> GetPersonHistoryAsync(string personId, int days, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/people/{Uri.EscapeDataString(personId)}/history?days={days}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.PersonHistoryDto, cancellationToken);
+
+    public async Task<IReadOnlyList<PersonMergeSuggestionDto>> GetPersonMergeSuggestionsAsync(CancellationToken cancellationToken = default) =>
+        await ReadAsync(ct => httpClient.GetAsync("api/people/suggestions", ct), Json.ListPersonMergeSuggestionDto, cancellationToken) ?? [];
+
     public Task<bool> DeletePersonAsync(string personId, CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.DeleteAsync($"api/people/{Uri.EscapeDataString(personId)}", ct), cancellationToken);
 
@@ -209,9 +216,6 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
         var report = await ReadAsync(ct => httpClient.GetAsync("api/diag", ct), Json.DiagReportDto, cancellationToken);
         return (report, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
-
-    public Task<AuthConfigDto?> GetAuthConfigAsync(CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync("auth/config", ct), Json.AuthConfigDto, cancellationToken);
 
     public Task<bool> LogoutAsync(CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.PostAsync("auth/logout", content: null, ct), cancellationToken);

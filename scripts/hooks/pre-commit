@@ -23,3 +23,10 @@ fi
 
 echo "pre-commit: hygiene..."
 pwsh -NoProfile -File scripts/check-hygiene.ps1
+
+staged_js=$(git diff --cached --name-only --diff-filter=ACMR -- 'src/PoWatch.Client/wwwroot/js/*.js' 'src/PoWatch.Client/wwwroot/js/**/*.js')
+if [ -n "$staged_js" ]; then
+    echo "pre-commit: sensory JS tests..."
+    node scripts/sensory-audio.test.cjs
+    node scripts/sensory-visual.test.cjs
+fi

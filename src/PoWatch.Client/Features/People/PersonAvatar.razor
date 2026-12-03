@@ -1,0 +1,14 @@
+@* A person's portrait, or their number when no portrait has been saved yet. *@
+@if (!string.IsNullOrEmpty(Person.ThumbnailDataUrl))
+{
+    <img class="person-avatar @(Small ? "person-avatar--small" : null)" src="@Person.ThumbnailDataUrl" alt="@Person.DisplayName" />
+}
+else
+{
+    <div class="person-avatar person-avatar--placeholder @(Small ? "person-avatar--small" : null)" aria-hidden="true">#@Person.Number</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public PersonProfileDto Person { get; set; } = new();
+    [Parameter] public bool Small { get; set; }
+}

@@ -27,6 +27,9 @@ public sealed partial class SensingSession
     private readonly HashSet<int> _returningSlots = [];
     private readonly Dictionary<int, DateTimeOffset> _lastPersonSync = [];
 
+    /// <summary>A face's portrait, kept until its person has one (a new person is only saved with a portrait).</summary>
+    private readonly Dictionary<int, string> _thumbBySlot = [];
+
     /// <summary>The faces in view right now, in slot order.</summary>
     public IReadOnlyList<FaceReadout> Faces => _faces.InView;
 
@@ -55,6 +58,7 @@ public sealed partial class SensingSession
         _personBySlot.Clear();
         _returningSlots.Clear();
         _lastPersonSync.Clear();
+        _thumbBySlot.Clear();
         s_faces = this;
     }
 
@@ -67,6 +71,7 @@ public sealed partial class SensingSession
         _personBySlot.Clear();
         _returningSlots.Clear();
         _lastPersonSync.Clear();
+        _thumbBySlot.Clear();
     }
 
     /// <summary>
@@ -116,6 +121,7 @@ public sealed partial class SensingSession
             session._personBySlot.Remove(gone);
             session._returningSlots.Remove(gone);
             session._lastPersonSync.Remove(gone);
+            session._thumbBySlot.Remove(gone);
         }
         session._faceTrends.Observe(faces, Stopwatch.GetElapsedTime(session._facesStarted).TotalSeconds);
         session.PushFaceLabels(faces);
@@ -160,6 +166,7 @@ public sealed partial class SensingSession
         if (s_faces is not { IsRunning: true, Paused: false } session) return;
         var slotId = (int)slot;
         var desc = Array.ConvertAll(descriptor, v => (float)v);
+        if (!string.IsNullOrEmpty(thumbnail)) session._thumbBySlot[slotId] = thumbnail;
         if (!session._faces.OnReading(slotId, age, presentation, desc, emotion.Length > 0 ? emotion : null)) return;
         session.PushFaceLabels(session._faces.InView);
         session.Notify();
@@ -168,19 +175,29 @@ public sealed partial class SensingSession
         if (!session._lastPersonSync.TryGetValue(slotId, out var last) || now - last >= PersonSyncEvery)
         {
             session._lastPersonSync[slotId] = now;
-            _ = session.SyncPersonProfileAsync(slotId, desc, string.IsNullOrEmpty(thumbnail) ? null : thumbnail);
+            _ = session.SyncPersonProfileAsync(slotId, desc);
         }
     }
 
-    private async Task SyncPersonProfileAsync(int slot, float[] descriptor, string? thumbnail = null)
+    private async Task SyncPersonProfileAsync(int slot, float[] descriptor)
     {
+        var known = _personBySlot.GetValueOrDefault(slot);
+        // The portrait goes with every reading until the matched person has one saved.
+        var thumbnail = string.IsNullOrEmpty(known?.ThumbnailDataUrl) ? _thumbBySlot.GetValueOrDefault(slot) : null;
         var face = _faces.InView.FirstOrDefault(f => f.Slot == slot);
         if (face is null || Live.Session is not { } session) return;
 
-        var singleBody = Bodies.InView.Count == 1;
+        var bodies = Bodies.InView;
+        var singleBody = bodies.Count == 1;
+        // With one face and one body in view they are the same person, so the body's activity is theirs.
+        var activity = singleBody && _faces.InView.Count == 1 ? bodies[0].Activity.ToString() : null;
         var request = new ObservePersonRequestDto
         {
             SessionId = session.Id,
+            TimeZoneId = string.IsNullOrEmpty(session.TimeZoneId) ? TimeZoneInfo.Local.Id : session.TimeZoneId,
+            Activity = activity,
+            IsTalking = face.IsTalking,
+            PersonId = known?.Id,
             Descriptor = [.. descriptor],
             ThumbnailDataUrl = thumbnail,
             Beauty = face.Beauty,

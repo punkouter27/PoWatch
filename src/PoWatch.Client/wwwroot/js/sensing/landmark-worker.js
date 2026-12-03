@@ -1,4 +1,5 @@
-// Runs one MediaPipe landmarker on the frames an overlay hands it, picked by the worker URL's `?task=`:
+// Runs one MediaPipe landmarker on the frames an overlay hands it, picked by the message's `task`
+// ('face' or 'body', or `?task=` for backwards compatibility):
 //   face  Face Landmarker (face-overlay.js): 478 points per face, normalised to the frame, and five
 //         blendshape scores (smile, brow down, blink, jaw open, eyes wide).
 //   body  Pose Landmarker lite (body-overlay.js): 33 body points per person (shoulders to toes) with a
@@ -67,7 +68,7 @@ const TASKS = {
   },
 };
 
-const task = TASKS[new URL(self.location.href).searchParams.get('task')];
+let task = TASKS[new URL(self.location.href).searchParams.get('task')] ?? null;
 let _landmarker = null;
 let _loading = null;
 let _lastAt = 0;
@@ -88,10 +89,11 @@ function load() {
 }
 
 self.onmessage = async (event) => {
-  const { bitmap, at } = event.data ?? {};
+  const { bitmap, at, task: taskName } = event.data ?? {};
+  if (!task && taskName && TASKS[taskName]) task = TASKS[taskName];
   if (!bitmap) return;
   try {
-    if (!task) throw new Error(`Unknown landmark task in ${self.location.search || '(no ?task=)'}`);
+    if (!task) throw new Error('Unknown landmark task');
     _landmarker ??= await load();
     // MediaPipe wants a strictly increasing timestamp; a throttled tab can hand us the same one twice.
     _lastAt = Math.max(at | 0, _lastAt + 1);

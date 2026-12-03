@@ -25,13 +25,11 @@ public sealed partial class Live
     private bool _layoutChanged;
     private bool _privacyBlur;
     private bool _cameraExpanded;
-    private bool _showStandbyPanels;
     private string _narrationSearch = string.Empty;
     private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
     private DotNetObjectReference<Live>? _self;
     private bool _starting;
-    private bool _firstRun;
     private bool _wasRunning;
     private string? _error;
     private PresenceStatsDto? _presence;
@@ -156,13 +154,6 @@ public sealed partial class Live
         await InvokeAsync(StateHasChanged);
     }
 
-    private async Task RevealStandbyPanelsAsync()
-    {
-        _showStandbyPanels = true;
-        _layoutChanged = true;
-        await InvokeAsync(StateHasChanged);
-    }
-
     private void OnNarrationSearchChanged(string query) => _narrationSearch = query;
 
     private void PickWord(string word) =>
@@ -275,7 +266,6 @@ public sealed partial class Live
     private async Task RefreshLoopAsync(CancellationToken ct)
     {
         var latest = await Api.ListSessionsAsync(1, ct);
-        _firstRun = latest.Count == 0;
         if (_sessionId == Guid.Empty)
         {
             _sessionId = Sensing.Live.Session?.Id ?? (latest.Count > 0 ? latest[0].Id : Guid.Empty);
@@ -355,11 +345,7 @@ public sealed partial class Live
         else await Sensing.DockFeedAsync(_camera.Slot);
     }
 
-    private bool IsStandbyFocus => !Sensing.IsRunning && _firstRun && !_showStandbyPanels && !_hidden.Contains(LivePanels.Camera);
-
     private List<string> VisiblePanels => [.. _order.Where(id => !_hidden.Contains(id))];
-
-    private List<string> ShownPanels => IsStandbyFocus ? [LivePanels.Camera] : VisiblePanels;
 
     private bool IsDefaultLayout => _hidden.Count == 0 && _order.SequenceEqual(LivePanels.DefaultOrder);
 

@@ -1,6 +1,7 @@
 using PoWatch.Mobile.Services;
 using PoWatch.Mobile.Services.Sensing;
 using PoWatch.Shared.Models;
+using PoWatch.Shared.Services;
 
 namespace PoWatch.Mobile.Pages;
 
@@ -224,14 +225,14 @@ public sealed class SettingsPage : ContentPage
             Ui.Secondary("Save", async () =>
             {
                 bool moved = baseUrl.Text?.TrimEnd('/') != _config.BaseUrl;
-                _config.BaseUrl = baseUrl.Text ?? string.Empty;
-                _config.EntraClientId = clientId.Text ?? string.Empty;
-                _config.EntraTenantId = tenant.Text ?? string.Empty;
                 if (moved)
                 {
                     await SignOutAsync();
                 }
 
+                _config.BaseUrl = baseUrl.Text ?? string.Empty;
+                _config.EntraClientId = clientId.Text ?? string.Empty;
+                _config.EntraTenantId = tenant.Text ?? string.Empty;
                 await Ui.Toast("Saved.");
             }));
     }

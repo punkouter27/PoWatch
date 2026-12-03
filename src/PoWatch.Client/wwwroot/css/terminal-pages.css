@@ -23,10 +23,6 @@
     pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .term-feed { transition: none; }
-}
-
 .live-feed {
     position: relative;
     aspect-ratio: 16 / 9;
@@ -54,7 +50,11 @@
     z-index: 3;
     border: 1.5px solid var(--term-cyan);
     transition: transform 180ms var(--spring-soft), opacity 160ms ease-out;
+    animation: fx-pop 160ms ease-out;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--term-accent) 18%, transparent);
+    will-change: transform, opacity;
 }
+.live-box[data-uncertain="true"] { border-style: dashed; box-shadow: none; opacity: 0.72; }
 
 .live-box--person { border-color: var(--term-accent); }
 
@@ -99,14 +99,7 @@
 /* Not read yet: a quiet chip, so the face is counted without being named before it has been. */
 .live-face-tag[data-reading="true"] { background: #000000b3; color: #fff; }
 
-.live-standby-gl {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-}
+.live-standby :is(p, ol) { text-shadow: 0 1px 6px rgb(0 0 0 / 85%), 0 0 14px rgb(0 0 0 / 70%); }
 
 .live-standby {
     position: absolute;
@@ -330,3 +323,35 @@
 .person-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--term-line); }
 .person-merge-select { flex: 1 1 130px; min-width: 0; }
 .person-delete { margin-left: auto; color: var(--term-red); }
+.person-avatar--small { width: 32px; height: 32px; font-size: 11px; }
+.people-suggestions { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.people-suggestion { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border: 1px dashed var(--term-accent); border-radius: var(--term-radius); background: var(--term-panel-2); }
+.people-suggestion-text { flex: 1 1 auto; min-width: 0; font: 12px var(--term-mono); color: var(--term-text); overflow-wrap: anywhere; }
+.people-suggestion-text .term-stat-hint { display: block; margin: 0; }
+
+/* ── One person's profile (/people/{id}) ── */
+.person-back { margin: 0 0 8px; font: 12px var(--term-mono); }
+.person-profile { display: grid; gap: 12px; min-width: 0; }
+.person-profile .person-card-top { margin-bottom: 10px; }
+.person-window { display: inline-flex; gap: 2px; }
+.person-insights { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.person-insight { margin: 0; padding: 4px 10px; border-left: 3px solid var(--term-line); font: 12px var(--term-mono); color: var(--term-text); }
+.person-insight--up { border-left-color: var(--term-green); }
+.person-insight--down { border-left-color: var(--term-red); }
+.person-trend-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.person-trend { min-width: 0; padding: 8px 10px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel-2); }
+.person-trend-head { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--term-mono); color: var(--term-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.person-trend-head b { color: var(--term-text); font-weight: 600; text-transform: none; letter-spacing: 0; }
+.person-bars { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.person-bars li { display: grid; grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) auto; align-items: center; gap: 8px; font: 12px var(--term-mono); color: var(--term-text); }
+.person-bar { height: 8px; border-radius: 999px; background: var(--term-surface); overflow: hidden; }
+.person-bar > span { display: block; height: 100%; background: var(--term-accent); }
+.person-bar-value { color: var(--term-dim); white-space: nowrap; }
+.person-companions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.person-companions li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.person-companion-text { display: grid; min-width: 0; font: 12px var(--term-mono); }
+.person-companion-text .term-stat-hint { margin: 0; }
+@media (max-width: 480px) {
+  .person-bars li { grid-template-columns: minmax(0, 1fr) auto; }
+  .person-bars li .person-bar { grid-column: 1 / -1; grid-row: 2; }
+}

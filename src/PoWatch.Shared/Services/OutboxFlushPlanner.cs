@@ -1,6 +1,6 @@
-namespace PoWatch.Shared.Autonomy;
+namespace PoWatch.Shared.Services;
 
-/// <summary>Network sync regime for the durable outbox planner (Item 9).</summary>
+/// <summary>Network sync regime for the durable outbox planner.</summary>
 public enum OutboxSyncMode
 {
     OnlineDirect = 0,
@@ -18,14 +18,12 @@ public readonly record struct OutboxFlushDecision(
     bool PruneLowestUtilityBlobs);
 
 /// <summary>
-/// Item 9: Bandwidth &amp; Outbox-Aware Tick-Flush Planner (30 us cap).
+/// Bandwidth- and outbox-aware tick-flush planner.
 /// Uses a token-bucket planner over measured RTT, failure streak, and outbox fill ratio to keep
 /// 10-second telemetry rollups continuous under degraded links while respecting the 2-day quota cap.
 /// </summary>
 public sealed class OutboxFlushPlanner
 {
-    public const string ModuleId = "09.OutboxFlushPlanner";
-    public const double BudgetCapUs = 30.0;
     public const double MaxBackoffSeconds = 60.0;
     public const double QuotaPruneFillRatio = 0.90;
 
@@ -75,7 +73,6 @@ public sealed class OutboxFlushPlanner
             _mode = OutboxSyncMode.DrainRecovery;
             var budget = Math.Clamp((int)Math.Floor(_tokens), 1, 8);
             _tokens = Math.Max(0.0, _tokens - budget);
-            // Prioritize ticks strictly ahead of blobs during drain recovery.
             return new OutboxFlushDecision(_mode, budget, AllowSnapshotBlobUpload: pendingTicks <= 12 && _smoothedRttMs < 400, 1.5, pruneBlobs);
         }
 

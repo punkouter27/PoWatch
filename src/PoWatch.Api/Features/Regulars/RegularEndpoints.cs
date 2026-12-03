@@ -60,6 +60,19 @@ internal static class RegularEndpoints
             .WithName("ObservePerson")
             .WithSummary("Match a face descriptor across sessions in Azure Table Storage and fold in face/body appearance stats.");
 
+        people.MapGet("/suggestions", async (UserId userId, PersonHistoryService service, CancellationToken ct) =>
+                Results.Ok(await service.SuggestionsAsync(userId, ct)))
+            .WithName("SuggestPersonMerges")
+            .WithSummary("Pairs of people who look alike and were never in view together: possible duplicates to merge.");
+
+        people.MapGet("/{id}/history", async (string id, int? days, string? tz, UserId userId, PersonHistoryService service, CancellationToken ct) =>
+            {
+                var history = await service.HistoryAsync(userId, id, days ?? PersonHistoryService.DefaultDays, ApiParsing.Zone(tz), ct);
+                return history is null ? Results.NotFound() : Results.Ok(history);
+            })
+            .WithName("GetPersonHistory")
+            .WithSummary("One person's daily trends, days off their usual, presence pattern, activities and company.");
+
         people.MapPut("/{id}/name", async (string id, RenamePersonRequestDto request, UserId userId, PersonProfileService service, CancellationToken ct) =>
             {
                 var updated = await service.RenameAsync(userId, id, request.Name, ct);

@@ -9,10 +9,13 @@ internal static class SnapshotEndpoints
 {
     internal static IEndpointRouteBuilder MapSnapshotsFeature(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/snapshots", async (string? day, UserId userId, ISnapshotStore store, CancellationToken ct) =>
+        app.MapPost("/api/snapshots", async (string? day, UserId userId, ISnapshotStore store, TimeProvider time, CancellationToken ct) =>
             {
                 if (!ApiParsing.TryDay(day, out var localDay))
                     return Results.BadRequest(new { message = "day must be yyyy-MM-dd (the browser's local date)." });
+                var todayUtc = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+                if (localDay < todayUtc.AddDays(-1) || localDay > todayUtc.AddDays(1))
+                    return Results.BadRequest(new { message = "day must be within one day of today (UTC)." });
 
                 var upload = await store.CreateUploadAsync(userId, localDay, ct);
                 return upload is null

@@ -3,7 +3,6 @@ namespace PoWatch.Mobile.Services;
 public sealed class SecureSessionStore
 {
     private const string BearerTokenKey = "powatch_bearer_token";
-    private const string FakeUserKey = "powatch_dev_fake_user";
     private readonly ISecureStorage _storage = SecureStorage.Default;
 
     public async Task<string?> GetBearerTokenAsync()
@@ -18,19 +17,5 @@ public sealed class SecureSessionStore
         }
 
         await _storage.SetAsync(BearerTokenKey, token.Trim()).ConfigureAwait(false);
-    }
-
-    public async Task<string?> GetFakeUserAsync()
-        => await _storage.GetAsync(FakeUserKey).ConfigureAwait(false) ?? "mobile-sentry";
-
-    public async Task SetFakeUserAsync(string? user)
-    {
-        if (string.IsNullOrWhiteSpace(user))
-        {
-            _storage.Remove(FakeUserKey);
-            return;
-        }
-
-        await _storage.SetAsync(FakeUserKey, user.Trim()).ConfigureAwait(false);
     }
 }

@@ -1,8 +1,6 @@
-using System.Text.Json;
-using Microsoft.AspNetCore.SignalR;
-using PoWatch.Api.Features.Stats;
-using PoWatch.Api.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using PoWatch.Api.Security;
+using PoWatch.Application;
 using PoWatch.Application.Features.Sessions;
 using PoWatch.Domain.Models;
 using PoWatch.Shared.Models;
@@ -21,21 +19,8 @@ internal static class SessionEndpoints
         TimeZoneId = session.TimeZoneId,
         IsRunning = session.IsRunning,
         DurationSeconds = session.Duration(nowUtc).TotalSeconds,
-        Summary = ParseSummary(session.SummaryJson)
+        Summary = SessionSummaryJson.Parse(session.SummaryJson)
     };
-
-    private static SessionSummaryDto? ParseSummary(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try
-        {
-            return JsonSerializer.Deserialize(json, ApiJson.Default.SessionSummaryDto);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
 
     internal static IEndpointRouteBuilder MapSessionsFeature(this IEndpointRouteBuilder app)
     {
@@ -66,12 +51,13 @@ internal static class SessionEndpoints
 
         group.MapPut("/{id:guid}/summary", async (Guid id, SessionSummaryDto summary, UserId userId, SessionService service, CancellationToken ct) =>
         {
-            var json = JsonSerializer.Serialize(summary, ApiJson.Default.SessionSummaryDto);
+            var json = SessionSummaryJson.Serialize(summary);
             if (json.Length > MaxSummaryBytes) return Results.BadRequest(new { message = "Summary payload is too large." });
             var session = await service.SaveSummaryAsync(userId, id, json, ct);
             return session is null ? Results.NotFound() : Results.Ok(session.ToDto(service.Now));
         })
         .WithName("SaveSessionSummary")
+        .WithMetadata(new RequestSizeLimitAttribute(65_536))
         .WithSummary("Store session-level on-device aggregate summaries (faces, bodies) for Journal analysis.");
 
         group.MapGet("/", async (int? take, DateTimeOffset? from, DateTimeOffset? to, UserId userId, SessionService service, CancellationToken ct) =>

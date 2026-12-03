@@ -19,13 +19,22 @@ public sealed partial class SensingSession
     /// <summary>Applies what this browser remembered; anything never chosen keeps its default.</summary>
     public async Task LoadPreferencesAsync()
     {
-        if (await Stored(CaptionsKey) == "off") Captions = false;
-        if (await Stored(ListeningKey) == "off") Listening = false;
-        if (await Stored(PostureKey) == "off") ReadPosture = false;
-        if (await Stored(FacesKey) == "off") ReadFaces = false;
-        if (await Stored(SaveDeskHistoryKey) == "on") SaveDeskHistory = true;
-        if (int.TryParse(await Stored(SitNudgeKey), CultureInfo.InvariantCulture, out var nudge)) SitNudgeMinutes = nudge;
-        CaptionModel = CaptionModels.Normalize(await Stored(CaptionModels.Key));
+        var captions = Stored(CaptionsKey);
+        var listening = Stored(ListeningKey);
+        var posture = Stored(PostureKey);
+        var faces = Stored(FacesKey);
+        var deskHistory = Stored(SaveDeskHistoryKey);
+        var sitNudge = Stored(SitNudgeKey);
+        var captionModel = Stored(CaptionModels.Key);
+        await Task.WhenAll(captions, listening, posture, faces, deskHistory, sitNudge, captionModel);
+
+        if (await captions == "off") Captions = false;
+        if (await listening == "off") Listening = false;
+        if (await posture == "off") ReadPosture = false;
+        if (await faces == "off") ReadFaces = false;
+        if (await deskHistory == "on") SaveDeskHistory = true;
+        if (int.TryParse(await sitNudge, CultureInfo.InvariantCulture, out var nudge)) SitNudgeMinutes = nudge;
+        CaptionModel = CaptionModels.Normalize(await captionModel);
     }
 
     /// <summary>Turns captions on or off for this browser.</summary>
@@ -71,14 +80,20 @@ public sealed partial class SensingSession
     }
 
     /// <summary>Applies a built-in <see cref="ObservationPreset"/> and remembers every switch in this browser.</summary>
-    public async Task ApplyPresetAsync(string presetId)
+    public Task ApplyPresetAsync(string presetId)
     {
-        if (ObservationPresets.Find(presetId) is not { } preset) return;
-        await SetCaptionsAsync(preset.Captions);
-        await SetListeningAsync(preset.Listening);
-        await SetPostureAsync(preset.ReadPosture);
-        await SetFacesAsync(preset.ReadFaces);
-        await SetSitNudgeAsync(preset.SitNudgeMinutes);
+        if (ObservationPresets.Find(presetId) is not { } preset) return Task.CompletedTask;
+        Captions = preset.Captions;
+        Listening = preset.Listening;
+        ReadPosture = preset.ReadPosture;
+        ReadFaces = preset.ReadFaces;
+        SitNudgeMinutes = preset.SitNudgeMinutes;
+        return Task.WhenAll(
+            Store(CaptionsKey, Captions ? "on" : "off"),
+            Store(ListeningKey, Listening ? "on" : "off"),
+            Store(PostureKey, ReadPosture ? "on" : "off"),
+            Store(FacesKey, ReadFaces ? "on" : "off"),
+            Store(SitNudgeKey, SitNudgeMinutes.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Chooses the caption model for this browser.</summary>

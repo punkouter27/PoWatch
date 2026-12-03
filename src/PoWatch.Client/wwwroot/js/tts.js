@@ -27,5 +27,5 @@
     } catch { /* speech synthesis unavailable */ }
   }
 
-  window.powatchTts = { speak, setEnabled, isEnabled: () => enabled };
+  window.powatchTts = { speak, setEnabled };
 })();

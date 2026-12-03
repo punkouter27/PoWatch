@@ -44,7 +44,7 @@ public sealed class WrappedService(
 
         foreach (var session in sessionsTask.Result)
         {
-            if (ParseSummary(session.SummaryJson) is not { } summary) continue;
+            if (SessionSummaryJson.Parse(session.SummaryJson) is not { } summary) continue;
             if (summary.Desk is { LongestFocusSeconds: >= 1 } desk)
                 longestFocus = Math.Max(longestFocus ?? 0, desk.LongestFocusSeconds);
             if (summary.Bodies is { PostureScore: { } score } bodies)
@@ -186,18 +186,5 @@ public sealed class WrappedService(
         if (total.TotalHours >= 1) return $"{(int)total.TotalHours}h {total.Minutes}m";
         if (total.TotalMinutes >= 1) return $"{total.Minutes}m {total.Seconds}s";
         return $"{(int)Math.Round(seconds)}s";
-    }
-
-    private static SessionSummaryDto? ParseSummary(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try
-        {
-            return JsonSerializer.Deserialize(json, AiReplyJson.Default.SessionSummaryDto);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 }

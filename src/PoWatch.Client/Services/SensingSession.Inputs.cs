@@ -26,7 +26,6 @@ public sealed partial class SensingSession
         _batcher.AddSound(time.GetUtcNow(), mean, max);
         Live.RecordSoundLevel(mean);
         Desk.OnSound(DeskSeconds, voiced);
-        StepAutonomyOnSound(mean, voiced);
     }
 
     /// <summary>Words the speech model heard, starting at <paramref name="atIso"/>, with the speaker's voice embedding (JSON), if one was taken.</summary>
@@ -132,7 +131,6 @@ public sealed partial class SensingSession
     {
         _batcher.AddPixel(sample);
         _vlm.ObserveMotion(sample.Motion);
-        StepAutonomyOnPixel(sample);
         Live.RecordPixel(sample, time.GetUtcNow());
         Consider(_highlights.OnPixel(sample), sample.AtUtc);
         Notify();
@@ -141,7 +139,6 @@ public sealed partial class SensingSession
     private void AddDetections(DateTimeOffset atUtc, IReadOnlyList<Detection> detections)
     {
         var frame = _tracker.Update(atUtc, detections);
-        StepAutonomyOnDetections(atUtc, detections, frame);
         _inFrame = [.. frame.Active.Select(t => t.Label)];
         _batcher.AddDetections(atUtc, frame, trackId => Live.RegularFor(trackId)?.Id);
         var now = time.GetUtcNow();
@@ -167,7 +164,6 @@ public sealed partial class SensingSession
         if (CaptionParser.Parse(raw) is not { } caption) return;
         _batcher.AddCaption(atUtc, caption.Text, caption.Notable ? 1 : null);
         Live.RecordCaption(caption, atUtc);
-        StepAutonomyOnCaption(atUtc, caption, embedding);
         Consider(_highlights.OnCaption(caption, embedding), atUtc);
         Notify();
     }

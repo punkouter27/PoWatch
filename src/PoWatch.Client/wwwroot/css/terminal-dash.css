@@ -11,10 +11,13 @@
 
 /* ── Live: the bar and the 3×3 grid ───────────────────────────────────── */
 
-.dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--term-gap); }
-
 /* Ambient light behind Live: static radial vignette (no paint-heavy background-position animation). */
 .dash {
+    display: flex;
+    flex-direction: column;
+    gap: var(--term-gap);
+    height: 100%;
+    min-height: 0;
     background-image:
         radial-gradient(45% 40% at 20% 15%, color-mix(in srgb, var(--term-accent) 7%, transparent), transparent 70%),
         radial-gradient(40% 38% at 82% 78%, color-mix(in srgb, var(--term-cyan) 6%, transparent), transparent 72%);
@@ -34,7 +37,6 @@
    at once on a phone, a laptop or a wall display. The page never scrolls; instead each panel shows as much
    as its cell has room for. A tiny cell shows the headline, and a bigger one brings back hints,
    sparklines, lists and charts (the container-query tiers below). */
-.dash { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .dash-grid {
     flex: 1 1 auto;
     display: grid;
@@ -63,11 +65,6 @@
 .live-slot[data-slot="9"] { grid-area: s9; }
 .live-all-hidden { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 32px 12px; border: 1px dashed var(--term-line); border-radius: var(--term-radius); color: var(--term-muted); }
 .live-all-hidden p { margin: 0; }
-/* First run (standby focus): the camera, with its three steps, is the hero across the top two rows and the
-   "Show all panels" note takes the third. Before, both sat in the first cell, so on a phone the note ran
-   under a camera too narrow to show its own steps. */
-.dash-grid.dash-grid--standby > .live-slot { grid-area: 1 / 1 / 3 / -1; }
-.dash-grid.dash-grid--standby > .live-all-hidden { grid-area: 3 / 1 / 4 / -1; padding: 12px; text-align: center; }
 
 .dash-grid > * { min-height: 0; }
 .dash-grid .cell-metrics > .term-panel-body { min-height: 0; }
@@ -128,14 +125,12 @@
     .metric-card .term-spark { height: 26px; }
     .rz-chart { height: 170px; }
     .fact dd { font-size: 15px; }
-    .pose-3d-canvas { height: 140px; }
     .live-heat-mid .term-heat { max-width: 320px; }
 }
 @container cell (min-height: 540px) and (min-width: 460px) {
     .term-stat-value { font-size: 26px; }
     .metric-card .term-spark { height: 34px; }
     .rz-chart { height: 240px; }
-    .pose-3d-canvas { height: 200px; }
     .live-heat-mid .term-heat { max-width: 440px; }
 }
 
@@ -148,8 +143,7 @@
     .cell-metrics [data-test="metric-day-shape"],
     .cell-env :is(.env-words, .stats-weird, .env-light-spark),
     .cell-inframe :is([data-test="posture-split"], [data-test="live-posture"], [data-test="body-posture-score"], .live-class-sparks, .inframe-people-spark),
-    .cell-activity :is([data-test="body-activity"], [data-test="body-energy"], [data-test="body-activity-bar"],
-        [data-test="body-activity-split"], [data-test="body-balance"], .pose-3d-canvas),
+    .cell-activity :is([data-test="body-activity"], [data-test="body-energy"], [data-test="body-activity-bar"], [data-test="body-balance"]),
     .panel-subhead, .heat-edge, .heat-legend, .term-spark-avg-label { display: none; }
     /* Space keeps its heat map, compact, so the facts under it stay on the cell. */
     .cell-heat .term-heat { max-width: 132px; margin-inline: auto; }
@@ -185,7 +179,7 @@
    charts and the second fact rows step out, and lists keep their first row. */
 @container cell (max-height: 140px) {
     .term-stat-hint, .metric-card .term-spark, .term-spark-wrap, .rz-chart, .share-bar,
-    .fact-row + .fact-row, .pose-3d-canvas, .face-metrics-strip, .face-history, .face-breakdown,
+    .fact-row + .fact-row, .face-metrics-strip, .face-history, .face-breakdown,
     .meter-row:nth-of-type(n+3), .balance-block, .cue-pills { display: none; }
     .term-panel-head { padding: 1px 6px; }
     .term-panel-body:not(.term-panel-body--flush) { padding: 3px 6px; }
@@ -212,7 +206,7 @@
 }
 @container cell (max-width: 150px) {
     /* A phone's third of the screen: the headline only, as in the shortest cells. */
-    .term-stat-hint, .term-spark-wrap, .rz-chart, .share-bar, .fact-row + .fact-row, .pose-3d-canvas,
+    .term-stat-hint, .term-spark-wrap, .rz-chart, .share-bar, .fact-row + .fact-row,
     .face-metrics-strip, .face-history, .face-breakdown, .meter-row:nth-of-type(n+3), .balance-block, .cue-pills,
     .term-empty, .panel-subhead, .env-words, .stats-weird, .env-light-spark, .inframe-people-spark, .live-class-sparks,
     .cell-narration :is(.minimap, .moment-filters, .narration-controls, .narration-new),
@@ -328,11 +322,6 @@
 .live-hud-rec { color: var(--term-red); animation: hud-rec 1.6s steps(2, jump-none) infinite; }
 @keyframes hud-rec { 50% { opacity: 0.25; } }
 
-@media (prefers-reduced-motion: reduce) {
-    .term-panel.panel-alert::before, .live-hud-rec { animation: none; }
-    .share-bar-track > span { transition: none; }
-}
-
 /* Room insights: the captions' most-used words as chips. */
 .env-words .word-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 0 7px; border: 1px solid var(--term-line); border-radius: 999px; }
 
@@ -354,8 +343,9 @@
 @media (hover: none) {
     .panel-grip { display: none; }
 }
-.live-slot.is-dragging { opacity: 0.45; }
-.live-slot.is-drop-target > .term-panel { outline: 2px dashed var(--term-accent); outline-offset: 2px; }
+.live-slot { transition: opacity 160ms ease-out, transform 180ms var(--spring-soft); }
+.live-slot.is-dragging { opacity: 0.45; transform: scale(0.985); }
+.live-slot.is-drop-target > .term-panel { outline: 2px dashed var(--term-accent); outline-offset: 2px; transform: scale(1.01); }
 
 /* The Panels menu: show all / hide all, then each panel with its switch and earlier / later buttons. */
 .panels-menu-items { display: grid; gap: 2px; min-width: 300px; }
@@ -475,9 +465,8 @@
 .regular-meta > *, .regular-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .regular-history { display: block; font-size: 10px; color: var(--term-dim); }
 
-/* ── 3D pose mirror, privacy blur ── */
+/* ── Privacy blur ── */
 .live-feed--blur { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.pose-3d-canvas { display: block; width: 100%; height: 84px; border-radius: 4px; background: var(--term-panel-2); }
 
 /* Session timeline (Session panel): one strip per signal on a shared minute clock, newest at the right. */
 .session-timeline { display: grid; gap: 3px; padding: 6px 8px; }
@@ -536,7 +525,7 @@
 /* Who's here: visits per hour, and who came and went as a timeline. */
 .inframe-chart, .inframe-timeline { padding: 0 8px 4px; }
 .dash-grid .inframe-visits.rz-chart { height: 70px; }
-.inframe-timeline .rz-timeline, .narration-timeline.rz-timeline { --rz-timeline-item-gap: 2px; font: 11px var(--term-mono); }
+.inframe-timeline .rz-timeline { --rz-timeline-item-gap: 2px; font: 11px var(--term-mono); }
 .tl-when { color: var(--term-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tl-what { color: var(--term-text); overflow-wrap: anywhere; }
 
@@ -544,14 +533,6 @@
 .busy-now { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .busy-meter.rz-progressbar-circular { flex: none; }
 .dash-grid .space-traffic.rz-chart { height: 80px; margin: 4px 8px 0; --rz-series-1: var(--term-green); --rz-series-2: var(--term-amber); }
-
-/* What happened: the List / Table / Timeline switch, the table and the timeline. Both scroll inside the
-   cell's room like the list does. */
-.narration-view { margin-left: auto; }
-.narration-grid.rz-data-grid { height: max(120px, calc(100cqh - 150px)); margin: 0 6px 6px; font: 11px var(--term-mono); }
-.narration-row-detail { display: grid; gap: 4px; padding: 4px 8px; font: 11px var(--term-mono); }
-.narration-row-detail img { max-height: 90px; max-width: 100%; border-radius: 3px; border: 1px solid var(--term-line); justify-self: start; }
-.narration-timeline.rz-timeline { max-height: max(120px, calc(100cqh - 150px)); overflow-y: auto; padding: 4px 8px; }
 
 /* Known people: the card list and its ⋯ menu button. */
 .regulars-list.rz-datalist { border: 0; background: transparent; padding: 0; }
@@ -578,7 +559,7 @@
     .dash-grid .metric-card .rz-chart { height: 22px; }
 }
 @container cell (max-width: 240px) {
-    .narration-view, .metric-gauge { display: none; }
+    .metric-gauge { display: none; }
 }
 /* ── Live type: numbers in mono, words in sans (2026-12-02) ─────────────
    Every reading was the same uppercase mono, so a headline number weighed the same as the label above it.

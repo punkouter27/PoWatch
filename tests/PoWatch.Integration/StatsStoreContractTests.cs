@@ -43,6 +43,41 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
     private static string NewUser() => $"user-{Guid.NewGuid():N}";
 
     [DockerFact]
+    public async Task Person_days_list_one_person_from_a_day_and_delete_only_that_person()
+    {
+        var days = new AzurePersonDayStore(AzureClients(), Options);
+        var user = NewUser();
+        // "p-a" is a prefix of "p-ab": the row-key range must still keep them apart.
+        PersonDay Row(string person, DateOnly day) => new()
+        {
+            UserId = user,
+            PersonId = person,
+            Day = day,
+            PresentSeconds = 30,
+            HourSeconds = [.. Enumerable.Range(0, 24).Select(h => h == 14 ? 30.0 : 0)],
+            SessionIds = [Guid.NewGuid()],
+            Stats = new PersonProfileStats { SmileSum = 40, SmileCount = 1 },
+            ActivitySeconds = new Dictionary<string, double> { ["Walking"] = 15 },
+            Company = new Dictionary<string, CompanyTally> { ["p-ab"] = new() { Seconds = 15 } }
+        };
+        foreach (var offset in new[] { 0, 1, 2 }) await days.UpsertAsync(Row("p-a", Day.AddDays(offset)), CancellationToken.None);
+        await days.UpsertAsync(Row("p-ab", Day), CancellationToken.None);
+
+        var listed = await days.ListAsync(user, "p-a", Day.AddDays(1), CancellationToken.None);
+        Assert.Equal([Day.AddDays(1), Day.AddDays(2)], listed.Select(d => d.Day));
+        var first = listed[0];
+        Assert.Equal(30, first.HourSeconds[14]);
+        Assert.Equal(40, first.Stats.SmileSum);
+        Assert.Equal(15, first.ActivitySeconds["Walking"]);
+        Assert.Equal(15, first.Company["p-ab"].Seconds);
+        Assert.Single(first.SessionIds);
+
+        await days.DeletePersonAsync(user, "p-a", CancellationToken.None);
+        Assert.Empty(await days.ListAsync(user, "p-a", DateOnly.MinValue, CancellationToken.None));
+        Assert.NotNull(await days.GetAsync(user, "p-ab", Day, CancellationToken.None));
+    }
+
+    [DockerFact]
     public async Task Sessions_list_newest_first_per_user_and_batches_claim_once()
     {
         foreach (var (name, newSessions, newLedger) in SessionStores())

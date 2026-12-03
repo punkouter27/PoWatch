@@ -37,6 +37,29 @@
                     <option value="@name"></option>
                 }
             </datalist>
+            @if (_suggestions.Count > 0)
+            {
+                @* Cards that look alike and were never in the same frame: likely one person split in two. *@
+                <h2 class="people-section-head" data-test="people-suggestions-head">Possible duplicates <span>@_suggestions.Count</span></h2>
+                <ul class="people-suggestions" data-test="people-suggestions">
+                    @foreach (var suggestion in _suggestions)
+                    {
+                        var sourceId = suggestion.Source.Id;
+                        var targetId = suggestion.Target.Id;
+                        <li @key="@($"{sourceId}>{targetId}")" class="people-suggestion">
+                            <PersonAvatar Person="@suggestion.Source" Small="true" />
+                            <PersonAvatar Person="@suggestion.Target" Small="true" />
+                            <span class="people-suggestion-text">
+                                <b>@suggestion.Source.DisplayName</b> looks like <b>@suggestion.Target.DisplayName</b>
+                                <span class="term-stat-hint">@($"{suggestion.Similarity:P0}") alike · never seen together</span>
+                            </span>
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain person-same-chip"
+                                          Disabled="@_busy" Click="() => MergeIntoAsync(sourceId, targetId)"
+                                          title="@($"Merge {suggestion.Source.DisplayName} into {suggestion.Target.DisplayName}")">Same person</RadzenButton>
+                        </li>
+                    }
+                </ul>
+            }
             @* Two lists: people still waiting for a name, then the people already known. Saving a name, or
                clicking a "Same as" chip (which merges the card away), takes a card off the "To tag" list. *@
             var toTag = _people.Where(p => string.IsNullOrWhiteSpace(p.CustomName)).ToList();
@@ -55,16 +78,9 @@
                     var others = _people.Where(p => p.Id != id).ToList();
                     <article @key="id" class="person-card" data-test="@($"person-card-{person.Number}")">
                         <div class="person-card-top">
-                            @if (!string.IsNullOrEmpty(person.ThumbnailDataUrl))
-                            {
-                                <img class="person-avatar" src="@person.ThumbnailDataUrl" alt="@person.DisplayName" />
-                            }
-                            else
-                            {
-                                <div class="person-avatar person-avatar--placeholder" aria-hidden="true">#@person.Number</div>
-                            }
+                            <PersonAvatar Person="@person" />
                             <div class="person-card-meta">
-                                <h3>@person.DisplayName</h3>
+                                <h3><a class="term-link" href="@($"people/{Uri.EscapeDataString(id)}")" data-test="@($"person-profile-{person.Number}")">@person.DisplayName</a></h3>
                                 <p class="term-stat-hint">
                                     @(string.IsNullOrWhiteSpace(person.CustomName) ? "Unnamed" : $"Originally Person #{person.Number}")
                                     · @person.SessionsSeen @(person.SessionsSeen == 1 ? "session" : "sessions")
@@ -116,7 +132,7 @@
                         <FactRow Facts="@([
                             new("Beauty", person.Stats.BeautyMean is { } bm ? $"{bm:0}" : null, person.Stats.BeautyLow is { } bl && person.Stats.BeautyHigh is { } bh ? $"Range {bl:0}–{bh:0}" : null),
                             new("Age", person.Stats.AgeMean is { } am ? $"{am:0} yrs" : person.Stats.AgeBand),
-                            new("Mood", person.Stats.MoodMean is { } md ? $"{md:0}" : null, person.Stats.Emotion is { } em ? $"Last read {em}" : null),
+                            new("Mood", person.Stats.MoodMean is { } md ? $"{md:0}" : null, person.Stats.Emotion is { } em ? $"Most often {em}" : null),
                             new("Symmetry", person.Stats.SymmetryMean is { } sy ? $"{sy:P0}" : null),
                             new("Proportions", person.Stats.ProportionsMean is { } pr ? $"{pr:P0}" : null, "Mean of φ, thirds and fifths fit"),
                             new("Shape", person.Stats.FaceShape),
@@ -157,6 +173,7 @@
     private bool _busy;
     private string? _notice;
     private List<PersonProfileDto> _people = [];
+    private IReadOnlyList<PersonMergeSuggestionDto> _suggestions = [];
     private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _mergeTarget = new(StringComparer.Ordinal);
 
@@ -164,7 +181,10 @@
 
     private async Task LoadAsync()
     {
-        _people = [.. await Api.ListPeopleAsync()];
+        var people = Api.ListPeopleAsync();
+        var suggestions = Api.GetPersonMergeSuggestionsAsync();
+        _people = [.. await people];
+        _suggestions = await suggestions;
         _loaded = true;
     }
 

@@ -69,7 +69,6 @@ public sealed class AuthFlowE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         await ((IAsyncLifetime)production).InitializeAsync();
         using var live = production.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         Assert.Equal(HttpStatusCode.NotFound, (await live.GetAsync("/auth/login/fake?returnUrl=/")).StatusCode);
-        await ((IAsyncLifetime)production).DisposeAsync();
     }
 
     private sealed record ConfigResponse(bool MicrosoftEnabled, bool GuestEnabled, string Environment);

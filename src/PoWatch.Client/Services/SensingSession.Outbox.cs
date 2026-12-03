@@ -1,11 +1,16 @@
+using System.Diagnostics;
 using System.Text.Json;
 using PoWatch.Shared.Models;
+using PoWatch.Shared.Services;
 
 namespace PoWatch.Client.Services;
 
 /// <summary>Closed batches go into the durable outbox (outbox.js) first and are posted from there, oldest first.</summary>
 public sealed partial class SensingSession
 {
+    private readonly OutboxFlushPlanner _outboxPlanner = new();
+    private readonly long _outboxClockStart = Stopwatch.GetTimestamp();
+
     private async Task FlushAsync(CancellationToken ct)
     {
         await KeepAsync(_batcher.Flush());
@@ -42,11 +47,11 @@ public sealed partial class SensingSession
             waiting = [];
         }
         var left = waiting.Count;
-        LastOutboxPlan = PlanOutboxFlush(left);
+        var plan = _outboxPlanner.Plan(Stopwatch.GetElapsedTime(_outboxClockStart).TotalSeconds, left, pendingBlobs: 0, storageFillRatio: Math.Clamp(left / 500.0, 0.0, 1.0));
         var sentThisPass = 0;
         foreach (var entry in waiting)
         {
-            if (sentThisPass >= LastOutboxPlan.MaxTickBatchesThisPass) break;
+            if (sentThisPass >= plan.MaxTickBatchesThisPass) break;
             if (!Guid.TryParse(entry.SessionId, out var sessionId) || Read(entry.Json) is not { } batch)
             {
                 // Unreadable: it can never be sent, so it must not block the queue.
@@ -57,9 +62,9 @@ public sealed partial class SensingSession
 
             try
             {
-                var sw = System.Diagnostics.Stopwatch.GetTimestamp();
+                var sw = Stopwatch.GetTimestamp();
                 var result = await api.PostBatchAsync(sessionId, batch, ct);
-                _outboxPlanner.RecordSuccess(System.Diagnostics.Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                _outboxPlanner.RecordSuccess(Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
                 sentThisPass++;
                 // Null means the server refused it outright; retrying would never help.
                 if (result is null) Live.RejectedBatches++;

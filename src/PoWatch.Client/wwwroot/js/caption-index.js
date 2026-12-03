@@ -10,71 +10,8 @@
   const MAX = 20000;           // about a month of captions; past it the oldest go
   const MIN_SCORE = 0.3;       // MiniLM cosine below this is unrelated text
   const CHUNK = 32;            // texts per embedding call
-  const RING_CAP = 64;         // Item 17: bounded int8 ring (64 x 384 = 24.5 KB <= 32 KB)
-  const MAX_TOPICS = 8;
   const call = window.powatchWorkerRpc('embed-worker.js');
   let _puts = 0;
-
-  // Bounded in-memory int8 quantized ring + online k-means topics for < 45 us novelty checks.
-  const ring = [];
-  const topics = [];
-
-  function quantize(vec) {
-    let maxAbs = 0;
-    for (let i = 0; i < vec.length; i++) {
-      const a = Math.abs(vec[i]);
-      if (a > maxAbs) maxAbs = a;
-    }
-    const scale = maxAbs <= 1e-7 ? 1 : maxAbs / 127;
-    const inv = 1 / scale;
-    const q = new Int8Array(vec.length);
-    for (let i = 0; i < vec.length; i++) q[i] = Math.max(-127, Math.min(127, Math.round(vec[i] * inv)));
-    return { q, scale };
-  }
-
-  function ringNovelty(vec) {
-    if (!vec?.length || ring.length === 0) return 1;
-    let best = 0;
-    for (const item of ring) {
-      if (item.q.length !== vec.length) continue;
-      let dot = 0;
-      for (let i = 0; i < vec.length; i++) dot += vec[i] * item.q[i];
-      const sim = dot * item.scale;
-      if (sim > best) best = sim;
-    }
-    return Math.max(0, Math.min(1, 1 - best));
-  }
-
-  function recordRing(at, text, vec) {
-    if (!text || !vec?.length) return 0;
-    const novelty = ringNovelty(vec);
-    const entry = { at, text, ...quantize(vec) };
-    if (ring.length >= RING_CAP) ring.shift();
-    ring.push(entry);
-
-    let bestTopic = null;
-    let bestSim = -1;
-    for (const t of topics) {
-      if (t.vec.length !== vec.length) continue;
-      let dot = 0;
-      for (let i = 0; i < vec.length; i++) dot += vec[i] * t.vec[i];
-      if (dot > bestSim) { bestSim = dot; bestTopic = t; }
-    }
-    if (bestTopic && bestSim >= 0.55) {
-      const w = Math.min(bestTopic.hits, 24);
-      let sq = 0;
-      for (let i = 0; i < vec.length; i++) {
-        bestTopic.vec[i] = (bestTopic.vec[i] * w + vec[i]) / (w + 1);
-        sq += bestTopic.vec[i] * bestTopic.vec[i];
-      }
-      const len = Math.sqrt(sq);
-      if (len > 1e-9) for (let i = 0; i < vec.length; i++) bestTopic.vec[i] /= len;
-      bestTopic.hits++;
-    } else if (topics.length < MAX_TOPICS) {
-      topics.push({ text, vec: Float32Array.from(vec), hits: 1 });
-    }
-    return novelty;
-  }
 
   const { run } = window.powatchIdb.store('powatch-captions', 'captions',
     (db) => db.createObjectStore('captions', { keyPath: 'key' }).createIndex('at', 'at'));
@@ -98,7 +35,6 @@
   /** Stores one caption with its vector (from the caption worker). Never throws. */
   async function put(at, text, vector) {
     if (!text || !vector?.length) return;
-    recordRing(at, text, vector);
     try {
       await run('readwrite', (s) => s.put({ key: keyOf(at, text), at, text, vec: Float32Array.from(vector) }));
       if (++_puts % 100 === 0) await prune();
@@ -148,11 +84,5 @@
     return [...best.values()].sort((a, b) => b.score - a.score).slice(0, k);
   }
 
-  window.powatchCaptionIndex = {
-    put,
-    addMany,
-    search,
-    ringNovelty,
-    topics: () => topics.map((t, i) => ({ clusterId: i, text: t.text, hits: t.hits })),
-  };
+  window.powatchCaptionIndex = { put, addMany, search };
 })();

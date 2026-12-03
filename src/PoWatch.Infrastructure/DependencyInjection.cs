@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddSingleton<ISnapshotStore, AzureSnapshotStore>();
         services.AddSingleton<IRegularStore, AzureRegularStore>();
         services.AddSingleton<IPersonProfileStore, AzurePersonProfileStore>();
+        services.AddSingleton<IPersonDayStore, AzurePersonDayStore>();
         services.AddSingleton<IUserDataStore, AzureUserDataStore>();
         services.AddSingleton<IProfileStore, AzureProfileStore>();
         services.AddSingleton<IShareStore, AzureShareStore>();

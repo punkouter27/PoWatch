@@ -12,7 +12,6 @@
 
   <!-- E2EAPI: pure API calls emulating client→server system functionality (real Azurite). -->
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Testcontainers.Azurite" />

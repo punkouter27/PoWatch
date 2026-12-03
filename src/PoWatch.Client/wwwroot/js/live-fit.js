@@ -43,7 +43,7 @@
     ],
     activity: [
       '[data-test="body-balance"]', '[data-test="body-activity-bar"]', '[data-test="body-energy"]',
-      '[data-test="body-partial-hint"]', '.pose-3d-canvas', '[data-test="body-activity"]',
+      '[data-test="body-partial-hint"]', '[data-test="body-activity"]',
       '.panel-subhead', '[data-test="activity-facts"] .fact:nth-child(n+2)', '.metric-card .trend',
       '[data-test="activity-facts"]', '.metric-card .term-stat-hint',
     ],
@@ -65,17 +65,10 @@
   const _room = new Map();    // panel id -> max height (px) of its elastic feed
   const _probing = new Map(); // panel id -> previous level while probing if space opened up
   const _locked = new Set();  // panel ids that already failed relaxation at current size
-  const _salience = new Map(); // Item 6: panel id -> salience-ordered drop selectors
-  const _salienceLock = new Map(); // panel id -> lock expiry ms (5 s hysteresis)
-  const SALIENCE_LOCK_MS = 5000;
-
-  function listFor(id) {
-    return _salience.get(id) || DROP[id];
-  }
 
   function rules(id, level, room) {
     const scope = `.dash-grid .live-slot[data-panel="${id}"]`;
-    const out = (listFor(id) || []).slice(0, level).map((sel) => `${scope} ${sel} { display: none !important; }`);
+    const out = (DROP[id] || []).slice(0, level).map((sel) => `${scope} ${sel} { display: none !important; }`);
     if (ELASTIC[id]) out.push(`${scope} ${ELASTIC[id]} { max-height: ${room ?? ELASTIC_MIN}px !important; overflow: hidden !important; }`);
     return out.join('\n');
   }
@@ -100,7 +93,7 @@
     const readings = [];
     for (const slot of slots) {
       const id = slot.dataset.panel;
-      const list = listFor(id);
+      const list = DROP[id];
       const body = list && bodyOf(slot);
       if (!body) continue;
       const clientH = body.clientHeight;
@@ -186,10 +179,6 @@
     if (!_raf) _raf = window.requestAnimationFrame(framePass);
   }
 
-  function pass() {
-    schedule(true);
-  }
-
   function attach(grid) {
     detach();
     if (!grid) return;
@@ -216,16 +205,5 @@
     _level.clear(); _room.clear(); _probing.clear(); _locked.clear();
   }
 
-  /** Item 6: Updates salience-ordered drop list for a panel with 5 s visibility-lock hysteresis. */
-  function setSalience(id, orderedSelectors, urgent = false) {
-    if (!DROP[id] || !Array.isArray(orderedSelectors) || orderedSelectors.length === 0) return false;
-    const now = performance.now();
-    if (!urgent && (_salienceLock.get(id) || 0) > now) return false;
-    _salience.set(id, orderedSelectors);
-    _salienceLock.set(id, now + SALIENCE_LOCK_MS);
-    schedule(false);
-    return true;
-  }
-
-  window.powatchLiveFit = { attach, detach, pass, setSalience };
+  window.powatchLiveFit = { attach, detach };
 })();

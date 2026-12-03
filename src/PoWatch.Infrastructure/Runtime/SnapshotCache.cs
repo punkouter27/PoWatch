@@ -11,7 +11,7 @@ namespace PoWatch.Infrastructure.Runtime;
 public sealed class SnapshotCache<T>(TimeProvider time, TimeSpan lifetime) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private Snapshot<T>? _current;
+    private volatile Snapshot<T>? _current;
 
     public TimeSpan Lifetime => lifetime;
 

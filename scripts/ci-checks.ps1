@@ -1,3 +1,4 @@
+#Requires -Version 7
 # Local pre-push verification matching .github/workflows/deploy.yml plus the local E2E tiers
 # (E2EAPI and E2EUI run locally against Docker/Playwright, not in GitHub Actions).
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,7 @@ function Invoke-Native([string]$What, [scriptblock]$Command) {
 }
 
 Invoke-Native 'dotnet format' { dotnet format PoWatch.slnx --verify-no-changes --verbosity minimal }
+Invoke-Native 'Release build' { dotnet build PoWatch.slnx -c Release }
 ./scripts/check-hygiene.ps1
 ./scripts/check-test-caps.ps1
 Invoke-Native 'Sensory JS tests' {

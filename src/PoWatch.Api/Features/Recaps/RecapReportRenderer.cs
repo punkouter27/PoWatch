@@ -57,7 +57,9 @@ public static class RecapReportRenderer
     {
         QuestPDF.Settings.License = LicenseType.Community;
         const string Amber = "#f5a524", Ink = "#e6e9ee", Muted = "#9aa4b2";
-        var summary = recap.Summary.Length <= 240 ? recap.Summary : recap.Summary[..recap.Summary.LastIndexOf(' ', 237)] + "…";
+        var summary = recap.Summary.Length <= 240
+            ? recap.Summary
+            : (recap.Summary.LastIndexOf(' ', 237) is var cut && cut > 0 ? recap.Summary[..cut] : recap.Summary[..237]) + "…";
 
         return Document.Create(container => container.Page(page =>
         {

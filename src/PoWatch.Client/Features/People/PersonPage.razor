@@ -1,0 +1,248 @@
+@page "/people/{Id}"
+@inject PoWatchApiClient Api
+
+<PageTitle>@(_history?.Person.DisplayName ?? "Person") · PoWatch</PageTitle>
+<h1 class="visually-hidden">@(_history?.Person.DisplayName ?? "Person")</h1>
+
+<p class="person-back"><a class="term-link" href="people" data-test="person-back">← People</a></p>
+
+@if (!_loaded)
+{
+    <Skeleton Heights="@([140, 200, 200])" />
+}
+else if (_history is null)
+{
+    <TerminalPanel Title="Person" Test="person-missing">
+        <p class="term-empty">This person is not saved any more: they may have been merged into someone else or deleted.</p>
+    </TerminalPanel>
+}
+else
+{
+    var h = _history;
+    var p = h.Person;
+    <div class="person-profile" data-test="person-profile">
+        <TerminalPanel Title="@p.DisplayName" Class="person-profile-head" Test="person-head">
+            <Aside>
+                <span class="person-window" role="group" aria-label="Days shown">
+                    @foreach (var days in WindowChoices)
+                    {
+                        var d = days;
+                        <RadzenButton ButtonStyle="@(d == _days ? ButtonStyle.Primary : ButtonStyle.Base)" Size="ButtonSize.ExtraSmall"
+                                      Variant="@(d == _days ? Variant.Filled : Variant.Text)" class="pw-plain"
+                                      Click="() => SetWindowAsync(d)" data-test="@($"person-window-{d}")">@(d)d</RadzenButton>
+                    }
+                </span>
+            </Aside>
+            <ChildContent>
+                <div class="person-card-top">
+                    <PersonAvatar Person="@p" />
+                    <div class="person-card-meta">
+                        <p class="term-stat-hint">
+                            @(string.IsNullOrWhiteSpace(p.CustomName) ? "Unnamed" : $"Originally Person #{p.Number}")
+                            · first seen @p.FirstSeenUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)
+                            · last seen @DisplayText.RelativeTime(p.LastSeenUtc)
+                            · @p.SessionsSeen @(p.SessionsSeen == 1 ? "session" : "sessions")
+                        </p>
+                    </div>
+                </div>
+                <FactRow Facts="@([
+                    new("Age", p.Stats.AgeMean is { } am ? $"{am:0} yrs" : p.Stats.AgeBand),
+                    new("Smile", p.Stats.SmileMean is { } sm ? $"{sm:0}" : null, "Lifetime mean"),
+                    new("Mood", p.Stats.MoodMean is { } md ? $"{md:0}" : null, p.Stats.Emotion is { } em ? $"Most often {em}" : null),
+                    new("Focus", p.Stats.AttentionShare is { } att ? $"{att:P0}" : null),
+                    new("Talking", p.Stats.TalkingShare is { } tk ? $"{tk:P0}" : null),
+                    new("Upright", p.Stats.UprightScore is { } up ? $"{up:0}%" : null),
+                    new("Readings", p.Stats.FaceSamples > 0 ? $"{p.Stats.FaceSamples}" : null, "Face readings saved for this person"),
+                ])" />
+            </ChildContent>
+        </TerminalPanel>
+
+        <TerminalPanel Title="Lately" Class="person-lately" Test="person-lately">
+            <Aside>VS THEIR USUAL</Aside>
+            <ChildContent>
+                @if (h.Presence.Overdue && h.Presence.UsualGapDays is { } gap)
+                {
+                    <p class="person-insight person-insight--down" data-test="person-overdue">
+                        Not seen for @h.Presence.DaysSinceLastSeen days: usually every @Days(gap).
+                    </p>
+                }
+                @if (h.Insights.Count > 0)
+                {
+                    <p class="term-stat-hint">@DayName(h.Insights[0].Day), compared with their previous days:</p>
+                    <ul class="person-insights" data-test="person-insights">
+                        @foreach (var insight in h.Insights)
+                        {
+                            <li class="person-insight @(insight.Direction > 0 ? "person-insight--up" : "person-insight--down")">@insight.Text</li>
+                        }
+                    </ul>
+                }
+                else if (!h.Presence.Overdue)
+                {
+                    <p class="term-empty" data-test="person-insights-empty">
+                        @(h.Days.Count <= 3
+                            ? "Their usual is learned after four days seen; each day is then compared with it."
+                            : $"Nothing out of the ordinary on {DayName(h.Days[^1].Day).ToLower(CultureInfo.CurrentCulture)}.")
+                    </p>
+                }
+            </ChildContent>
+        </TerminalPanel>
+
+        <TerminalPanel Title="Trends" Class="person-trends" Test="person-trends">
+            <Aside>@h.Days.Count @(h.Days.Count == 1 ? "DAY" : "DAYS")</Aside>
+            <ChildContent>
+                @if (h.Days.Count < 2)
+                {
+                    <p class="term-empty">Trends appear once this person has been seen on two days.</p>
+                }
+                else
+                {
+                    <div class="person-trend-grid">
+                        @foreach (var t in Trends(h))
+                        {
+                            <div class="person-trend" data-test="@($"person-trend-{t.Key}")">
+                                <div class="person-trend-head"><span>@t.Label</span><b>@t.Latest</b></div>
+                                <Sparkline Values="@t.Values" Max="@t.Max" Average="@t.Average" Label="@($"{t.Label} per day")"
+                                           AverageLabel="@(t.Average is { } a ? $"avg {t.Format(a)}" : null)" />
+                            </div>
+                        }
+                    </div>
+                }
+            </ChildContent>
+        </TerminalPanel>
+
+        <TerminalPanel Title="When they're around" Class="person-presence" Test="person-presence">
+            <Aside>@(h.Presence.DaysSeen) @(h.Presence.DaysSeen == 1 ? "DAY" : "DAYS") SEEN</Aside>
+            <ChildContent>
+                <FactRow Facts="@([
+                    new("In view", DisplayText.Duration(h.Presence.TotalMinutes * 60)),
+                    new("Per day", h.Presence.MinutesPerDaySeen is { } pd ? DisplayText.Duration(pd * 60) : null, "Mean time in view on the days they were seen"),
+                    new("Busiest", h.Presence.BusiestWeekday is { } bw && h.Presence.BusiestHour is { } bh ? $"{Weekdays[(int)bw]} {bh:00}:00" : null),
+                    new("Streak", h.Presence.CurrentStreakDays > 0 ? $"{h.Presence.CurrentStreakDays}d" : null, "Days in a row up to today"),
+                    new("Longest", h.Presence.LongestStreakDays > 1 ? $"{h.Presence.LongestStreakDays}d" : null, "Longest run of days in a row"),
+                    new("Usually every", h.Presence.UsualGapDays is { } ug ? Days(ug) : null, "Median gap between days seen"),
+                ])" />
+                @if (h.Presence.TotalMinutes > 0)
+                {
+                    <HeatGrid Values="@h.Presence.HourByWeekday.SelectMany(d => d).ToList()" Columns="24" Rows="7"
+                              Label="@($"When {p.DisplayName} is in view, by weekday and hour")"
+                              CellTitle="@((i, v) => $"{Weekdays[i / 24]} {i % 24:00}:00 · {v:0.#} min")" />
+                    <div class="stats-axis"><span>ROWS SUN → SAT</span><span>COLUMNS 00:00 → 23:00</span></div>
+                }
+            </ChildContent>
+        </TerminalPanel>
+
+        <TerminalPanel Title="What they do" Class="person-activity" Test="person-activity">
+            <ChildContent>
+                @if (h.Activities.Count == 0)
+                {
+                    <p class="term-empty">Activity is counted when this person is the only one in view and their body is visible.</p>
+                }
+                else
+                {
+                    <ul class="person-bars">
+                        @foreach (var a in h.Activities)
+                        {
+                            <li data-test="@($"person-activity-{a.Label}")">
+                                <span class="person-bar-label">@a.Label</span>
+                                <span class="person-bar"><span style="width: @DisplayText.Fraction(a.Share * 100)%"></span></span>
+                                <span class="person-bar-value">@DisplayText.Duration(a.Minutes * 60) · @($"{a.Share:P0}")</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </ChildContent>
+        </TerminalPanel>
+
+        <TerminalPanel Title="Who they're with" Class="person-company" Test="person-company">
+            <ChildContent>
+                @if (h.Companions.Count == 0)
+                {
+                    <p class="term-empty">Nobody else has been in view at the same time yet.</p>
+                }
+                else
+                {
+                    <ul class="person-companions">
+                        @foreach (var c in h.Companions)
+                        {
+                            <li data-test="person-companion">
+                                @if (!string.IsNullOrEmpty(c.ThumbnailDataUrl))
+                                {
+                                    <img class="person-avatar person-avatar--small" src="@c.ThumbnailDataUrl" alt="@c.DisplayName" />
+                                }
+                                <span class="person-companion-text">
+                                    <a class="term-link" href="@($"people/{Uri.EscapeDataString(c.PersonId)}")">@c.DisplayName</a>
+                                    <span class="term-stat-hint">
+                                        @DisplayText.Duration(c.Minutes * 60) together · @c.DaysTogether @(c.DaysTogether == 1 ? "day" : "days")
+                                        @if (c.SmileTogether is { } st)
+                                        {
+                                            @($" · smile {st:0}{(h.SmileOverall is { } so ? $" (usual {so:0})" : string.Empty)}")
+                                        }
+                                    </span>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </ChildContent>
+        </TerminalPanel>
+    </div>
+}
+
+@code {
+    private static readonly int[] WindowChoices = [30, 90, 365];
+    private static readonly string[] Weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    private bool _loaded;
+    private int _days = 90;
+    private PersonHistoryDto? _history;
+
+    [Parameter] public string Id { get; set; } = string.Empty;
+
+    private sealed record Trend(string Key, string Label, string Latest, List<double> Values, double? Max, double? Average, Func<double, string> Format);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loaded = false;
+        await LoadAsync();
+    }
+
+    private async Task SetWindowAsync(int days)
+    {
+        _days = days;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _history = await Api.GetPersonHistoryAsync(Id, _days, TimeZoneInfo.Local.Id);
+        _loaded = true;
+    }
+
+    private static IEnumerable<Trend> Trends(PersonHistoryDto h)
+    {
+        Trend? Make(string key, string label, Func<PersonDayPointDto, double?> read, double? max, Func<double, string> format)
+        {
+            var values = h.Days.Select(read).OfType<double>().ToList();
+            if (values.Count == 0) return null;
+            return new Trend(key, label, format(values[^1]), values, max, values.Average(), format);
+        }
+
+        return new[]
+        {
+            Make("presence", "Time in view", d => d.PresentMinutes, null, v => DisplayText.Duration(v * 60)),
+            Make("smile", "Smile", d => d.Smile, 100, v => $"{v:0}"),
+            Make("mood", "Mood", d => d.Mood, 100, v => $"{v:0}"),
+            Make("attention", "Focus", d => d.Attention, 1, v => $"{v:P0}"),
+            Make("talking", "Talking", d => d.Talking, 1, v => $"{v:P0}"),
+            Make("energy", "Energy", d => d.Energy, 1, v => $"{v:0.00}"),
+        }.OfType<Trend>();
+    }
+
+    private static string Days(double days) => days <= 1 ? "day" : $"{days:0.#} days";
+
+    private static string DayName(DateOnly day)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return day == today ? "Today" : day == today.AddDays(-1) ? "Yesterday" : day.ToString("ddd d MMM", CultureInfo.CurrentCulture);
+    }
+}

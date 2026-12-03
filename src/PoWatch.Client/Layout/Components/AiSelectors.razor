@@ -25,22 +25,7 @@
             <span>AI &amp; listening</span>
             <span class="term-stat-hint">Captions @(Sensing.Captions ? "on" : "off") · Listening @(Sensing.Listening ? "on" : "off")</span>
         </div>
-        @* Plain-language presets first; individual model pickers stay tucked behind Advanced models. *@
-        <div class="settings-list" role="group" aria-label="Quick AI toggles">
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Captions ? "true" : "false")"
-                          Click="ToggleCaptionsAsync" data-test="ai-quick-captions">
-                <span>Describe scenes <i>turn camera frames into short captions</i></span>
-                <b>@(Sensing.Captions ? "ON" : "OFF")</b>
-            </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Listening ? "true" : "false")"
-                          Click="@(() => SelectHearingAsync(Sensing.Listening ? "off" : "on"))" data-test="ai-quick-listening">
-                <span>Listen for speech &amp; sounds <i>processed on this device</i></span>
-                <b>@(Sensing.Listening ? "ON" : "OFF")</b>
-            </RadzenButton>
-        </div>
-        <details data-test="ai-advanced-models">
-            <summary class="term-menu-item"><span>Advanced models <i>choose caption, audio, and server models</i></span><b>▾</b></summary>
-            <div class="ai-models" data-test="ai-models" role="group" aria-label="AI models">
+        <div class="ai-models" data-test="ai-models" role="group" aria-label="AI models">
             <span class="ai-models-title" aria-hidden="true">MODELS</span>
             <div class="ai-model">
                 <span class="ai-model-label" title="Finds people, pets and things in each frame, about once a second, on this machine.">DETECTS</span>
@@ -104,7 +89,6 @@
                 </span>
             </div>
         </div>
-        </details>
         @if (_error is not null || _loadFailed || CaptionWarn)
         {
             <div class="ai-models-error" role="alert">
@@ -266,8 +250,6 @@
 
     private string ChatLabel(string id) => _models?.Models.FirstOrDefault(m => m.Id == id) is { } model ? $"{model.Provider} - {model.Model}" : id;
 
-    private Task ToggleCaptionsAsync() => Sensing.SetCaptionsAsync(!Sensing.Captions);
-
     private async Task SelectHearingAsync(string? value)
     {
         await Sensing.SetListeningAsync(value != "off");
@@ -284,23 +266,25 @@
         _saving = false;
     }
 
+    private readonly SemaphoreSlim _wake = new(0, 1);
+
     private async Task PollAsync(CancellationToken ct)
     {
-        // Every second, so a download's bar moves; the caption worker is asked every third tick, as before.
+        // Only poll every second while the camera is actively running; sleep cleanly while idle.
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         var tick = 0;
         try
         {
-            do
+            while (!ct.IsCancellationRequested)
             {
                 if (!Sensing.IsRunning || Sensing.Live.Demo)
                 {
-                    // Stopped: a notice about the session's models goes with it.
                     if (_cpuNotice is not null)
                     {
                         _cpuNotice = null;
                         await InvokeAsync(StateHasChanged);
                     }
+                    await _wake.WaitAsync(ct);
                     continue;
                 }
                 var changed = false;
@@ -314,22 +298,28 @@
                     _inference = await JS.TryInvokeAsync<InferenceStatusPayload>("powatchInference.getInferenceDiagnostics");
                     changed = true;
                 }
-                // The just-loaded glow (ModelLoad) ends on a render after its few seconds.
                 var glowing = _loads.Any(l => l.Phase == "ready" && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - l.At < 6000);
                 changed |= NoticeCpuFallback();
                 if (changed || glowing) await InvokeAsync(StateHasChanged);
-            } while (await timer.WaitForNextTickAsync(ct));
+                if (!await timer.WaitForNextTickAsync(ct)) break;
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnChanged()
+    {
+        if (Sensing.IsRunning && !Sensing.Live.Demo && _wake.CurrentCount == 0)
+            _wake.Release();
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     public async ValueTask DisposeAsync()
     {
         Sensing.Changed -= OnChanged;
         await _stop.CancelAsync();
         await _poll;
+        _wake.Dispose();
         _stop.Dispose();
     }
 }

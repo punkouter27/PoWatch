@@ -1,9 +1,9 @@
-using System.Text.Json;
 using Microsoft.Extensions.Caching.Hybrid;
-using PoWatch.Api.Hosting;
 using PoWatch.Api.Security;
+using PoWatch.Application;
 using PoWatch.Application.Contracts;
 using PoWatch.Application.Features.Stats;
+using PoWatch.Domain.Models;
 using PoWatch.Shared.Models;
 
 namespace PoWatch.Api.Features.Stats;
@@ -51,26 +51,23 @@ internal static class StatsEndpoints
                 var (error, w, _) = await WindowAsync(u, range, tz, sessionId, date, s, ct);
                 if (w is null) return error!;
 
-                var raw = await s.RawAsync(u, w, ct);
-                SessionSummaryDto? sessionSummary = null;
-                if (sessionId is { } id && await sessions.GetAsync(u, id, ct) is { SummaryJson.Length: > 0 } sess)
-                {
-                    try { sessionSummary = JsonSerializer.Deserialize(sess.SummaryJson, ApiJson.Default.SessionSummaryDto); }
-                    catch (JsonException) { }
-                }
+                var bundle = await s.AllBundleAsync(u, w, ct);
+                var sessionSummary = sessionId is { } id && await sessions.GetAsync(u, id, ct) is { SummaryJson.Length: > 0 } sess
+                    ? SessionSummaryJson.Parse(sess.SummaryJson)
+                    : null;
 
                 return Results.Ok(new
                 {
-                    presence = await s.PresenceAsync(u, w, ct),
-                    space = await s.SpaceAsync(u, w, ct),
-                    objects = await s.ObjectsAsync(u, w, ct),
-                    patterns = await s.PatternsAsync(u, w, ct),
-                    environment = await s.EnvironmentAsync(u, w, ct),
-                    pipeline = await s.PipelineAsync(u, w, ct),
+                    presence = bundle.Presence,
+                    space = bundle.Space,
+                    objects = bundle.Objects,
+                    patterns = bundle.Patterns,
+                    environment = bundle.Environment,
+                    pipeline = bundle.Pipeline,
                     sessionSummary,
                     // Session, today or one day: the stored record itself. Longer ranges have only the rollups above.
-                    ticks = raw?.Ticks,
-                    events = raw?.Events.Select(e => new { e.SessionId, e.AtUtc, Kind = e.Kind.ToString(), e.TrackId, e.Class, Edge = e.Edge.ToString(), e.Text, e.Score, e.DwellSeconds, e.RegularId, e.ImagePath }),
+                    ticks = bundle.Raw?.Ticks.Select(ToTickDto),
+                    events = bundle.Raw?.Events.Select(e => new { e.SessionId, e.AtUtc, Kind = e.Kind.ToString(), e.TrackId, e.Class, Edge = e.Edge.ToString(), e.Text, e.Score, e.DwellSeconds, e.RegularId, e.ImagePath }),
                 });
             })
             .WithName("StatsAll")
@@ -106,6 +103,30 @@ internal static class StatsEndpoints
         var window = await service.ResolveAsync(userId, parsed, tz, sessionId, ct, day);
         return (window is null ? Results.NotFound() : null, window, parsed);
     }
+
+    private static TickDto ToTickDto(Tick t) => new()
+    {
+        StartUtc = t.StartUtc,
+        DurationSeconds = t.DurationSeconds,
+        PixelSamples = t.PixelSamples,
+        DetectorSamples = t.DetectorSamples,
+        MotionMean = t.MotionMean,
+        MotionMax = t.MotionMax,
+        LuminanceMean = t.LuminanceMean,
+        SoundMean = t.SoundMean,
+        SoundMax = t.SoundMax,
+        AmbientLux = t.AmbientLux,
+        PressureHpa = t.PressureHpa,
+        DeviceMovedSeconds = t.DeviceMovedSeconds,
+        SittingSeconds = t.SittingSeconds,
+        StandingSeconds = t.StandingSeconds,
+        LyingSeconds = t.LyingSeconds,
+        Palette = [.. t.Palette],
+        MotionGrid = [.. t.MotionGrid],
+        PresenceGrid = [.. t.PresenceGrid],
+        Classes = t.Classes.ToDictionary(kv => kv.Key, kv => new ClassCountDto { Max = kv.Value.Max, Mean = kv.Value.Mean }),
+        ActiveTrackIds = [.. t.ActiveTrackIds]
+    };
 
     private static void Map<T>(
         RouteGroupBuilder group,

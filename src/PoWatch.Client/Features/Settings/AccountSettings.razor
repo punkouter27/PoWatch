@@ -1,10 +1,8 @@
-@using System.Security.Claims
 @inherits SettingsTab
 @inject NavigationManager Navigation
 @inject DialogService Dialogs
-@inject Microsoft.AspNetCore.Components.WebAssembly.Hosting.IWebAssemblyHostEnvironment HostEnvironment
 
-<TerminalPanel Title="Your data and account" Test="your-data" Flush="true">
+<TerminalPanel Title="Your data, browser and account" Test="your-data" Flush="true">
     <Aside>@_email</Aside>
     <ChildContent>
         <SettingsBody Profile="@Profile" Missing="@ProfileMissing" Message="@ProfileMessage" Context="profile">
@@ -15,6 +13,12 @@
             </div>
         </SettingsBody>
         <div class="settings-list">
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="@(() => JS.TryInvokeVoidAsync("powatchMenus.openPalette"))" data-test="open-palette">
+                <span>Commands and shortcuts</span><b>CTRL K</b>
+            </RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="ResetBrowserDefaultsAsync" data-test="settings-reset">
+                <span>Reset browser defaults <i>low sound, captions, listening and posture on, sitting nudge at 45 minutes; rules and account settings stay</i></span><b>↺</b>
+            </RadzenButton>
             <a class="term-menu-item" href="diag" data-test="nav-system"><span>System status <i>connections, runtime, inference, pipeline</i></span><b>→</b></a>
             <a class="term-menu-item" href="@PoWatchApiClient.ExportUrl(TimeZoneInfo.Local.Id)" download="PoWatch-days.csv" data-test="export-csv"><span>Export days <i>one row per observed day</i></span><b>CSV ↓</b></a>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="SignOutAsync" Disabled="@_signingOut" data-test="sign-out"><span>Sign out</span><b>@(_signingOut ? "…" : "→")</b></RadzenButton>
@@ -43,8 +47,7 @@
         var profile = LoadProfileAsync();
         if (AuthState is not null)
         {
-            var user = (await AuthState).User;
-            _email = user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("preferred_username")?.Value ?? user.Identity?.Name;
+            _email = PoHeader.EmailOf((await AuthState).User);
         }
         await profile;
     }
@@ -105,21 +108,22 @@
         }
     }
 
+    private async Task ResetBrowserDefaultsAsync()
+    {
+        for (var i = 0; i < 4 && await JS.TryInvokeAsync<string>("powatchCues.level") is { } level && level != "low"; i++)
+            await JS.TryInvokeAsync<string>("powatchCues.cycle");
+        if (!Sensing.Captions) await Sensing.SetCaptionsAsync(true);
+        if (!Sensing.Listening) await Sensing.SetListeningAsync(true);
+        if (!Sensing.ReadFaces) await Sensing.SetFacesAsync(true);
+        if (!Sensing.ReadPosture) await Sensing.SetPostureAsync(true);
+        if (Sensing.SaveDeskHistory) await Sensing.SetSaveDeskHistoryAsync(false);
+        if (Sensing.SitNudgeMinutes != SensingSession.DefaultSitNudgeMinutes) await Sensing.SetSitNudgeAsync(SensingSession.DefaultSitNudgeMinutes);
+        if (Sensing.CaptionModel != CaptionModels.Default) await Sensing.SetCaptionModelAsync(CaptionModels.Default);
+    }
+
     private async Task SignOutAsync()
     {
         _signingOut = true;
-        try
-        {
-            if (Sensing.IsRunning) await Sensing.StopAsync();
-            await Api.LogoutAsync();
-        }
-        catch (HttpRequestException)
-        {
-            // The cookie may already be gone; the reload below settles it either way.
-        }
-        finally
-        {
-            Navigation.NavigateTo("login", forceLoad: true);
-        }
+        await BffAuthenticationStateProvider.SignOutAsync(Sensing, Api, JS, Navigation);
     }
 }

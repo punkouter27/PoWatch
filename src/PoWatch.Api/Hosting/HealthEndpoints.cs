@@ -2,7 +2,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PoWatch.Api.Features.Diagnostics;
 using Microsoft.Extensions.Options;
 using PoWatch.Application.Options;
-using PoWatch.Infrastructure;
+using PoWatch.Infrastructure.Runtime;
 
 namespace PoWatch.Api.Hosting;
 

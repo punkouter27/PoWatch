@@ -30,15 +30,13 @@
 
     <AwayCard />
 
-    @* Progressive disclosure on true first run: focus on the camera standby hero until sensing starts,
-       or until the user opts to show all 9 panels. *@
     @{
-        var panels = ShownPanels;
+        var panels = VisiblePanels;
     }
-    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : IsStandbyFocus ? "dash-grid--standby" : null)" @ref="_grid" data-test="live-grid">
+    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null)" @ref="_grid" data-test="live-grid">
         @foreach (var (id, index) in panels.Select((id, i) => (id, i + 1)))
         {
-            <div @key="id" class="live-slot @(id == LivePanels.Camera && (_cameraExpanded || IsStandbyFocus) ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
+            <div @key="id" class="live-slot @(id == LivePanels.Camera && _cameraExpanded ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
                 <CascadingValue Name="PanelTools" Value="@PanelTools(id)">
                     @switch (id)
                     {
@@ -79,14 +77,7 @@
                 </CascadingValue>
             </div>
         }
-        @if (IsStandbyFocus)
-        {
-            <div class="live-all-hidden" data-test="live-standby-reveal">
-                <p>Telemetry panels appear automatically once you start the camera or demo.</p>
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="RevealStandbyPanelsAsync" data-test="panels-reveal-standby">Show all panels</RadzenButton>
-            </div>
-        }
-        else if (panels.Count == 0)
+        @if (panels.Count == 0)
         {
             <div class="live-all-hidden" data-test="live-all-hidden">
                 <p>Every panel is hidden.</p>

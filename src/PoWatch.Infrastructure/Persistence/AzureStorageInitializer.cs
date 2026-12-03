@@ -2,9 +2,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PoWatch.Application.Options;
-using PoWatch.Infrastructure.Persistence;
+using PoWatch.Infrastructure.Runtime;
 
-namespace PoWatch.Infrastructure;
+namespace PoWatch.Infrastructure.Persistence;
 
 /// <summary>
 /// One-shot hosted service that ensures all required Azure Storage tables and blob containers
@@ -55,7 +55,7 @@ public sealed class AzureStorageInitializer(
                 ex.GetType().Name,
                 ex.Message);
 
-            readiness.MarkStorageFailed($"Storage init failed: {ex.GetType().Name} — {ex.Message}");
+            readiness.MarkStorageFailed($"Storage init failed ({ex.GetType().Name}).");
 
             // In Development, fail fast and loud so a local misconfiguration (Azurite not running) is
             // impossible to miss. In hosted environments, DO NOT abort host construction: a throw here

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using PoWatch.Shared.Autonomy;
 using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
 
@@ -73,7 +72,7 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
         set => Preferences.Default.Set(RulesKey, JsonSerializer.Serialize(value, MobileJsonContext.Default.ListWatchRule));
     }
 
-    /// <summary>Base detector cadence about once a second, governed by the Item 2 SensorProtectionFsm.</summary>
+    /// <summary>Base detector cadence about once a second, governed by <see cref="SensorProtectionFsm"/>.</summary>
     private TimeSpan DetectEvery
     {
         get
@@ -214,7 +213,7 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
             }
         }
 
-        Preferences.Default.Set(PendingStopsKey, string.Join(';', left.Select(l => l + ";")));
+        Preferences.Default.Set(PendingStopsKey, string.Join(';', left));
     }
 
     private async Task FlushLoopAsync(CancellationToken ct)

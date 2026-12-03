@@ -75,9 +75,6 @@ public sealed class ApiClient(HttpClient http, MobileConfig config)
 
     public Task<SessionStoryDto?> UpdateStoryAsync(Guid sessionId) => ReadAsync(ct => http.PostAsync(U($"api/sessions/{sessionId}/story"), null, ct), Json.SessionStoryDto);
 
-    public Task<PeriodStoryDto?> GetPeriodStoryAsync(bool month, DateOnly day) =>
-        ReadAsync(ct => http.GetAsync(U($"api/stories/{(month ? "month" : "week")}?date={Day(day)}&tz={Tz}"), ct), Json.PeriodStoryDto);
-
     public async Task<IReadOnlyList<MomentDto>> GetMomentsAsync(Guid sessionId) =>
         await ReadAsync(ct => http.GetAsync(U($"api/sessions/{sessionId}/moments"), ct), Json.ListMomentDto) ?? [];
 

@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference = 'Stop'
+#Requires -Version 7
+$ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $sourceRoot = Join-Path $repoRoot 'src'
 
@@ -22,6 +23,13 @@ foreach ($projectDir in Get-ChildItem -LiteralPath $sourceRoot -Directory | Wher
     }
 }
 
+foreach ($testProj in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'tests') -Filter '*.csproj' -File -Recurse) {
+    [xml]$project = Get-Content -LiteralPath $testProj.FullName -Raw
+    if ($project.SelectNodes('//PackageReference[@Version]').Count -gt 0) {
+        throw "Package versions must live in Directory.Packages.props: $($testProj.FullName)"
+    }
+}
+
 if (@(Get-ChildItem -LiteralPath $repoRoot -Filter '*.ps1' -File).Count -gt 0) {
     throw 'Developer scripts belong in scripts.'
 }
@@ -30,10 +38,30 @@ foreach ($script in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -Fi
 }
 
 $indexPath = Join-Path $sourceRoot 'PoWatch.Client/wwwroot/index.html'
+$wwwroot = Split-Path $indexPath -Parent
 $index = Get-Content -LiteralPath $indexPath -Raw
 foreach ($match in [regex]::Matches($index, '(?:href|src)="((?:js|css|lib|media)/[^"]+)"')) {
-    $assetPath = Join-Path (Split-Path $indexPath -Parent) $match.Groups[1].Value
+    $assetPath = Join-Path $wwwroot $match.Groups[1].Value
     if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf)) { throw "Missing shell asset: $assetPath" }
+}
+$safeJsPath = Join-Path $sourceRoot 'PoWatch.Client/Services/SafeJsInterop.cs'
+$safeJs = Get-Content -LiteralPath $safeJsPath -Raw
+foreach ($match in [regex]::Matches($safeJs, '"(js/[^"]+\.js)"')) {
+    $assetPath = Join-Path $wwwroot $match.Groups[1].Value
+    if (-not (Test-Path -LiteralPath $assetPath -PathType Leaf)) { throw "Missing lazy JS bridge asset: $assetPath" }
+}
+$jsFiles = Get-ChildItem -LiteralPath (Join-Path $wwwroot 'js') -Filter '*.js' -File -Recurse
+$clientRefFiles = Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'PoWatch.Client') -File -Recurse |
+    Where-Object { $_.Extension -in '.html', '.js', '.cs', '.razor' -and $_.FullName -notmatch '[\\/](bin|obj|lib)[\\/]' }
+$deadJs = foreach ($jsFile in $jsFiles) {
+    $escaped = [regex]::Escape($jsFile.Name)
+    $used = @($clientRefFiles | Where-Object { $_.FullName -ne $jsFile.FullName } |
+        Where-Object { Select-String -LiteralPath $_.FullName -Pattern $escaped -Quiet })
+    if ($used.Count -eq 0) { [IO.Path]::GetRelativePath($wwwroot, $jsFile.FullName) }
+}
+if ($deadJs) {
+    $deadJs | ForEach-Object { Write-Host $_ }
+    throw "Unreferenced JS files found ($(@($deadJs).Count))."
 }
 # The app is a stats webcam, not a care monitor: no caregiver-era vocabulary in code, pages or tests.
 # Vendored libraries (wwwroot/lib) and build output are exempt; "shift" and "acknowledge" are only
@@ -88,4 +116,4 @@ if ($deadComponents) {
     throw "Unused components found ($(@($deadComponents).Count))."
 }
 
-Write-Host 'Directory structure, naming, package versions, shell assets, vocabulary, CSS classes, and components passed.'
+Write-Host 'Directory structure, naming, package versions, shell & JS assets, vocabulary, CSS classes, and components passed.'

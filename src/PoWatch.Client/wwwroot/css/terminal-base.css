@@ -72,13 +72,28 @@ main:focus { outline: none; }
 .rz-dropdown-panel li.rz-state-highlight { background: var(--term-accent) !important; color: var(--term-accent-ink) !important; }
 .rz-dropdown, .rz-textbox { background: var(--term-bg) !important; color: var(--term-text) !important; border: 1px solid var(--term-line) !important; }
 .rz-dropdown.rz-state-focused, .rz-textbox:focus { border-color: var(--term-accent) !important; }
+.rz-button:not(.pw-plain) { min-height: 36px; border-radius: var(--term-radius); font-family: var(--term-font); }
 .rz-button:not(.pw-plain):disabled, .rz-button.rz-state-disabled:not(.pw-plain) { opacity: 0.55; }
+.term-button:disabled { cursor: not-allowed; }
+.term-button:focus-visible, .term-key:focus-visible, .term-icon-button:focus-visible, .rz-button:focus-visible, summary:focus-visible, .journal-session:focus-visible {
+    outline: 2px solid var(--term-accent);
+    outline-offset: 2px;
+}
+@media (pointer: coarse) {
+    .rz-button:not(.pw-plain) { min-height: 44px; }
+}
 /* Radzen hovers an unselected range to near-white, which hid its light label. */
 .rz-selectbar .rz-button[aria-pressed="false"]:hover { background: var(--term-panel-2) !important; color: var(--term-text) !important; }
 .rz-chart, .rz-chart text, .rz-legend { font-family: var(--term-mono); font-size: 11px; }
 .rz-data-grid, .rz-grid-table td, .rz-grid-table th, .rz-grid-table tr { border-color: var(--term-line) !important; }
 
-.num, .mono {
+.num {
     font-family: var(--term-mono);
     font-variant-numeric: tabular-nums;
 }
+
+/* View transitions: strictly GPU-composited opacity & transform. */
+::view-transition-old(root) { animation: polish-out 100ms ease-in both; }
+::view-transition-new(root) { animation: polish-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes polish-out { to { opacity: 0; } }
+@keyframes polish-in { from { opacity: 0; transform: translate3d(0, 4px, 0); } }

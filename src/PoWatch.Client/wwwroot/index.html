@@ -25,43 +25,25 @@
     <link rel="stylesheet" href="css/terminal-overlays.css" />
     <link rel="stylesheet" href="css/terminal-dash.css" />
     <link rel="stylesheet" href="css/terminal-journal.css" />
-    <link rel="stylesheet" href="css/po-polish.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#4f46e5" />
     <link href="PoWatch.Client.styles.css" rel="stylesheet" />
     <script type="importmap"></script>
-    <!-- All app-specific JS bridges load in <head> with defer: defer scripts execute after the
-         document is parsed but before DOMContentLoaded, so the globals (`powatchInference`,
-         …) are attached before Blazor's first OnAfterRenderAsync interop call. Light or dark
-         follows the device (prefers-color-scheme); there is no theme script. -->
+    <!-- Core shell JS bridges load with defer; heavy sensing, audio, fx, timelapse, and replay bridges
+         load lazily on demand via SafeJsInterop + lazy-loader.js so cold loads stay small. -->
     <script src="js/error-report.js"></script>
-    <!-- Tab with nothing focused opens the developer window (/po-dev.html). -->
-    <script src="js/po-devwindow.js"></script>
     <script src="js/idb.js" defer></script>
     <script src="js/local-day.js" defer></script>
     <script src="js/worker-rpc.js" defer></script>
     <script src="js/frame.js" defer></script>
-    <script src="js/sensing/camera.js" defer></script>
-    <script src="js/sensing/inference-bridge.js" defer></script>
-    <script src="js/sensing/pixel-layer.js" defer></script>
-    <script src="js/sensing/audio-layer.js" defer></script>
-    <script src="js/sensing/detector-bridge.js" defer></script>
-    <script src="js/sensing/autonomy-bridge.js" defer></script>
-    <script src="js/face-overlay.js" defer></script>
-    <script src="js/body-overlay.js" defer></script>
     <script src="js/sensing/feed-dock.js" defer></script>
-    <script src="js/blob-upload.js" defer></script>
     <script src="js/outbox.js" defer></script>
-    <script src="js/caption-index.js" defer></script>
-    <script src="js/timelapse.js" defer></script>
     <script src="js/files.js" defer></script>
     <script src="js/menus.js" defer></script>
     <script src="js/live-layout.js" defer></script>
     <script src="js/live-fit.js" defer></script>
-    <script src="js/cues.js" defer></script>
     <script src="js/visuals.js" defer></script>
-    <script src="js/fx.js" defer></script>
     <script src="js/lazy-loader.js" defer></script>
 </head>
 

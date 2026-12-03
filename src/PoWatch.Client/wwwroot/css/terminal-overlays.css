@@ -6,10 +6,22 @@
 @keyframes fx-rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
 
 /* A panel settles into place; a pressed button gives a little (transform & opacity only). */
-.term-panel { animation: fx-rise 0.38s var(--spring-soft) both; }
-.term-button, .term-key, .term-icon-button { transition: transform 0.22s var(--spring-soft), opacity 0.14s ease-out; }
-.term-button:active:not([disabled]), .term-key:active, .term-icon-button:active { transform: scale(0.96); transition-duration: 0.05s; }
+.term-panel {
+    background: linear-gradient(155deg, color-mix(in srgb, var(--term-accent) 5%, var(--term-surface)), var(--term-surface) 62%);
+    box-shadow: inset 0 1px 0 var(--term-glass-rim), 0 4px 16px rgb(0 0 0 / 8%);
+    animation: fx-rise 0.38s var(--spring-soft) both;
+    transition: transform 200ms var(--spring-soft), opacity 180ms ease-out;
+}
+.term-button, .term-key, .term-icon-button, .rz-button, .preset-card, .journal-session, .person-same-chip {
+    transition: transform 160ms var(--spring-soft), opacity 140ms ease-out;
+}
+.term-button:active:not(:disabled), .term-key:active, .term-icon-button:active, .rz-button:active:not(:disabled), .preset-card:active {
+    transform: translate3d(0, 1px, 0) scale(0.98);
+    transition-duration: 55ms;
+}
 .fx-rise { animation: fx-rise 0.42s var(--spring-soft) both; }
+details > :not(summary) { animation: fx-pop 160ms var(--spring-soft); }
+.export-menu[open] > .export-menu-items { animation: fx-pop 160ms var(--spring-soft) both; transform-origin: top right; }
 
 /* Loading placeholders: GPU-composited sheen via translate3d on ::after (no background-position repaint). */
 .term-skeleton {
@@ -30,11 +42,6 @@
 
 /* A stat panel whose numbers have not arrived yet. */
 .stats-pending { min-height: 120px; border-radius: var(--term-radius); }
-
-@media (prefers-reduced-motion: reduce) {
-    .term-panel, .fx-rise, .term-skeleton::after, .term-drawer, .term-palette { animation: none; }
-    .term-button, .term-key, .term-icon-button { transition: none; }
-}
 
 /* ── Drawers (the bell, Settings) and the notification tray ───────────── */
 
@@ -69,18 +76,32 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
+    border-left: 1px solid var(--term-line);
+    font-size: var(--fs-sm);
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition: opacity 180ms ease-out, transform 240ms var(--spring-soft), display 240ms allow-discrete;
+}
+.term-drawer[hidden] { display: none; opacity: 0; transform: translate3d(28px, 0, 0); pointer-events: none; }
+@starting-style {
+    .term-drawer:not([hidden]) { opacity: 0; transform: translate3d(28px, 0, 0); }
+}
+
+.term-drawer,
+.term-palette,
+.export-menu-items,
+.term-toast {
     background: var(--term-glass);
     -webkit-backdrop-filter: var(--term-glass-blur);
     backdrop-filter: var(--term-glass-blur);
-    border-left: 1px solid var(--term-line);
-    box-shadow: -16px 0 40px rgba(0, 0, 0, 0.4);
-    font-size: var(--fs-sm);
-    animation: fx-drawer 0.35s var(--spring-soft) both;
+    box-shadow:
+        inset 0 1px 0 var(--term-glass-rim),
+        inset 0 -1px 0 var(--term-glass-spec),
+        0 12px 32px rgb(0 0 0 / 26%);
 }
+.term-toast { border-radius: 10px; }
 
 .term-drawer:focus { outline: none; }
-
-@keyframes fx-drawer { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 
 .term-drawer-head {
     display: flex;

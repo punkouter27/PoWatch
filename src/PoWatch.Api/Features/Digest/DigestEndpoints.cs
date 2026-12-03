@@ -1,6 +1,5 @@
 using PoWatch.Api.Security;
 using PoWatch.Application.Features.Digest;
-using PoWatch.Domain.Services;
 
 namespace PoWatch.Api.Features.Digest;
 
@@ -10,10 +9,8 @@ internal static class DigestEndpoints
     {
         app.MapGet("/api/digest/week", async (string? date, string? tz, UserId userId, DigestService digests, TimeProvider time, CancellationToken ct) =>
             {
-                var zone = ApiParsing.Zone(tz);
-                DateOnly day;
-                if (date is null) day = LocalDay.Today(time, zone);
-                else if (!ApiParsing.TryDay(date, out day)) return Results.BadRequest(new { message = "date must be yyyy-MM-dd." });
+                if (!ApiParsing.TryResolveDay(date, tz, time, out var zone, out var day))
+                    return Results.BadRequest(new { message = "date must be yyyy-MM-dd." });
                 return Results.Ok(await digests.WeekAsync(userId, day, zone, ct));
             })
             .WithTags("Digest")

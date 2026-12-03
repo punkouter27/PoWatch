@@ -1,9 +1,8 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using PoWatch.Application.Contracts;
 using PoWatch.Application.Options;
-using PoWatch.Domain.Models;
+using PoWatch.Shared.Models;
 
 namespace PoWatch.Infrastructure.Runtime;
 
@@ -11,29 +10,33 @@ public sealed class LocalDiagnosticsProvider(
     IOptions<AzureStorageOptions> storageOptions,
     ILogger<LocalDiagnosticsProvider> logger)
 {
+    private readonly Lock _cpuLock = new();
     private (TimeSpan CpuTime, DateTime WallTime) _lastCpuSample;
 
-    public DiagnosticsSnapshot CaptureSnapshot()
+    public DiagnosticsSnapshotDto CaptureSnapshot()
     {
         try
         {
-            var process = Process.GetCurrentProcess();
+            using var process = Process.GetCurrentProcess();
             var memoryMb = Math.Round(process.WorkingSet64 / 1024d / 1024d, 2);
 
             var nowUtc = DateTime.UtcNow;
             var currentCpuTime = process.TotalProcessorTime;
             double cpuEstimate;
-            if (_lastCpuSample.WallTime == default || (nowUtc - _lastCpuSample.WallTime).TotalSeconds < 0.5)
+            lock (_cpuLock)
             {
-                cpuEstimate = 0;
+                if (_lastCpuSample.WallTime == default || (nowUtc - _lastCpuSample.WallTime).TotalSeconds < 0.5)
+                {
+                    cpuEstimate = 0;
+                }
+                else
+                {
+                    var wallElapsed = (nowUtc - _lastCpuSample.WallTime).TotalSeconds;
+                    var cpuElapsed = (currentCpuTime - _lastCpuSample.CpuTime).TotalSeconds;
+                    cpuEstimate = Math.Round(Math.Min(100, cpuElapsed / (Environment.ProcessorCount * wallElapsed) * 100), 1);
+                }
+                _lastCpuSample = (currentCpuTime, nowUtc);
             }
-            else
-            {
-                var wallElapsed = (nowUtc - _lastCpuSample.WallTime).TotalSeconds;
-                var cpuElapsed = (currentCpuTime - _lastCpuSample.CpuTime).TotalSeconds;
-                cpuEstimate = Math.Round(Math.Min(100, cpuElapsed / (Environment.ProcessorCount * wallElapsed) * 100), 1);
-            }
-            _lastCpuSample = (currentCpuTime, nowUtc);
 
             var connectionString = storageOptions.Value.ConnectionString ?? string.Empty;
             var isAzurite = IsAzuriteConnectionString(connectionString);
@@ -49,7 +52,7 @@ public sealed class LocalDiagnosticsProvider(
                 isAzurite,
                 endpoint);
 
-            var snapshot = new DiagnosticsSnapshot
+            var snapshot = new DiagnosticsSnapshotDto
             {
                 CapturedAtUtc = DateTimeOffset.UtcNow,
                 CpuLoadPercent = cpuEstimate,
@@ -70,7 +73,7 @@ public sealed class LocalDiagnosticsProvider(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Diagnostics snapshot capture degraded; returning safe fallback values.");
-            return new DiagnosticsSnapshot
+            return new DiagnosticsSnapshotDto
             {
                 CapturedAtUtc = DateTimeOffset.UtcNow,
                 CpuLoadPercent = 0,

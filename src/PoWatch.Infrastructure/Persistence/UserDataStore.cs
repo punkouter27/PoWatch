@@ -13,7 +13,10 @@ public sealed class AzureUserDataStore(AzureStorageClients clients, IOptions<Azu
     {
         var filter = TableDeletes.UserPartitions(userId);
         foreach (var name in options.Value.AllTables())
+        {
+            if (string.Equals(name, options.Value.SharesTable, StringComparison.Ordinal)) continue;
             await TableDeletes.DeleteWhereAsync(clients.TableService.GetTableClient(name), filter, cancellationToken);
+        }
 
         // Shares are keyed by their token, not by user, so they are found by owner instead.
         var shares = clients.TableService.GetTableClient(options.Value.SharesTable);

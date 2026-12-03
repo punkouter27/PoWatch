@@ -23,11 +23,16 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
       healthCheckPath: '/health'
       http20Enabled: true
       minTlsVersion: '1.2'
+      scmMinTlsVersion: '1.2'
       ftpsState: 'Disabled'
       appSettings: [
         {
           name: 'ASPNETCORE_ENVIRONMENT'
           value: environment == 'dev' ? 'Development' : environment == 'staging' ? 'Staging' : 'Production'
+        }
+        {
+          name: 'AllowedHosts'
+          value: '${webAppName}.azurewebsites.net'
         }
         {
           name: 'KeyVault__Uri'

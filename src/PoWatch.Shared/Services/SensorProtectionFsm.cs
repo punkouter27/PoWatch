@@ -1,6 +1,6 @@
-namespace PoWatch.Shared.Autonomy;
+namespace PoWatch.Shared.Services;
 
-/// <summary>Hardware protection state for shelf-phone and browser sensors (Item 2).</summary>
+/// <summary>Hardware protection state for shelf-phone and browser sensors.</summary>
 public enum SensorProtectionState
 {
     Nominal = 0,
@@ -31,14 +31,12 @@ public readonly record struct SensorProtectionDecision(
     string? ThrottleReason);
 
 /// <summary>
-/// Item 2: Thermal, Battery &amp; Bump-Gated Sensor Protection FSM (25 us cap).
+/// Thermal, battery, and bump-gated sensor protection FSM.
 /// Coordinates battery power-save (3 s), thermal throttling (5 s), thermal pause, dark-room sleep
 /// (lux &lt; 1.0), barometer swing flags (&gt;= 2 hPa), and 2.5 s post-bump false-alarm suppression.
 /// </summary>
 public sealed class SensorProtectionFsm
 {
-    public const string ModuleId = "02.SensorProtectionFsm";
-    public const double BudgetCapUs = 25.0;
     public const double BumpSuppressSeconds = 2.5;
     public const double DarkLuxThreshold = 1.0;
     public const double WakeLuxThreshold = 2.5;

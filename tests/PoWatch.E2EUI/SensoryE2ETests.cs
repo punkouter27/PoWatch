@@ -46,7 +46,8 @@ public sealed class SensoryE2ETests(PlaywrightFixture fixture)
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
         var supported = await page.EvaluateAsync<bool>("""
-            () => {
+            async () => {
+                await window.powatchLoader.ensure(['js/heat-gl.js']);
                 const canvas = document.createElement('canvas');
                 canvas.id = 'sensory-heat';
                 canvas.style.cssText = 'position:fixed;top:80px;left:20px;width:320px;height:180px;z-index:90';
@@ -83,7 +84,8 @@ public sealed class SensoryE2ETests(PlaywrightFixture fixture)
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
         await page.EvaluateAsync("""
-            () => {
+            async () => {
+                await window.powatchLoader.ensure(['js/cues.js']);
                 window.__workletNodes = 0;
                 const Worklet = window.AudioWorkletNode;
                 window.AudioWorkletNode = class extends Worklet {
@@ -104,7 +106,8 @@ public sealed class SensoryE2ETests(PlaywrightFixture fixture)
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
         var seeds = await page.EvaluateAsync<string[]>("""
-            () => {
+            async () => {
+                await window.powatchLoader.ensure(['js/cues.js', 'js/fx.js', 'js/heat-gl.js', 'js/replay.js']);
                 const root = document.createElement('div');
                 root.style.cssText = 'position:fixed;top:80px;left:20px;width:320px;z-index:90';
                 root.innerHTML = '<canvas data-replay="track"></canvas><input type="range" data-replay="scrub"><canvas data-replay="heat"></canvas>';

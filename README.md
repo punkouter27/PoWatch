@@ -11,8 +11,10 @@ model) against the device camera. Frames never leave the device except chosen hi
 Compact 10-second ticks are posted through the BFF boundary, stored in Azure Table Storage (Azurite
 locally), and rolled up into minute/hour/day/all-time stats.
 
-PoWatch observes; it does not identify or converse. Recurring people, pets and objects are recognised
-only by look and stay anonymous ("Person 3", "Cat 1"): nothing names them and nothing prompts you to.
+PoWatch observes; it does not converse. Recurring people, pets and objects are recognised by look
+("Person 3", "Cat 1"). On `/people` you can name a face-matched person, and each one gets a profile
+page (`/people/{id}`) with daily trends, days off their own usual, when they are around, what they do,
+and who they are with (docs/adr/0005-person-history.md).
 Face readings stop at what the camera can see. The app never guesses ethnicity or race,
 trustworthiness, criminality or intelligence, sexual orientation, or health (illness, pregnancy,
 disability, drinking) from a face, on the device or anywhere else.
@@ -84,8 +86,7 @@ without Docker or Chromium it skips with the reason.
 Shell (the Po web standard): one header on every page, signed in or out, with `PoWatch` upper-left and
 the signed-in email, whose menu holds Settings, System status and Sign out (signed out: Sign in), upper-right; a `v{YYMMDD}` version badge
 bottom-right (the HEAD commit's UTC date; on phones it follows the page content); Radzen controls; Inter + Space Grotesk, one indigo accent, and light/dark
-that follow the device (`css/po-tokens.css`). Pressing Tab with nothing
-focused opens a developer window (`/po-dev.html`) with live server and page stats.
+that follow the device (`css/po-tokens.css`).
 
 Diagnostics: `/diag` ("System status") is a plain-language status page (API, data, services, version,
 environment) that works signed out, fed by the anonymous `GET /api/diag`, which checks every external service with a live call

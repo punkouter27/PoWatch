@@ -1,8 +1,5 @@
-using PoWatch.Application.Contracts;
 using PoWatch.Domain.Models;
-using PoWatch.Domain.Services;
 using PoWatch.Shared.Models;
-using PoWatch.Application.Features.Sessions;
 
 namespace PoWatch.Application.Features.Stats;
 

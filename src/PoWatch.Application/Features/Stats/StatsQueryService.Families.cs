@@ -12,8 +12,12 @@ public sealed partial class StatsQueryService
     public async Task<PresenceStatsDto> PresenceAsync(string userId, StatsWindow window, CancellationToken cancellationToken)
     {
         var series = await SeriesAsync(userId, window, cancellationToken);
+        return BuildPresence(window, series, Total(series));
+    }
+
+    private static PresenceStatsDto BuildPresence(StatsWindow window, IReadOnlyList<Rollup> series, Rollup total)
+    {
         var summary = PresenceStats.Summarize(series, window.GrainLength);
-        var total = Total(series);
 
         return new PresenceStatsDto
         {
@@ -47,9 +51,12 @@ public sealed partial class StatsQueryService
         };
     }
 
-    public async Task<SpaceStatsDto> SpaceAsync(string userId, StatsWindow window, CancellationToken cancellationToken)
+    public async Task<SpaceStatsDto> SpaceAsync(string userId, StatsWindow window, CancellationToken cancellationToken) =>
+        BuildSpace(window, Total(await SeriesAsync(userId, window, cancellationToken)));
+
+    private static SpaceStatsDto BuildSpace(StatsWindow window, Rollup total)
     {
-        var space = SpaceStats.Summarize(Total(await SeriesAsync(userId, window, cancellationToken)));
+        var space = SpaceStats.Summarize(total);
         return new SpaceStatsDto
         {
             Window = window.ToDto(),
@@ -63,9 +70,11 @@ public sealed partial class StatsQueryService
         };
     }
 
-    public async Task<ObjectStatsDto> ObjectsAsync(string userId, StatsWindow window, CancellationToken cancellationToken)
+    public async Task<ObjectStatsDto> ObjectsAsync(string userId, StatsWindow window, CancellationToken cancellationToken) =>
+        await BuildObjectsAsync(userId, window, Total(await SeriesAsync(userId, window, cancellationToken)), cancellationToken);
+
+    private async Task<ObjectStatsDto> BuildObjectsAsync(string userId, StatsWindow window, Rollup total, CancellationToken cancellationToken)
     {
-        var total = Total(await SeriesAsync(userId, window, cancellationToken));
         var classes = total.Classes
             .Select(kv => new ClassStatDto
             {
@@ -157,11 +166,17 @@ public sealed partial class StatsQueryService
     public async Task<EnvironmentStatsDto> EnvironmentAsync(string userId, StatsWindow window, CancellationToken cancellationToken)
     {
         var series = await SeriesAsync(userId, window, cancellationToken);
+        var events = window.IsShort ? await EventsAsync(userId, window, cancellationToken) : null;
+        return BuildEnvironment(window, series, Total(series), events);
+    }
+
+    private static EnvironmentStatsDto BuildEnvironment(StatsWindow window, IReadOnlyList<Rollup> series, Rollup total, IReadOnlyList<SceneEvent>? events)
+    {
         var daylight = window.IsShort ? EnvironmentStats.EstimateDaylight(series) : null;
 
         // Captions are raw events, so only a short window reads them.
-        List<(DateTimeOffset AtUtc, string Text)> captions = window.IsShort
-            ? [.. (await EventsAsync(userId, window, cancellationToken))
+        List<(DateTimeOffset AtUtc, string Text)> captions = events is not null
+            ? [.. events
                 .Where(e => e.Kind == SceneEventKind.Caption && e.Text is not null && !CaptionStats.IsUninformative(e.Text))
                 .Select(e => (e.AtUtc, e.Text!))]
             : [];
@@ -174,7 +189,7 @@ public sealed partial class StatsQueryService
             Switches = EnvironmentStats.LightSwitches(series).Select(s => new LightSwitchDto { AtUtc = s.AtUtc, On = s.On }).ToList(),
             SunriseUtc = daylight?.SunriseUtc,
             SunsetUtc = daylight?.SunsetUtc,
-            Palette = EnvironmentStats.DominantColors(Total(series), 5).Select(c => new PaletteColorDto { Rgb = c.Rgb, Share = c.Share }).ToList(),
+            Palette = EnvironmentStats.DominantColors(total, 5).Select(c => new PaletteColorDto { Rgb = c.Rgb, Share = c.Share }).ToList(),
             CaptionCount = captions.Count,
             Words = CaptionStats.WordFrequencies(captions.Select(c => c.Text), 30).Select(w => new WordCountDto { Word = w.Word, Count = w.Count }).ToList(),
             WeirdestCaption = weirdest?.Text,
@@ -184,9 +199,15 @@ public sealed partial class StatsQueryService
 
     public async Task<PipelineStatsDto> PipelineAsync(string userId, StatsWindow window, CancellationToken cancellationToken)
     {
-        var total = Total(await SeriesAsync(userId, window, cancellationToken));
-        var allTime = await rollups.GetAllTimeAsync(userId, cancellationToken);
-        var recent = await sessions.ListAsync(userId, SessionService.MaxListed, cancellationToken);
+        var seriesTask = SeriesAsync(userId, window, cancellationToken);
+        var allTimeTask = rollups.GetAllTimeAsync(userId, cancellationToken);
+        var recentTask = sessions.ListAsync(userId, SessionService.MaxListed, cancellationToken);
+        await Task.WhenAll(seriesTask, allTimeTask, recentTask);
+        return BuildPipeline(window, Total(await seriesTask), await allTimeTask, await recentTask);
+    }
+
+    private PipelineStatsDto BuildPipeline(StatsWindow window, Rollup total, Rollup allTime, IReadOnlyList<Session> recent)
+    {
         var running = recent.FirstOrDefault(s => s.IsRunning);
 
         return new PipelineStatsDto
@@ -205,4 +226,56 @@ public sealed partial class StatsQueryService
             RunningSessionSeconds = running?.Duration(time.GetUtcNow()).TotalSeconds
         };
     }
+
+    /// <summary>Loads all stat families for one window using a single rollup/event pass instead of querying storage per family.</summary>
+    public async Task<AllStatsBundle> AllBundleAsync(string userId, StatsWindow window, CancellationToken cancellationToken)
+    {
+        var seriesTask = SeriesAsync(userId, window, cancellationToken);
+        var rawTask = RawAsync(userId, window, cancellationToken);
+        var patternsTask = PatternsAsync(userId, window, cancellationToken);
+        var allTimeTask = rollups.GetAllTimeAsync(userId, cancellationToken);
+        var recentTask = sessions.ListAsync(userId, SessionService.MaxListed, cancellationToken);
+        await Task.WhenAll(seriesTask, rawTask, patternsTask, allTimeTask, recentTask);
+
+        var series = await seriesTask;
+        var total = Total(series);
+        var raw = await rawTask;
+        var objects = await BuildObjectsAsync(userId, window, total, cancellationToken);
+
+        return new AllStatsBundle(
+            BuildPresence(window, series, total),
+            BuildSpace(window, total),
+            objects,
+            await patternsTask,
+            BuildEnvironment(window, series, total, raw?.Events),
+            BuildPipeline(window, total, await allTimeTask, await recentTask),
+            raw);
+    }
+
+    /// <summary>Loads the stats and raw ticks/events a recap needs in one parallel storage pass.</summary>
+    public async Task<(PresenceStatsDto Presence, ObjectStatsDto Objects, EnvironmentStatsDto Environment, PatternStatsDto? Patterns, (List<Tick> Ticks, List<SceneEvent> Events)? Raw)> RecapBundleAsync(
+        string userId, StatsWindow window, bool includePatterns, CancellationToken cancellationToken)
+    {
+        var seriesTask = SeriesAsync(userId, window, cancellationToken);
+        var rawTask = RawAsync(userId, window, cancellationToken);
+        Task<PatternStatsDto?> patternsTask = includePatterns
+            ? PatternsAsync(userId, window, cancellationToken).ContinueWith<PatternStatsDto?>(static t => t.GetAwaiter().GetResult(), TaskContinuationOptions.ExecuteSynchronously)
+            : Task.FromResult<PatternStatsDto?>(null);
+        await Task.WhenAll(seriesTask, rawTask, patternsTask);
+
+        var series = await seriesTask;
+        var total = Total(series);
+        var raw = await rawTask;
+        var objects = await BuildObjectsAsync(userId, window, total, cancellationToken);
+        return (BuildPresence(window, series, total), objects, BuildEnvironment(window, series, total, raw?.Events), await patternsTask, raw);
+    }
 }
+
+public sealed record AllStatsBundle(
+    PresenceStatsDto Presence,
+    SpaceStatsDto Space,
+    ObjectStatsDto Objects,
+    PatternStatsDto Patterns,
+    EnvironmentStatsDto Environment,
+    PipelineStatsDto Pipeline,
+    (List<Tick> Ticks, List<SceneEvent> Events)? Raw);

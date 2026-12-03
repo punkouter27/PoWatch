@@ -62,7 +62,7 @@ internal static class RequestPipeline
         {
             var userId = CurrentUser.Id(ctx.User) ?? "anonymous";
             using (LogContext.PushProperty("UserId", userId))
-            using (app.Logger.BeginScope(new Dictionary<string, object> { ["UserId"] = userId }))
+            using (app.Logger.BeginScope("UserId:{UserId}", userId))
             {
                 await next(ctx);
             }

@@ -9,7 +9,7 @@
 (function () {
   'use strict';
 
-  const WORKER_URL = 'js/sensing/landmark-worker.js?task=body';
+  const WORKER_PATH = 'sensing/landmark-worker.js';
   const CAPTURE_WIDTH = 480;
   const EVERY_MS = 200;
   const SEND_EVERY_MS = 500;
@@ -160,7 +160,7 @@
     if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
     window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
-      .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()) }, [bitmap]))
+      .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'body' }, [bitmap]))
       .catch(() => { _busy = false; });
   }
 
@@ -168,7 +168,7 @@
     stop();
     if (!video) return;
     _video = video;
-    _worker = new Worker(WORKER_URL, { type: 'module' });
+    _worker = new Worker(window.powatchWorkerRpc.url(WORKER_PATH), { type: 'module' });
     _worker.onmessage = (event) => {
       _busy = false;
       const bodies = event.data?.bodies;
@@ -177,7 +177,6 @@
       if (event.data.error && !_warned) { _warned = true; console.warn('Body landmarks failed:', event.data.error); }
       if (event.data.aspect) _aspect = event.data.aspect;
       draw(bodies);
-      if (bodies.length > 0 && bodies[0].world) window.powatchPose3d?.update(bodies[0].world);
       follow(bodies);
       send();
     };

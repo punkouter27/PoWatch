@@ -1,4 +1,3 @@
-using PoWatch.Application.Contracts;
 using PoWatch.Application.Features.Regulars;
 using PoWatch.Domain.Models;
 using PoWatch.Shared.Models;
@@ -11,11 +10,12 @@ public sealed class PersonProfileAveragingTests
     private const string User = "u1";
     private static readonly List<float> Me = [1f, 0f, 0f, 0f];
     private static readonly List<float> Other = [0f, 1f, 0f, 0f];
+    private const string Thumb = "data:image/jpeg;base64,AAAA";
 
     [Fact]
     public async Task Beauty_and_age_are_the_mean_of_every_reading()
     {
-        var service = new PersonProfileService(new MemoryStore(), TimeProvider.System);
+        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
         await service.ObserveAsync(User, Reading(Me, beauty: 40, age: 30), TestContext.Current.CancellationToken);
         await service.ObserveAsync(User, Reading(Me, beauty: 50, age: 40), TestContext.Current.CancellationToken);
         await service.ObserveAsync(User, Reading(Me, beauty: 60, age: 50), TestContext.Current.CancellationToken);
@@ -30,11 +30,12 @@ public sealed class PersonProfileAveragingTests
     [Fact]
     public async Task A_reading_without_a_value_does_not_pull_its_mean_down()
     {
-        var service = new PersonProfileService(new MemoryStore(), TimeProvider.System);
+        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
         await service.ObserveAsync(User, new ObservePersonRequestDto
         {
             SessionId = Guid.NewGuid(),
             Descriptor = Me,
+            ThumbnailDataUrl = Thumb,
             Beauty = 60,
             AgeYears = 30,
             Mood = 80,
@@ -64,7 +65,7 @@ public sealed class PersonProfileAveragingTests
     [Fact]
     public async Task Merging_keeps_the_mean_over_both_peoples_readings()
     {
-        var service = new PersonProfileService(new MemoryStore(), TimeProvider.System);
+        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
         var a = (await service.ObserveAsync(User, Reading(Me, beauty: 30, age: 20), TestContext.Current.CancellationToken)).Person;
         var b = (await service.ObserveAsync(User, Reading(Other, beauty: 60, age: 50), TestContext.Current.CancellationToken)).Person;
         await service.ObserveAsync(User, Reading(Other, beauty: 90, age: 50), TestContext.Current.CancellationToken);
@@ -74,6 +75,55 @@ public sealed class PersonProfileAveragingTests
         Assert.NotNull(merged);
         Assert.Equal(60, merged.Stats.BeautyMean);   // (30 + 60 + 90) / 3
         Assert.Equal(40, merged.Stats.AgeMean);      // (20 + 50 + 50) / 3
+    }
+
+    [Fact]
+    public async Task Face_shape_and_emotion_are_the_most_common_reading_not_the_last()
+    {
+        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
+        foreach (var (shape, emotion) in new[] { ("Oval", "happy"), ("Oval", "happy"), ("Round", "neutral") })
+            await service.ObserveAsync(User, new ObservePersonRequestDto
+            {
+                SessionId = Guid.NewGuid(),
+                Descriptor = Me,
+                ThumbnailDataUrl = Thumb,
+                FaceShape = shape,
+                Emotion = emotion
+            }, TestContext.Current.CancellationToken);
+
+        var person = Assert.Single(await service.ListAsync(User, TestContext.Current.CancellationToken));
+        Assert.Equal("Oval", person.Stats.FaceShape);
+        Assert.Equal("happy", person.Stats.Emotion);
+    }
+
+    [Fact]
+    public async Task A_new_face_without_a_portrait_is_not_saved_as_a_blank_card()
+    {
+        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
+        await service.ObserveAsync(User, new ObservePersonRequestDto { SessionId = Guid.NewGuid(), Descriptor = Me },
+            TestContext.Current.CancellationToken);
+
+        Assert.Empty(await service.ListAsync(User, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Confirming_a_person_by_merging_teaches_the_matcher_their_other_look()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var service = new PersonProfileService(new MemoryPersonStore(), new MemoryPersonDayStore(), TimeProvider.System);
+        var me = (await service.ObserveAsync(User, Reading(Me, beauty: 50, age: 30), ct)).Person;
+        await service.RenameAsync(User, me.Id, "matt", ct);
+        // A look far from the first one (different light): the camera splits it off as someone new.
+        List<float> otherLight = [0.6f, 0.8f, 0f, 0f];
+        var split = (await service.ObserveAsync(User, Reading(otherLight, beauty: 50, age: 30), ct)).Person;
+        Assert.NotEqual(me.Id, split.Id);
+
+        await service.MergeAsync(User, split.Id, me.Id, ct);
+
+        // Seen in that light again, it is matt: nothing new to tag.
+        var again = await service.ObserveAsync(User, Reading([0.62f, 0.78f, 0f, 0f], beauty: 50, age: 30), ct);
+        Assert.False(again.IsNew);
+        Assert.Equal("matt", again.Person.DisplayName);
     }
 
     [Fact]
@@ -94,30 +144,8 @@ public sealed class PersonProfileAveragingTests
     {
         SessionId = Guid.NewGuid(),
         Descriptor = descriptor,
+        ThumbnailDataUrl = Thumb,
         Beauty = beauty,
         AgeYears = age
     };
-
-    private sealed class MemoryStore : IPersonProfileStore
-    {
-        private readonly Dictionary<string, PersonProfile> _rows = [];
-
-        public Task<IReadOnlyList<PersonProfile>> ListAsync(string userId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<PersonProfile>>([.. _rows.Values.Where(p => p.UserId == userId)]);
-
-        public Task<PersonProfile?> GetAsync(string userId, string personId, CancellationToken cancellationToken) =>
-            Task.FromResult(_rows.TryGetValue(personId, out var p) && p.UserId == userId ? p : null);
-
-        public Task UpsertAsync(PersonProfile profile, CancellationToken cancellationToken)
-        {
-            _rows[profile.Id] = profile;
-            return Task.CompletedTask;
-        }
-
-        public Task DeleteAsync(string userId, string personId, CancellationToken cancellationToken)
-        {
-            _rows.Remove(personId);
-            return Task.CompletedTask;
-        }
-    }
 }

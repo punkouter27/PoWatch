@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Hybrid;
 using PoWatch.Api.Features.Stats;
@@ -21,6 +22,7 @@ internal static class IngestEndpoints
                 IngestService service,
                 HybridCache cache,
                 IHubContext<StatsHub> hub,
+                TimeProvider time,
                 CancellationToken ct) =>
             {
 
@@ -43,7 +45,7 @@ internal static class IngestEndpoints
                     await cache.RemoveByTagAsync(StatsEndpoints.CacheTag(userId), ct);
                     await hub.NotifyStatsChangedAsync(userId, new StatsChangedDto
                     {
-                        AtUtc = DateTimeOffset.UtcNow,
+                        AtUtc = time.GetUtcNow(),
                         SessionId = id,
                         Ticks = batch.Ticks.Count,
                         Events = batch.Events.Count
@@ -61,6 +63,7 @@ internal static class IngestEndpoints
             .WithTags("Ingest")
             .RequireAuthorization()
             .WithName("IngestBatch")
+            .WithMetadata(new RequestSizeLimitAttribute(2 * 1024 * 1024))
             .WithSummary("Store a batch of ticks and scene events; a replayed batch key is stored but not re-counted.");
 
         return app;

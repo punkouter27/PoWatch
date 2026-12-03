@@ -14,19 +14,36 @@ public sealed class CookieJar(CookieContainer cookies, MobileConfig config)
 
     public async Task RestoreAsync()
     {
-        string? saved = await SecureStorage.Default.GetAsync(Key);
-        foreach (string pair in (saved ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        try
         {
-            int eq = pair.IndexOf('=', StringComparison.Ordinal);
-            if (eq > 0)
+            string? saved = await SecureStorage.Default.GetAsync(Key).ConfigureAwait(false);
+            foreach (string pair in (saved ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
-                cookies.Add(Base, new Cookie(pair[..eq], pair[(eq + 1)..]));
+                int eq = pair.IndexOf('=', StringComparison.Ordinal);
+                if (eq > 0)
+                {
+                    cookies.Add(Base, new Cookie(pair[..eq], pair[(eq + 1)..]));
+                }
             }
+        }
+        catch
+        {
+            // Android KeyStore can throw after backup restore or credential reset; start unauthenticated instead of crashing.
+            SecureStorage.Default.Remove(Key);
         }
     }
 
-    public Task SaveAsync()
-        => SecureStorage.Default.SetAsync(Key, string.Join('\n', cookies.GetCookies(Base).Select(c => $"{c.Name}={c.Value}")));
+    public async Task SaveAsync()
+    {
+        try
+        {
+            await SecureStorage.Default.SetAsync(Key, string.Join('\n', cookies.GetCookies(Base).Select(c => $"{c.Name}={c.Value}"))).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort persistence only.
+        }
+    }
 
     public void Clear()
     {

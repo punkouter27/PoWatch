@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using PoWatch.Application.Contracts;
 using PoWatch.Infrastructure.Runtime;
@@ -101,6 +102,7 @@ internal static class DiagEndpoints
             return Results.NoContent();
         })
         .WithName("ClientError")
+        .WithMetadata(new RequestSizeLimitAttribute(32_768))
         .WithSummary("Log an unhandled error a signed-in browser hit.")
         .Produces(StatusCodes.Status204NoContent);
 

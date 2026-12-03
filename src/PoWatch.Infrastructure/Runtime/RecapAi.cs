@@ -30,9 +30,6 @@ public static class RecapAi
         return services;
     }
 
-    /// <summary>How many model turns one request may spend calling tools.</summary>
-    public const int MaxToolRounds = 4;
-
     /// <summary>How long one answer about whether Ollama is up is trusted.</summary>
     public static readonly TimeSpan OllamaProbeTtl = TimeSpan.FromSeconds(30);
 
@@ -76,7 +73,6 @@ public static class RecapAi
                     _ => configuration["Ollama:Model"] ?? new OllamaOptions().Model
                 };
                 _clients.Add(id, new ChatClientBuilder(client)
-                    .UseFunctionInvocation(configure: f => f.MaximumIterationsPerRequest = MaxToolRounds)
                     .UseDistributedCache(configure: cache => cache.CacheKeyAdditionalValues = [id, model])
                     .Build(services));
                 _labels.Add(id, new AiModelDto(id, provider == AiProviderType.AzureOpenAi ? "Azure OpenAI" : id, model));
@@ -133,7 +129,8 @@ public static class RecapAi
             if (_ollamaModels is null) return false;
             try
             {
-                using var response = _probe.Send(new HttpRequestMessage(HttpMethod.Get, _ollamaModels));
+                using var request = new HttpRequestMessage(HttpMethod.Get, _ollamaModels);
+                using var response = _probe.Send(request);
                 if (!response.IsSuccessStatusCode) return false;
                 using var json = JsonDocument.Parse(response.Content.ReadAsStream());
                 return json.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array

@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-  const WORKER_URL = 'js/sensing/landmark-worker.js?task=face';
+  const WORKER_PATH = 'sensing/landmark-worker.js';
   const CAPTURE_WIDTH = 480;
   const EVERY_MS = 200;
   const SEND_EVERY_MS = 500;
@@ -389,7 +389,7 @@
     if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
     window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
-      .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()) }, [bitmap]))
+      .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'face' }, [bitmap]))
       .catch(() => { _busy = false; });
   }
 
@@ -397,7 +397,7 @@
     stop();
     if (!video) return;
     _video = video;
-    _worker = new Worker(WORKER_URL, { type: 'module' });
+    _worker = new Worker(window.powatchWorkerRpc.url(WORKER_PATH), { type: 'module' });
     _worker.onmessage = (event) => {
       _busy = false;
       const faces = event.data?.faces;

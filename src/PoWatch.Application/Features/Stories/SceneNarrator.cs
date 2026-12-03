@@ -17,12 +17,6 @@ public static class SceneNarrator
     /// <summary>A long day keeps its busiest beats, still told in order.</summary>
     private const int MaxBeats = 6;
 
-    // Things that come and go on their own; anything else (a cup, a chair) is simply in view.
-    private static readonly HashSet<string> Movers = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "person", "dog", "cat", "bird", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe"
-    };
-
     /// <summary>The story of <paramref name="events"/>, or null when nothing happened worth telling.</summary>
     /// <param name="names">Regular id → the name it goes by, for tracks that were recognised.</param>
     public static string? Tell(IEnumerable<SceneEvent> events, TimeZoneInfo zone, IReadOnlyDictionary<string, string> names)
@@ -166,7 +160,7 @@ public static class SceneNarrator
         if (Posture(ordered) is { } posture) sentences.Add(posture);
 
         // Company: the most in view at once, and the longest stay.
-        var together = ordered.Max(t => t.Classes.Where(c => Movers.Contains(c.Key)).Sum(c => c.Value.Max));
+        var together = ordered.Max(t => t.Classes.Where(c => EntityClasses.IsPresence(c.Key)).Sum(c => c.Value.Max));
         if (together >= 2) sentences.Add($"At the busiest, {Count(together)} were in view together.");
         var stay = events.Where(e => e.Kind == SceneEventKind.TrackExit && IsMover(e) && e.DwellSeconds is > 60).MaxBy(e => e.DwellSeconds);
         if (stay is not null)
@@ -288,7 +282,7 @@ public static class SceneNarrator
         _ => false
     };
 
-    private static bool IsMover(SceneEvent e) => Movers.Contains(e.Class ?? string.Empty);
+    private static bool IsMover(SceneEvent e) => e.Class is { Length: > 0 } name && EntityClasses.IsPresence(name);
 
     /// <summary>The beat's recognised sounds, each once, as a phrase: "a dog barking", "music".</summary>
     private static List<string> Sounds(IEnumerable<SceneEvent> beat) =>

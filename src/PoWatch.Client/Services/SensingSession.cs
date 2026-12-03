@@ -252,7 +252,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         _vlm = new VlmScheduler(time);
         _highlights = new HighlightRules(time);
         _sitting = new SittingStreak(TimeSpan.FromMinutes(SitNudgeMinutes));
-        StartAutonomy();
         _observing.Clear();
         _inFrame = null;
         _scene = demo ? new SyntheticScene() : null;
@@ -405,7 +404,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         StopDesk();
         await js.TryInvokeVoidAsync("powatchBodies.stop");
         StopBodies();
-        StopAutonomy();
         await js.TryInvokeVoidAsync("powatchDetector.stop");
         if (s_detecting == this) s_detecting = null;
         if (_scene is null) await js.TryInvokeVoidAsync("powatchInference.stopMonitor");

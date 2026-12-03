@@ -128,7 +128,6 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
         Assert.Equal("Degraded", weather.Status);
         Assert.Contains("500", weather.Problem);
         Assert.Equal("Degraded", report.Status);
-        await ((IAsyncLifetime)failing).DisposeAsync();
     }
 
     [DockerFact]

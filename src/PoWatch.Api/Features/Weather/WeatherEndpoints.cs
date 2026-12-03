@@ -11,7 +11,10 @@ internal static class WeatherEndpoints
         var group = app.MapGroup("/api").WithTags("Weather").RequireAuthorization();
 
         group.MapGet("/places", async (string? q, WeatherService weather, CancellationToken ct) =>
-                Results.Ok(await weather.SearchAsync(q ?? string.Empty, ct)))
+            {
+                var query = q is { Length: > 100 } ? q[..100] : (q ?? string.Empty);
+                return Results.Ok(await weather.SearchAsync(query, ct));
+            })
             .WithName("SearchPlaces")
             .WithSummary("Places matching a name, for picking where the weather comes from.");
 

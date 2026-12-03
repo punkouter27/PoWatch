@@ -71,11 +71,13 @@ public static class AuthenticationSetup
         if (oidcConfigured)
         {
             var allowedTenants = azureAd.GetSection("AllowedTenants").Get<string[]>() ?? [];
-            var allowAnyTenant = !bool.TryParse(azureAd["AllowAnyTenant"], out var explicitAllowAny) || explicitAllowAny;
+            var allowAnyTenant = bool.TryParse(azureAd["AllowAnyTenant"], out var explicitAllowAny)
+                ? explicitAllowAny
+                : !builder.Environment.IsProduction();
             var instance = (azureAd["Instance"] ?? "https://login.microsoftonline.com/").TrimEnd('/');
             var tenant = azureAd["TenantId"] ?? "common"; // /common accepts work/school + personal accounts
-            if (allowedTenants.Length == 0 && builder.Environment.IsProduction())
-                Serilog.Log.Error("AzureAd:AllowedTenants is empty in Production: set AzureAd:AllowedTenants (or AzureAd:AllowAnyTenant=false to fail closed) so arbitrary Microsoft accounts cannot allocate partitions.");
+            if (allowedTenants.Length == 0 && !allowAnyTenant && builder.Environment.IsProduction())
+                Serilog.Log.Error("AzureAd:AllowedTenants is empty in Production and AllowAnyTenant is false: configure AzureAd:AllowedTenants (or explicitly set AzureAd:AllowAnyTenant=true) to permit sign-ins.");
 
             auth.AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
             {
@@ -171,6 +173,15 @@ public static class AuthenticationSetup
 
     private static string ValidateAllowedTenantIssuer(string issuer, string[] allowedTenants, bool allowAnyTenant)
     {
+        if (!Uri.TryCreate(issuer, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || (!string.Equals(uri.Host, "login.microsoftonline.com", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(uri.Host, "sts.windows.net", StringComparison.OrdinalIgnoreCase))
+            || uri.Segments.Length <= 1)
+        {
+            throw new SecurityTokenInvalidIssuerException($"Issuer '{issuer}' is not a valid Microsoft Entra HTTPS issuer.");
+        }
+
         if (allowedTenants.Length == 0)
         {
             if (allowAnyTenant) return issuer;
@@ -179,9 +190,7 @@ public static class AuthenticationSetup
 
         // The tenant is the issuer's first path segment (https://login.microsoftonline.com/{tid}/v2.0).
         // Compare it whole: a substring match would also accept a tenant id that merely contains an allowed one.
-        var tenantId = Uri.TryCreate(issuer, UriKind.Absolute, out var uri) && uri.Segments.Length > 1
-            ? uri.Segments[1].Trim('/')
-            : null;
+        var tenantId = uri.Segments[1].Trim('/');
         if (allowedTenants.Contains(tenantId, StringComparer.OrdinalIgnoreCase))
             return issuer;
 

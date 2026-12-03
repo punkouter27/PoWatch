@@ -3,25 +3,11 @@
 <li class="moment @(Lit ? "is-now" : null)" data-test="moment-line" data-kind="@Entry.Kind">
     @if (Jump)
     {
-        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain moment-jump" data-replay-jump="@Entry.AtUtc.ToUnixTimeMilliseconds()" title="@($"Replay from {Time}")">
-            <time class="num">@Time</time>
-            <span class="moment-tag"><span aria-hidden="true">@Icon</span> @Entry.Tag</span>
-            <span class="moment-text">@Entry.Sentence</span>
-            @if (RepeatCount > 1)
-            {
-                <span class="moment-repeat" title="@($"Repeated {RepeatCount} times")">×@RepeatCount</span>
-            }
-        </RadzenButton>
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain moment-jump" data-replay-jump="@Entry.AtUtc.ToUnixTimeMilliseconds()" title="@($"Replay from {Time}")">@RowBody</RadzenButton>
     }
     else
     {
-        <time class="num">@Time</time>
-        <span class="moment-tag"><span aria-hidden="true">@Icon</span> @Entry.Tag</span>
-        <span class="moment-text">@Entry.Sentence</span>
-        @if (RepeatCount > 1)
-        {
-            <span class="moment-repeat" title="@($"Repeated {RepeatCount} times")">×@RepeatCount</span>
-        }
+        @RowBody
     }
     @if (Entry.ImageUrl is { } url)
     {
@@ -32,6 +18,15 @@
 </li>
 
 @code {
+    private RenderFragment RowBody => @<text>
+        <time class="num">@Time</time>
+        <span class="moment-tag"><span aria-hidden="true">@Icon</span> @Entry.Tag</span>
+        <span class="moment-text">@Entry.Sentence</span>
+        @if (RepeatCount > 1)
+        {
+            <span class="moment-repeat" title="@($"Repeated {RepeatCount} times")">×@RepeatCount</span>
+        }
+    </text>;
     [Parameter, EditorRequired] public TimelineEntry Entry { get; set; } = default!;
 
     /// <summary>A button that moves the surrounding replay's playhead to this line.</summary>

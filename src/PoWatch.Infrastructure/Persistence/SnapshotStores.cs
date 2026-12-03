@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Sas;
@@ -50,9 +51,6 @@ public sealed class AzureSnapshotStore(AzureStorageClients clients, IOptions<Azu
     private async Task<Uri> SignAsync(BlobClient blob, BlobSasPermissions permissions, TimeSpan lifetime, CancellationToken cancellationToken)
     {
         var expiresOn = DateTimeOffset.UtcNow.Add(lifetime);
-        if (blob.CanGenerateSasUri) return blob.GenerateSasUri(permissions, expiresOn);
-
-        var key = await DelegationKeyAsync(expiresOn, cancellationToken);
         var sas = new BlobSasBuilder(permissions, expiresOn)
         {
             BlobContainerName = blob.BlobContainerName,
@@ -60,6 +58,14 @@ public sealed class AzureSnapshotStore(AzureStorageClients clients, IOptions<Azu
             Resource = "b",
             StartsOn = DateTimeOffset.UtcNow - ClockSkew
         };
+        if (permissions == BlobSasPermissions.Read)
+        {
+            sas.ContentType = "image/jpeg";
+            sas.ContentDisposition = "inline";
+        }
+        if (blob.CanGenerateSasUri) return blob.GenerateSasUri(sas);
+
+        var key = await DelegationKeyAsync(expiresOn, cancellationToken);
         return new BlobUriBuilder(blob.Uri) { Sas = sas.ToSasQueryParameters(key, _service.AccountName) }.ToUri();
     }
 
@@ -91,9 +97,13 @@ public sealed class AzureSnapshotStore(AzureStorageClients clients, IOptions<Azu
 
     internal static string Prefix(string userId) => $"{StatsEntityMapper.UserKey(userId)}/";
 
-    internal static bool IsOwnedBy(string userId, string path) =>
-        !string.IsNullOrWhiteSpace(path)
-        && path.StartsWith(Prefix(userId), StringComparison.Ordinal)
-        && !path.Contains("..", StringComparison.Ordinal)
-        && path.EndsWith(".jpg", StringComparison.Ordinal);
+    private static readonly Regex RelativeSnapshotPath = new(@"^\d{8}/[0-9a-f]{32}\.jpg$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    internal static bool IsOwnedBy(string userId, string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var prefix = Prefix(userId);
+        return path.StartsWith(prefix, StringComparison.Ordinal)
+            && RelativeSnapshotPath.IsMatch(path[prefix.Length..]);
+    }
 }

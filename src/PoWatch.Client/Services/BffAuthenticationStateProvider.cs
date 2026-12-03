@@ -11,8 +11,27 @@ namespace PoWatch.Client.Services;
 /// </summary>
 internal sealed class BffAuthenticationStateProvider(HttpClient http, IJSRuntime js) : AuthenticationStateProvider
 {
-    private const string LastUserKey = "powatch:user";
+    internal const string LastUserKey = "powatch:user";
     private static readonly AuthenticationState Anonymous = new(new ClaimsPrincipal(new ClaimsIdentity()));
+
+    /// <summary>Stops any running session, clears cached user identity, logs out via BFF, and reloads to /login.</summary>
+    internal static async Task SignOutAsync(SensingSession sensing, PoWatchApiClient api, IJSRuntime js, Microsoft.AspNetCore.Components.NavigationManager navigation)
+    {
+        try
+        {
+            if (sensing.IsRunning) await sensing.StopAsync();
+            await api.LogoutAsync();
+        }
+        catch (HttpRequestException)
+        {
+            // The cookie may already be gone; clearing cached state and reloading settles it either way.
+        }
+        finally
+        {
+            await js.TryInvokeVoidAsync("localStorage.removeItem", LastUserKey);
+            navigation.NavigateTo("login", forceLoad: true);
+        }
+    }
 
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
     {

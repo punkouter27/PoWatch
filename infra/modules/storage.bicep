@@ -17,6 +17,8 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   kind: 'StorageV2'
   properties: {
     allowSharedKeyAccess: false   // Managed Identity only — no storage keys
+    allowBlobPublicAccess: false
+    defaultToOAuthAuthentication: true
     supportsHttpsTrafficOnly: true
     minimumTlsVersion: 'TLS1_2'
   }
@@ -50,10 +52,18 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
   }
 }
 
-// Blob container for significant-event images
-resource imageContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+// Blob containers used by PoWatch (snapshots and shared Data Protection keyring)
+resource snapshotsContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
   parent: blobService
-  name: 'significant-images'
+  name: 'snapshots'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+resource dataProtectionContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'dataprotection-keys'
   properties: {
     publicAccess: 'None'
   }

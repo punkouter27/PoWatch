@@ -124,11 +124,15 @@ public sealed record Tick
         if (PresenceGrid.Count is not (0 or SpatialGrid.Cells) || PresenceGrid.Any(v => v < 0 || float.IsNaN(v)))
             errors.Add($"{nameof(PresenceGrid)} must be empty or {SpatialGrid.Cells} non-negative values.");
 
+        if (Classes.Count > 100)
+            errors.Add($"{nameof(Classes)} holds at most 100 classes per tick.");
         foreach (var (name, count) in Classes)
         {
-            if (string.IsNullOrWhiteSpace(name) || count.Max < 0 || count.Mean < 0 || count.Mean > count.Max)
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 64 || count.Max < 0 || count.Mean < 0 || count.Mean > count.Max)
                 errors.Add($"Class '{name}' has an invalid count.");
         }
+        if (ActiveTrackIds.Count > 200 || ActiveTrackIds.Any(id => string.IsNullOrWhiteSpace(id) || id.Length > 64))
+            errors.Add($"{nameof(ActiveTrackIds)} holds at most 200 track IDs (≤ 64 chars each).");
 
         return errors;
     }

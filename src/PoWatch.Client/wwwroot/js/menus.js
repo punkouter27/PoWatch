@@ -60,7 +60,12 @@
         renderPalette(0);
         palette.showModal(); // runPalette closed it
         let found = [];
-        try { found = (await window.powatchCaptionIndex?.search(query)) ?? []; } catch { found = null; }
+        try {
+            if (!window.powatchCaptionIndex && window.powatchLoader) {
+                await window.powatchLoader.ensure(['js/caption-index.js']);
+            }
+            found = (await window.powatchCaptionIndex?.search(query)) ?? [];
+        } catch { found = null; }
         if (!palette.open || !results) return;
         results = found === null
             ? [{ label: 'Caption search is unavailable in this browser', hint: '', run: () => { } }]
@@ -82,7 +87,7 @@
         const raw = palette.querySelector('input').value.trim();
         const query = raw.toLowerCase();
         const found = commands().filter((c) => c.label.toLowerCase().includes(query));
-        if (raw.length >= 3 && window.powatchCaptionIndex) {
+        if (raw.length >= 3 && (window.powatchCaptionIndex || window.powatchLoader)) {
             found.push({ label: `Search captions: “${raw}”`, hint: 'by meaning', run: () => searchCaptions(raw) });
         }
         return found;

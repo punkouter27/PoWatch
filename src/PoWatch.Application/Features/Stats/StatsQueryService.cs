@@ -46,7 +46,16 @@ public sealed partial class StatsQueryService(IRollupStore rollups, ISensingLog 
     public static bool TryParseRange(string? value, out StatsRange range) =>
         RangeNames.TryGetValue(value ?? "today", out range);
 
-    public static string RangeName(StatsRange range) => RangeNames.First(kv => kv.Value == range).Key;
+    public static string RangeName(StatsRange range) => range switch
+    {
+        StatsRange.Session => "session",
+        StatsRange.Today => "today",
+        StatsRange.Week => "7d",
+        StatsRange.Month => "30d",
+        StatsRange.All => "all",
+        StatsRange.Day => "day",
+        _ => "today"
+    };
 
     /// <summary>
     /// Null when the range is <see cref="StatsRange.Session"/> and the session is not the user's, or
@@ -81,7 +90,7 @@ public sealed partial class StatsQueryService(IRollupStore rollups, ISensingLog 
     private Task<IReadOnlyList<Rollup>> SeriesAsync(string userId, StatsWindow window, CancellationToken cancellationToken) =>
         rollups.GetRangeAsync(userId, window.Grain, window.FromUtc, window.ToUtc, cancellationToken);
 
-    private static Rollup Total(IEnumerable<Rollup> series) => series.Aggregate(Rollup.Empty, Rollup.Merge);
+    private static Rollup Total(IEnumerable<Rollup> series) => Rollup.MergeAll(series);
 
     private static AnomalyDto Anomaly(Anomaly a) => new()
     {

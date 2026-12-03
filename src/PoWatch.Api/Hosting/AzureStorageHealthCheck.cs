@@ -23,7 +23,7 @@ public sealed class AzureStorageHealthCheck(AzureStorageClients clients) : IHeal
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy($"Azure Table Storage is unreachable: {ex.GetType().Name} — {ex.Message}", ex);
+            return HealthCheckResult.Unhealthy($"Azure Table Storage is unreachable ({ex.GetType().Name}).", ex);
         }
     }
 }

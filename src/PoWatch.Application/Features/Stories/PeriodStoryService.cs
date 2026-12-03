@@ -38,21 +38,29 @@ public sealed class PeriodStoryService(
 
         var names = (await regulars.ListAsync(userId, cancellationToken)).ToDictionary(r => r.Id, r => r.DisplayName);
         var inPeriod = await sessions.ListBetweenAsync(userId, LocalDay.Window(from, zone).StartUtc, LocalDay.Window(to, zone).EndUtc, cancellationToken);
+        var closed = inPeriod.Where(s => !s.IsRunning).ToList();
+        var storyResults = await Task.WhenAll(closed.Select(async s => (Session: s, Story: await stories.GetStoryAsync(userId, s.Id, cancellationToken))));
         var told = new Dictionary<DateOnly, List<string>>();
-        foreach (var session in inPeriod.Where(s => !s.IsRunning))
+        foreach (var (session, story) in storyResults)
         {
-            if (await stories.GetStoryAsync(userId, session.Id, cancellationToken) is not { } story || story.Text == TemplateRecap.NothingObserved) continue;
+            if (story is null || story.Text == TemplateRecap.NothingObserved) continue;
             var day = LocalDay.Of(session.StartedUtc, zone);
             if (day < from || day > to) continue;
             (told.TryGetValue(day, out var list) ? list : told[day] = []).Add(story.Text);
         }
+
+        var missingDays = new List<DateOnly>();
+        for (var day = from; day <= to; day = day.AddDays(1))
+            if (!told.ContainsKey(day)) missingDays.Add(day);
+        var eventResults = await Task.WhenAll(missingDays.Select(async d => (Day: d, Events: await sensingLog.GetEventsAsync(userId, d, cancellationToken))));
+        var eventsByDay = eventResults.ToDictionary(x => x.Day, x => x.Events);
 
         var days = new List<DayStoryDto>();
         for (var day = from; day <= to; day = day.AddDays(1))
         {
             var text = told.TryGetValue(day, out var list)
                 ? string.Join(' ', list)
-                : SceneNarrator.Tell(await sensingLog.GetEventsAsync(userId, day, cancellationToken), zone, names);
+                : SceneNarrator.Tell(eventsByDay[day], zone, names);
             if (!string.IsNullOrWhiteSpace(text)) days.Add(new DayStoryDto { Date = day, Text = text.Replace("\n\n", " ", StringComparison.Ordinal) });
         }
 

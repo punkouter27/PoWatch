@@ -49,21 +49,24 @@
         </ChildContent>
     </TerminalPanel>
 
-    <details class="journal-explore" data-test="journal-explore">
+    <details class="journal-explore" data-test="journal-explore" @ontoggle="OnExploreToggle">
         <summary>Explore patterns · year overview</summary>
-        <TerminalPanel Title="The year" Test="history-calendar">
-            <Aside>@(Patterns?.Calendar.Count ?? 0) DAYS</Aside>
-            <ChildContent>
-                <HeatGrid Values="@_calendarCells" Columns="53" Rows="7" Label="Daily occupancy over the last year"
-                          Selected="@CellFor(Day)" OnCellClick="@(i => Open(DayFor(i)))"
-                          CellTitle="@((i, v) => CellLabel(i, v))" />
-                @if (Weather?.Insight is { } insight)
-                {
-                    <p class="history-insight" data-test="weather-insight">@insight.Sentence</p>
-                }
-            </ChildContent>
-        </TerminalPanel>
-        <PatternsTab Query="@PatternsQuery" />
+        @if (_exploreOpened)
+        {
+            <TerminalPanel Title="The year" Test="history-calendar">
+                <Aside>@(Patterns?.Calendar.Count ?? 0) DAYS</Aside>
+                <ChildContent>
+                    <HeatGrid Values="@_calendarCells" Columns="53" Rows="7" Label="Daily occupancy over the last year"
+                              Selected="@CellFor(Day)" OnCellClick="@(i => Open(DayFor(i)))"
+                              CellTitle="@((i, v) => CellLabel(i, v))" />
+                    @if (Weather?.Insight is { } insight)
+                    {
+                        <p class="history-insight" data-test="weather-insight">@insight.Sentence</p>
+                    }
+                </ChildContent>
+            </TerminalPanel>
+            <PatternsTab Query="@PatternsQuery" InitialPatterns="@Patterns" />
+        }
     </details>
 </div>
 
@@ -96,6 +99,7 @@
     private static DateOnly CalendarStart => Today.AddDays(-(52 * 7) - (int)Today.DayOfWeek);
 
     private int _take = Page;
+    private bool _exploreOpened;
     private IReadOnlyList<SessionDto>? _sessions;
     private List<(DateOnly Day, List<SessionDto> Sessions)> _days = [];
     private PatternStatsDto? _calendarFor;
@@ -131,6 +135,8 @@
         _take = Math.Min(MaxTake, _take + Page);
         await LoadSessionsAsync();
     }
+
+    private void OnExploreToggle() => _exploreOpened = true;
 
     private void Open(DateOnly? day)
     {

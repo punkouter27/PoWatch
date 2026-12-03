@@ -29,9 +29,6 @@
             <div class="term-stats">
                 <StatCell Label="CPU load" Value="@_snapshot.CpuLoadPercent.ToString("0", CultureInfo.InvariantCulture)" Unit="%" />
                 <StatCell Label="Memory" Value="@_snapshot.MemoryMb.ToString("0.0", CultureInfo.InvariantCulture)" Unit="MB" />
-                <StatCell Label="Storage" Value="@FriendlyStorageLabel(_snapshot.StorageConnectionStatus)" />
-                <StatCell Label="Endpoint" Value="@FriendlyEndpointLabel(_snapshot.MaskedEndpoint)" />
-                <StatCell Label="API key" Value="@FriendlyKeyLabel(_snapshot.MaskedApiKey)" />
                 <StatCell Label="Captured" Value="@DisplayText.RelativeTime(_snapshot.CapturedAtUtc)" />
             </div>
         }
@@ -159,25 +156,6 @@
 
     private async Task RefreshInferenceDiagnosticsAsync() =>
         _inference = await JS.TryInvokeAsync<InferenceDiagnosticsDto>("powatchInference.getInferenceDiagnostics");
-
-    // The raw values are dev-only labels (Azurite is a local emulator; masked endpoint / key rows
-    // are for screenshots). Translate them into plain words without losing the status signal.
-    private static string FriendlyStorageLabel(string? status)
-    {
-        if (string.IsNullOrWhiteSpace(status)) return "Not connected";
-        var s = status.Trim();
-        if (s.Contains("azurite", StringComparison.OrdinalIgnoreCase)) return "Local emulator";
-        if (s.Contains("ok", StringComparison.OrdinalIgnoreCase)) return "Connected";
-        if (s.Contains("error", StringComparison.OrdinalIgnoreCase) || s.Contains("fail", StringComparison.OrdinalIgnoreCase))
-            return "Problem";
-        return s;
-    }
-
-    private static string FriendlyEndpointLabel(string? raw) => string.IsNullOrWhiteSpace(raw) ? "Platform" : "Hidden";
-
-    // The DEV… prefix marks a development-environment credential — don't surface it on a kiosk.
-    private static string FriendlyKeyLabel(string? raw) =>
-        string.IsNullOrWhiteSpace(raw) ? "Platform" : raw.StartsWith("DEV", StringComparison.OrdinalIgnoreCase) ? "Dev key" : "Configured";
 
     private sealed class InferenceDiagnosticsDto
     {

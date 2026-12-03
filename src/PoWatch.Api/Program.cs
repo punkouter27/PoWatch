@@ -93,10 +93,17 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, CurrentUserIdProvider>();
 
 // Honor X-Forwarded-For / X-Forwarded-Proto from Azure App Service's reverse proxy so rate limiting
-// partitions by the real client IP and HTTPS scheme detection stays accurate.
+// partitions by the real client IP and HTTPS scheme detection stays accurate. ForwardLimit = 1
+// prevents clients from spoofing outer X-Forwarded-For hops past the App Service ARR frontend.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    if (!builder.Environment.IsDevelopment())
+    {
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    }
 });
 
 // Global ProblemDetails middleware
