@@ -16,7 +16,7 @@ public static class StoryLinks
     /// <summary>The day a session started on, in this browser's zone.</summary>
     public static string DayOf(SessionDto session) => Day(DateOnly.FromDateTime(session.StartedUtc.ToLocalTime().DateTime));
 
-    /// <summary>The story of the week or month ("week" or "month") holding <paramref name="day"/>, or the current one.</summary>
+    /// <summary>The story of the week, month or year ("week", "month" or "year") holding <paramref name="day"/>, or the current one.</summary>
     public static string Period(string kind, DateOnly? day = null) => $"journal?view={kind}{(day is { } d ? $"&date={Key(d)}" : null)}";
 
     private static string Key(DateOnly day) => DisplayText.DayKey(day);

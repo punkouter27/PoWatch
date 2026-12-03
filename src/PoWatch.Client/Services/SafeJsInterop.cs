@@ -21,6 +21,7 @@ public static class SafeJsInterop
     {
         ["powatchPose3d"] = ["js/pose-3d.js"],
         ["powatchCloth"] = ["js/posture-cloth.js"],
+        ["powatchStageGl"] = ["js/stage-gl.js"],
         ["powatchLocalAi"] = ["js/local-ai.js"],
         ["powatchTts"] = ["js/tts.js"],
         ["powatchReplay"] = ["js/heat-gl.js", "js/replay.js"],

@@ -168,13 +168,16 @@ public sealed partial class SensingSession
         Notify();
     }
 
-    /// <summary>A soft blip from the side of the frame it entered on, and an alert for any watch rule it matches.</summary>
+    /// <summary>A soft blip (or procedural bioacoustic animal call for tracked pets/wildlife) from the side of the frame it entered on, plus an alert for any watch rule it matches.</summary>
     private void Announce(TrackEntered track)
     {
         if (!CentroidTracker.IsPresence(track.Label)) return;
         var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
-        // The room's motion is the impact: an entrance in a busy scene lands harder than one in a quiet one.
-        Cue("enter", pan, energy: Math.Min(1, Live.Motion * 4));
+        var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
+        // Tracked animal agents get their own procedural formant vocalization; people keep the soft entry blip.
+        var isAnimal = !string.Equals(track.Label, "person", StringComparison.OrdinalIgnoreCase);
+        var cueName = isAnimal ? $"animal:{track.Label.ToLowerInvariant()}" : "enter";
+        Cue(cueName, pan, depth: isAnimal ? 0.25 : 0, energy: energy);
         // A regular is worth seeing, not just hearing: one small burst where they came in.
         if (Live.RegularFor(track.TrackId) is not null) _ = js.TryInvokeVoidAsync("powatchFx.burst", pan);
 
@@ -294,7 +297,13 @@ public sealed partial class SensingSession
         var sound = _scene.Hear(now);
         _batcher.AddSound(now, sound.Level, sound.Level);
         if (sound.Speech is { } said) AddHeard(now, said);
-        if (sound.Sound is { } label) AddSound(now, label, 0.8);
+        if (sound.Sound is { } label)
+        {
+            AddSound(now, label, 0.8);
+            // In synthetic demo mode (no live mic), synthesize the matching procedural animal cue.
+            if (CentroidTracker.IsPresence(label) && !string.Equals(label, "person", StringComparison.OrdinalIgnoreCase))
+                Cue($"animal:{label.ToLowerInvariant()}", pan: 0.35, depth: 0.25, energy: Math.Clamp(sound.Level, 0.3, 1.0));
+        }
         if (_demoStep++ % 4 == 0) AddDetections(now, frame.Detections);
         if (frame.Caption is { } caption)
         {

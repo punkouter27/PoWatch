@@ -19,6 +19,7 @@
                 <RadzenSelectBarItem Text="Day" Value="@("day")" />
                 <RadzenSelectBarItem Text="Week" Value="@("week")" />
                 <RadzenSelectBarItem Text="Month" Value="@("month")" />
+                <RadzenSelectBarItem Text="Year" Value="@("year")" />
             </Items>
         </RadzenSelectBar>
         <span class="history-nav">
@@ -44,6 +45,7 @@
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
     private bool AtCurrentPeriod => Kind switch
     {
+        "year" => Day.Year >= Today.Year,
         "month" => Day.Year == Today.Year && Day.Month == Today.Month,
         "week" => Day.AddDays(6 - (((int)Day.DayOfWeek + 6) % 7)) >= Today,
         _ => Day >= Today
@@ -53,6 +55,7 @@
     private void Go(DateOnly day) => Navigation.NavigateTo(Kind is null ? StoryLinks.Day(day) : StoryLinks.Period(Kind, day));
     private void Move(int step) => Go(Kind switch
     {
+        "year" => Day.AddYears(step) > Today ? Today : Day.AddYears(step),
         "month" => Day.AddMonths(step) > Today ? Today : Day.AddMonths(step),
         "week" => Day.AddDays(step * 7) > Today ? Today : Day.AddDays(step * 7),
         _ => Day.AddDays(step) > Today ? Today : Day.AddDays(step)

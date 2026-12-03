@@ -22,7 +22,7 @@
                         @if (Sensing.Listening && L.AudioStatus == "listening")
                         {
                             <div class="mic-level" title="Live microphone level" aria-hidden="true">
-                                <span style="width: @((int)Math.Round(L.SoundLevel * 100))%"></span>
+                                <span style="transform: scaleX(@Math.Clamp(L.SoundLevel, 0, 1).ToString("0.###", CultureInfo.InvariantCulture))"></span>
                             </div>
                         }
                     </div>

@@ -143,6 +143,7 @@
    while loading, holds green on WebGPU and amber on the CPU, and the chip glows once when it comes up. */
 .model-load {
     --model-tone: var(--term-muted);
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -161,15 +162,19 @@
 .model-load--idle .model-load-dot { background: none; border: 1px solid var(--model-tone); }
 .model-load--loading .model-load-dot { animation: model-pulse 1s ease-in-out infinite; }
 .model-load-bar { position: relative; width: 64px; height: 4px; flex: none; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--term-accent) 18%, transparent); }
-.model-load-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--term-accent); transition: width 0.4s ease-out; }
-.model-load--fresh { animation: model-fresh 1.6s ease-out 1; }
-@keyframes model-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
-@keyframes model-fresh {
-    from { border-color: var(--model-tone); box-shadow: 0 0 0 0 color-mix(in srgb, var(--model-tone) 70%, transparent); background: color-mix(in srgb, var(--model-tone) 22%, transparent); }
-    to { border-color: transparent; box-shadow: 0 0 0 8px transparent; background: transparent; }
+.model-load-bar > span { position: absolute; inset: 0; width: 100%; background: var(--term-accent); transform-origin: left center; transition: transform 320ms var(--spring-soft); will-change: transform; }
+.model-load--fresh::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    border: 1.5px solid var(--model-tone);
+    pointer-events: none;
+    animation: po-ring-flash 1.4s ease-out 1 both;
 }
+@keyframes model-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
 @media (prefers-reduced-motion: reduce) {
-    .model-load--loading .model-load-dot, .model-load--fresh { animation: none; }
+    .model-load--loading .model-load-dot, .model-load--fresh::after { animation: none; }
     .model-load--fresh { border-color: var(--model-tone); }
     .model-load-bar > span { transition: none; }
 }
@@ -238,6 +243,7 @@
 /* The spacer takes the free width, keeping the brand/nav/session left and controls/account right. */
 .term-header-spacer { flex: 1 1 auto; min-width: 0; }
 .term-header .po-header__actions { gap: 6px; }
+.term-header .po-header__email > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .term-header .session-health { font-size: 11px; white-space: nowrap; }
 .term-header .panels-menu > summary { white-space: nowrap; }
 .term-header .rz-button:not(.pw-plain) { min-height: 30px; padding: 0 10px; font-size: 11px; flex: none; }
@@ -546,8 +552,11 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 6px;
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-        background: color-mix(in srgb, var(--term-surface) 94%, transparent);
+        background: var(--term-glass);
+        -webkit-backdrop-filter: var(--term-glass-blur);
+        backdrop-filter: var(--term-glass-blur);
         border-top: 1px solid var(--term-line);
+        box-shadow: inset 0 1px 0 var(--term-glass-rim);
     }
     .term-body { padding: 8px 8px calc(8px + var(--term-bottom-bar)); }
     .term-drawer { width: 100vw; }

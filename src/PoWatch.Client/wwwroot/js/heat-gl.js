@@ -1,8 +1,9 @@
-// The replay's motion grid as a WebGL2 fragment shader: the 16×9 grid is one small texture,
-// sampled bilinearly (LINEAR filtering) so cells blend into each other, with a soft two-ring glow
-// around hot spots, faint cell lines and scanlines on top — a thermal-camera look. Values ease toward each new frame, so the picture flows instead of stepping four times a
-// second. Honours prefers-reduced-motion (no easing, no shimmer). draw() returns false when WebGL2
-// is unavailable and the page falls back to the plain grid.
+// The replay's motion grid as a single-pass WebGL2 fragment shader: the 16x9 grid is uploaded as a
+// tiny R8 texture, bilinearly smoothed with analytic curl-gradient fluid advection, bounded two-ring
+// thermal glow, volumetric rising heat-wisps, and physically plausible Fresnel glass refraction.
+// Strictly bounded instruction & pass budget (1 draw call; adaptive tap count via u_quality), zero
+// DOM layout reads inside rAF (size cached via ResizeObserver), and settles cleanly with no permanent
+// render loop once springs converge.
 (function () {
     'use strict';
 
@@ -23,49 +24,109 @@ uniform float u_time;
 uniform vec3 u_hot;
 uniform vec3 u_cold;
 uniform float u_quality;
+uniform float u_reduced;
 in vec2 v_uv;
 out vec4 o_color;
 
-// The texture's LINEAR filter does the bilinear blend; a smoothstep on the fraction first rounds off
-// its creases, so there are no visible cell edges and no diamond artefacts.
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Smoothstepped bilinear fetch rounds off cell creases without diamond artefacts.
 float heat(vec2 uv) {
-  vec2 p = uv * u_grid - 0.5;
+  vec2 p = clamp(uv, 0.0, 1.0) * u_grid - 0.5;
   vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return texture(u_heat, (floor(p) + f + 0.5) / u_grid).r;
 }
 
-// A soft glow: the average of two rings of taps, about one and two cells out, the far ring weaker,
-// so heat bleeds into its neighbours like light through fog.
+// Bounded multi-ring glow: 8 taps at high quality, 4 taps at medium, direct sample at low.
 float glow(vec2 uv) {
-  if (u_quality < 0.55) return heat(uv);
+  if (u_quality < 0.4) return heat(uv);
   vec2 cell = 1.0 / u_grid;
-  float near = 0.0;
-  float far = 0.0;
+  float nearSum = 0.0;
+  float farSum = 0.0;
+  if (u_quality < 0.6) {
+    for (int k = 0; k < 4; k++) {
+      float a = float(k) * 1.5707963 + 0.7853982;
+      vec2 d = vec2(cos(a), sin(a)) * cell;
+      nearSum += heat(uv + d * 1.1);
+    }
+    return nearSum * 0.25;
+  }
   for (int k = 0; k < 8; k++) {
     float a = float(k) * 0.7853982 + 0.3926991;
     vec2 d = vec2(cos(a), sin(a)) * cell;
-    near += heat(uv + d * 0.9);
-    far += heat(uv + d * 2.0);
+    nearSum += heat(uv + d * 0.9);
+    farSum += heat(uv + d * 2.0);
   }
-  return (near * 0.65 + far * 0.35) / 8.0;
+  return (nearSum * 0.65 + farSum * 0.35) / 8.0;
 }
 
 void main() {
-  float h = heat(v_uv);
-  float g = glow(v_uv);
-  float v = clamp(pow(h, 1.5) * 0.85 + g * 0.2, 0.0, 1.0);
+  vec2 texel = 1.0 / u_grid;
 
-  vec3 hot = mix(u_hot, vec3(1.0, 0.96, 0.82), smoothstep(0.82, 1.0, v) * 0.55);
-  vec3 color = mix(u_cold, hot, smoothstep(0.02, 1.0, v));
+  // Divergence-free fluid advection: curl of local heat gradient warps thermal streamlines.
+  float hx = heat(v_uv + vec2(texel.x, 0.0)) - heat(v_uv - vec2(texel.x, 0.0));
+  float hy = heat(v_uv + vec2(0.0, texel.y)) - heat(v_uv - vec2(0.0, texel.y));
+  vec2 grad = vec2(hx, hy);
+  vec2 curl = vec2(-hy, hx);
+  float motionScale = (1.0 - u_reduced) * smoothstep(0.35, 0.85, u_quality);
+  vec2 advectedUv = v_uv + curl * (0.018 * motionScale) + vec2(0.0, -0.008 * motionScale) * sin(u_time * 1.4 + v_uv.x * 6.0);
+
+  // Physically plausible micro-refraction through curved lens glass (subtle chromatic dispersion).
+  vec2 refractShift = grad * (0.012 * motionScale);
+  float h = heat(advectedUv);
+  float hR = u_quality >= 0.6 ? heat(advectedUv + refractShift) : h;
+  float hB = u_quality >= 0.6 ? heat(advectedUv - refractShift) : h;
+  float g = glow(advectedUv);
+
+  float v = clamp(pow(h, 1.45) * 0.84 + g * 0.22, 0.0, 1.0);
+  vec3 hotCore = mix(u_hot, vec3(1.0, 0.96, 0.84), smoothstep(0.8, 1.0, v) * 0.58);
+  vec3 color = mix(u_cold, hotCore, smoothstep(0.02, 1.0, v));
+
+  // Subtle refractive spectral edge on steep thermal fluid ridges.
+  color.r += clamp(hR - h, 0.0, 0.4) * 0.32 * u_quality;
+  color.b += clamp(hB - h, 0.0, 0.4) * 0.36 * u_quality;
+
+  // Volumetric rising thermal mist/smoke wisps (bounded 2-octave value noise).
+  if (u_quality >= 0.5 && u_reduced < 0.5) {
+    vec2 smokeUv = v_uv * vec2(5.5, 3.8) + vec2(curl.x * 2.2, u_time * 0.28);
+    float wisp = vnoise(smokeUv) * 0.65 + vnoise(smokeUv * 2.1 - vec2(u_time * 0.14, -u_time * 0.22)) * 0.35;
+    float smokeMask = smoothstep(0.18, 0.88, g) * smoothstep(0.45, 0.92, wisp);
+    color += mix(u_hot, vec3(0.86, 0.95, 1.0), 0.35) * smokeMask * 0.14;
+  }
+
   color += u_hot * smoothstep(0.05, 0.9, g) * 0.14;
+
+  // Iso-thermal contour lines.
   float band = abs(fract(h * 6.0) - 0.5);
   float contour = (1.0 - smoothstep(0.025, 0.065, band)) * smoothstep(0.08, 0.25, h);
-  color += hot * contour * 0.16;
+  color += hotCore * contour * 0.15;
 
+  // Optical glass Fresnel rim & faint top-left specular sheen.
+  vec2 centered = v_uv * 2.0 - 1.0;
+  float rim = pow(clamp(dot(centered, centered) * 0.5, 0.0, 1.0), 2.4);
+  float spec = smoothstep(0.85, 0.0, length(v_uv - vec2(0.18, 0.14))) * 0.055;
+  color += mix(u_hot, vec3(1.0), 0.6) * (rim * 0.08 + spec);
+
+  // Subtle calibration grid & crisp micro-scanline texture.
   vec2 cell = abs(fract(v_uv * u_grid) - 0.5);
-  color = mix(color, color * 0.8 + 0.02, smoothstep(0.47, 0.5, max(cell.x, cell.y)) * 0.2);
-  color *= 0.93 + 0.07 * sin(v_uv.y * u_size.y * 3.14159);
+  color = mix(color, color * 0.82 + 0.02, smoothstep(0.47, 0.5, max(cell.x, cell.y)) * 0.18);
+  color *= 0.94 + 0.06 * sin(v_uv.y * max(1.0, u_size.y) * 3.14159);
   o_color = vec4(color, 1.0);
 }`;
 
@@ -101,7 +162,11 @@ void main() {
             gl.texParameteri(gl.TEXTURE_2D, name, value);
 
         const uniform = (name) => gl.getUniformLocation(program, name);
-        return { grid: uniform('u_grid'), size: uniform('u_size'), time: uniform('u_time'), hot: uniform('u_hot'), cold: uniform('u_cold'), quality: uniform('u_quality') };
+        return {
+            grid: uniform('u_grid'), size: uniform('u_size'), time: uniform('u_time'),
+            hot: uniform('u_hot'), cold: uniform('u_cold'), quality: uniform('u_quality'),
+            reduced: uniform('u_reduced'),
+        };
     }
 
     function create(canvas, cols, rows) {
@@ -109,6 +174,8 @@ void main() {
         if (!gl) return null;
         const state = {
             gl, cols, rows, raf: 0, lost: false, theme: null, colors: null,
+            cssW: canvas.clientWidth || 320,
+            cssH: canvas.clientHeight || 180,
             shown: new Float32Array(cols * rows),
             target: new Float32Array(cols * rows),
             pixels: new Uint8Array(cols * rows),
@@ -144,7 +211,14 @@ void main() {
         };
         state.observer = new IntersectionObserver(state.resume);
         state.observer.observe(canvas);
-        state.resize = new ResizeObserver(state.resume);
+        state.resize = new ResizeObserver((entries) => {
+            const box = entries[0]?.contentRect;
+            if (box && box.width > 0 && box.height > 0) {
+                state.cssW = box.width;
+                state.cssH = box.height;
+            }
+            state.resume();
+        });
         state.resize.observe(canvas);
         document.addEventListener('visibilitychange', state.resume);
         reduced.addEventListener('change', state.resume);
@@ -171,7 +245,7 @@ void main() {
     }
 
     function render(canvas, state, dt = 1 / 60) {
-        if (state.lost) return;
+        if (state.lost) return false;
         const { gl, shown, target, pixels, u } = state;
         let moving = false;
         for (let i = 0; i < shown.length; i++) {
@@ -184,9 +258,10 @@ void main() {
             pixels[i] = Math.round(shown[i] * 255);
         }
 
+        // Use ResizeObserver-cached CSS dimensions (zero DOM layout reads inside rAF).
         const dpr = Math.min(devicePixelRatio || 1, 2) * window.powatchVisual.quality;
-        const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-        const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+        const width = Math.max(1, Math.round(state.cssW * dpr));
+        const height = Math.max(1, Math.round(state.cssH * dpr));
         if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
@@ -195,11 +270,12 @@ void main() {
         gl.viewport(0, 0, width, height);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, state.cols, state.rows, 0, gl.RED, gl.UNSIGNED_BYTE, pixels);
         gl.uniform2f(u.grid, state.cols, state.rows);
-        gl.uniform2f(u.size, canvas.clientWidth, canvas.clientHeight);
+        gl.uniform2f(u.size, state.cssW, state.cssH);
         gl.uniform1f(u.time, reduced.matches ? 0 : performance.now() / 1000);
         gl.uniform3fv(u.hot, c.hot);
         gl.uniform3fv(u.cold, c.cold);
         gl.uniform1f(u.quality, window.powatchVisual.quality);
+        gl.uniform1f(u.reduced, reduced.matches ? 1 : 0);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         return moving;
     }
@@ -222,8 +298,6 @@ void main() {
 
     function loop(canvas, state, now = performance.now()) {
         state.raf = 0;
-        // The page that owned the canvas is gone: stop, and let the context be collected.
-        // Releasing the context now matters: Chrome keeps ~16 alive and drops the oldest past that.
         if (!canvas.isConnected) {
             release(canvas);
             return;
@@ -245,7 +319,6 @@ void main() {
         }
         if (!state) return false;
 
-        // Shade relative to the busiest cell, so an even but busy frame still shows where it is busiest.
         let max = 0;
         for (const v of values) if (v > max) max = v;
         for (let i = 0; i < state.target.length; i++) state.target[i] = max > 0 ? (values[i] || 0) / max : 0;

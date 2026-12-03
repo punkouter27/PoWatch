@@ -39,8 +39,8 @@
         return [target + (offset + impulse * dt) * decay, (velocity - omega * impulse * dt) * decay];
     }
 
-    function animate(el, frames, options) {
-        if (reduced.matches || !visible(el)) return;
+    function animate(el, frames, options, skipVisibleCheck = false) {
+        if (reduced.matches || (!skipVisibleCheck && !visible(el))) return;
         animations.get(el)?.cancel();
         const animation = el.animate(frames, options);
         animations.set(el, animation);
@@ -49,24 +49,50 @@
 
     const metricValues = new WeakMap();
     const sparkPoints = new WeakMap();
-    function update(root) {
-        const metrics = root.matches?.('[data-metric]') ? [root] : root.querySelectorAll?.('[data-metric]') ?? [];
-        for (const el of metrics) {
-            const value = el.dataset.metric;
-            if (metricValues.has(el) && metricValues.get(el) !== value) {
-                animate(el, [{ backgroundColor: 'color-mix(in srgb, var(--term-accent) 24%, transparent)' }, { backgroundColor: 'transparent' }], { duration: 420 });
+    const pendingRoots = new Set();
+    let flushFrame = 0;
+
+    // Batch visibility reads before starting GPU-composited animations (zero interleaved reflow).
+    function flushUpdates() {
+        flushFrame = 0;
+        const roots = [...pendingRoots];
+        pendingRoots.clear();
+
+        const metricCandidates = [];
+        const lineCandidates = [];
+        for (const root of roots) {
+            const metrics = root.matches?.('[data-metric]') ? [root] : root.querySelectorAll?.('[data-metric]') ?? [];
+            for (const el of metrics) {
+                const value = el.dataset.metric;
+                const changed = metricValues.has(el) && metricValues.get(el) !== value;
+                metricValues.set(el, value);
+                if (changed && !reduced.matches) metricCandidates.push(el);
             }
-            metricValues.set(el, value);
+            const lines = root.matches?.('.term-spark polyline') ? [root] : root.querySelectorAll?.('.term-spark polyline') ?? [];
+            for (const line of lines) {
+                const points = line.getAttribute('points');
+                const before = sparkPoints.get(line);
+                sparkPoints.set(line, points);
+                if (!before || before === points || reduced.matches) continue;
+                const from = before.split(' ').map(p => p.split(',').map(Number));
+                const to = points.split(' ').map(p => p.split(',').map(Number));
+                if (from.length !== to.length) continue;
+                lineCandidates.push({ line, before });
+            }
         }
-        const lines = root.matches?.('.term-spark polyline') ? [root] : root.querySelectorAll?.('.term-spark polyline') ?? [];
-        for (const line of lines) {
-            const points = line.getAttribute('points');
-            const before = sparkPoints.get(line);
-            sparkPoints.set(line, points);
-            if (!before || before === points || reduced.matches || !visible(line)) continue;
-            const from = before.split(' ').map(p => p.split(',').map(Number));
-            const to = points.split(' ').map(p => p.split(',').map(Number));
-            if (from.length !== to.length) continue;
+
+        // Read phase: check visibility of all candidates before mutating DOM or starting animations.
+        const readyMetrics = metricCandidates.filter(visible);
+        const readyLines = lineCandidates.filter(item => visible(item.line));
+
+        // Write phase: GPU-composited transform + opacity only.
+        for (const el of readyMetrics) {
+            animate(el, [
+                { opacity: 0.68, transform: 'translateY(-1px) scale(1.025)' },
+                { opacity: 1, transform: 'none' },
+            ], { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }, true);
+        }
+        for (const { line, before } of readyLines) {
             const old = line.cloneNode();
             // SVG points are not interpolable in Web Animations; a short crossfade preserves true geometry.
             old.setAttribute('points', before);
@@ -74,28 +100,37 @@
             line.parentNode.append(old);
             const fade = old.animate([{ opacity: 0.6 }, { opacity: 0 }], { duration: 180 });
             fade.onfinish = () => old.remove();
-            animate(line, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 180 });
+            animate(line, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 180 }, true);
         }
+    }
+
+    function queueUpdate(root) {
+        pendingRoots.add(root);
+        if (!flushFrame) flushFrame = requestAnimationFrame(flushUpdates);
     }
 
     let observer;
     function mount() {
-        update(document);
+        queueUpdate(document);
         observer = new MutationObserver(records => {
-            const roots = new Set();
             for (const record of records) {
-                if (record.type === 'attributes') roots.add(record.target);
-                else for (const node of record.addedNodes) if (node.nodeType === 1 && !node.hasAttribute('aria-hidden')) roots.add(node);
+                if (record.type === 'attributes') pendingRoots.add(record.target);
+                else for (const node of record.addedNodes) if (node.nodeType === 1 && !node.hasAttribute('aria-hidden')) pendingRoots.add(node);
             }
-            roots.forEach(update);
+            if (pendingRoots.size && !flushFrame) flushFrame = requestAnimationFrame(flushUpdates);
         });
-        observer.observe(document.getElementById('app'), { subtree: true, childList: true, attributes: true, attributeFilter: ['data-metric', 'points'] });
+        const app = document.getElementById('app');
+        if (app) observer.observe(app, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-metric', 'points'] });
     }
 
     document.addEventListener('click', event => {
         const button = event.target.closest?.('button');
         if (!button || button.disabled) return;
-        animate(button, [{ filter: 'brightness(1.3)' }, { filter: 'brightness(1)' }], { duration: 180 });
+        // GPU-composited tactile pulse (transform + opacity only; no filter/paint trigger).
+        animate(button, [
+            { opacity: 0.86, transform: 'scale(0.97)' },
+            { opacity: 1, transform: 'none' },
+        ], { duration: 150, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     });
 
     // Let Blazor own routing; wait for its actual DOM change before capturing the new view.

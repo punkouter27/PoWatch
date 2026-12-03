@@ -16,6 +16,10 @@
         {
             <p class="term-empty" data-test="faces-idle">The demo has no camera, so there are no faces to read.</p>
         }
+        else if (!Sensing.ReadFaces)
+        {
+            <p class="term-empty" data-test="faces-off">Face reading is off in the current observation mode.</p>
+        }
         else
         {
             <div class="metric-cards" data-test="face-trends">

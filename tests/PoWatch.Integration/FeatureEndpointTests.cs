@@ -349,6 +349,45 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         Assert.Equal(new DateOnly(2026, 10, 12), (await profiles.GetAsync(user, CancellationToken.None))!.LastDigestWeek);
     }
 
+    [DockerFact]
+    public async Task Wrapped_and_opted_in_desk_summary_round_trip()
+    {
+        using var client = ClientFor($"wrapped-{Guid.NewGuid():N}");
+        var session = await ObserveAsync(client);
+
+        var summary = new SessionSummaryDto
+        {
+            Bodies = new BodySummaryDto { ObservedSeconds = 300, PostureScore = 84 },
+            Desk = new DeskSummaryDto
+            {
+                PresentSeconds = 300,
+                FocusSeconds = 240,
+                LongestFocusSeconds = 180,
+                TalkingSeconds = 30,
+                Calls = 1,
+                CallSeconds = 60,
+                FocusMinutes = [0.8, 0.9]
+            }
+        };
+        var saved = await client.PutAsJsonAsync($"/api/sessions/{session.Id}/summary", summary);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var fetched = await client.GetFromJsonAsync<SessionDto>($"/api/sessions/{session.Id}");
+        Assert.Equal(180, fetched!.Summary!.Desk!.LongestFocusSeconds);
+
+        var wrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=year&tz=UTC");
+        Assert.NotNull(wrapped);
+        Assert.Equal("year", wrapped.Kind);
+        Assert.True(wrapped.DaysObserved >= 1);
+        Assert.NotEmpty(wrapped.PaletteBarcode);
+        Assert.Equal(180, wrapped.LongestFocusSeconds);
+        Assert.Equal(84, wrapped.MeanPostureScore);
+
+        var monthWrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=month&tz=UTC");
+        Assert.Equal("month", monthWrapped!.Kind);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/wrapped?kind=decade")).StatusCode);
+    }
+
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

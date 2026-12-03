@@ -1,3 +1,5 @@
+using PoWatch.Shared.Models;
+
 namespace PoWatch.Shared.Services;
 
 /// <summary>What one face frame says about the person at the desk (<see cref="DeskHabits.OnFace"/>).</summary>
@@ -119,6 +121,26 @@ public sealed class DeskHabits
 
     /// <summary>Whether any face has been read this session.</summary>
     public bool HasFace => PresentSeconds > 0;
+
+    /// <summary>
+    /// Compact numeric snapshot for opted-in Journal history; null when no face has been read yet.
+    /// Captures only mechanical focus, distance, head-pitch and talking durations.
+    /// </summary>
+    public DeskSummaryDto? ToSummary() => !HasFace
+        ? null
+        : new DeskSummaryDto
+        {
+            PresentSeconds = Math.Round(PresentSeconds, 1),
+            FocusSeconds = Math.Round(FocusSeconds, 1),
+            LongestFocusSeconds = Math.Round(LongestFocusSeconds, 1),
+            TooCloseSeconds = Math.Round(TooCloseSeconds, 1),
+            HeadDownSeconds = Math.Round(HeadDownSeconds, 1),
+            TalkingSeconds = Math.Round(TalkingSeconds, 1),
+            OthersTalkingSeconds = Math.Round(OthersTalkingSeconds, 1),
+            Calls = Calls,
+            CallSeconds = Math.Round(CallSeconds, 1),
+            FocusMinutes = [.. FocusMinutes.Points.Select(v => Math.Round(v, 3))]
+        };
 
     /// <summary>One face frame of the person at the desk, at <paramref name="seconds"/>.</summary>
     public void OnFace(double seconds, DeskFrame frame)

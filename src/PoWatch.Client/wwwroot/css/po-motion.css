@@ -1,7 +1,24 @@
-/* Motion keyframes & reduced-motion guard */
+/* Motion keyframes & reduced-motion guard (strictly GPU-composited: transform & opacity only). */
+@keyframes po-shimmer-slide {
+    from { transform: translate3d(-100%, 0, 0); }
+    to { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes po-opacity-pulse {
+    from { opacity: 0.28; }
+    to { opacity: 0.92; }
+}
+
+@keyframes po-ring-flash {
+    from { opacity: 0.95; transform: scale(0.96); }
+    to { opacity: 0; transform: scale(1.08); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
         animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
         transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
     }
 }

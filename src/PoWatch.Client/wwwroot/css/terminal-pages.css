@@ -9,7 +9,7 @@
     background: #05070a;
     visibility: hidden;
     pointer-events: none;
-    transition: filter 1.2s ease;
+    transition: opacity 240ms ease-out;
 }
 
 /* A quiet scene must not change the camera's color or brightness. */
@@ -53,7 +53,7 @@
     position: absolute;
     z-index: 3;
     border: 1.5px solid var(--term-cyan);
-    transition: left 0.4s linear, top 0.4s linear, width 0.4s linear, height 0.4s linear;
+    transition: transform 180ms var(--spring-soft), opacity 160ms ease-out;
 }
 
 .live-box--person { border-color: var(--term-accent); }
@@ -98,6 +98,15 @@
 
 /* Not read yet: a quiet chip, so the face is counted without being named before it has been. */
 .live-face-tag[data-reading="true"] { background: #000000b3; color: #fff; }
+
+.live-standby-gl {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
 
 .live-standby {
     position: absolute;
@@ -308,7 +317,7 @@
 .person-avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 1px solid var(--term-line); flex: none; }
 .person-avatar--placeholder { display: grid; place-items: center; background: var(--term-surface); font: 700 15px var(--term-mono); color: var(--term-accent); }
 .person-card-meta { min-width: 0; }
-.person-card-meta h3 { margin: 0; font: 600 15px var(--term-sans); color: var(--term-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-card-meta h3 { margin: 0; font: 600 15px var(--term-font); color: var(--term-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person-card-meta p { margin: 2px 0 0; }
 .person-rename-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .people-section-head { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; font: 600 12px var(--term-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--term-text); }

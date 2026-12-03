@@ -138,7 +138,7 @@
             <div class="meter-row" data-test="sit-progress">
                 <span class="live-heat-label">SIT BREAK</span>
                 <div class="meter-track" role="img" aria-label="@($"{DisplayText.Duration(L.SittingFor.TotalSeconds)} of {Sensing.SitNudgeMinutes}m sit limit")">
-                    <span class="meter-fill @(pct >= 100 ? "meter-fill--low" : pct >= 75 ? "meter-fill--warn" : "meter-fill--good")" style="width: @pct%"></span>
+                    <span class="meter-fill @(pct >= 100 ? "meter-fill--low" : pct >= 75 ? "meter-fill--warn" : "meter-fill--good")" style="transform: scaleX(@((pct / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span>
                 </div>
                 <span class="meter-val">@DisplayText.Duration(L.SittingFor.TotalSeconds) / @(Sensing.SitNudgeMinutes)m</span>
             </div>
@@ -158,7 +158,7 @@
             <div class="meter-row" data-test="body-posture-score" title="Share of the time shoulders, hips and ears were seen that the back and neck were upright rather than slumped forward, from body points on this machine.">
                 <span class="live-heat-label">UPRIGHT</span>
                 <div class="meter-track" role="img" aria-label="@($"{rounded}% upright ({grade})")">
-                    <span class="meter-fill @tone" style="width: @rounded%"></span>
+                    <span class="meter-fill @tone" style="transform: scaleX(@((rounded / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span>
                 </div>
                 <span class="meter-val">@rounded% · @grade@(Sensing.Bodies.SlumpedSeconds >= 1 ? $" (slumped {DisplayText.Duration(Sensing.Bodies.SlumpedSeconds)})" : null)</span>
             </div>

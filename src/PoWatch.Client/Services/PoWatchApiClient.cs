@@ -105,6 +105,10 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<PeriodStoryDto?> GetPeriodStoryAsync(bool month, DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.GetAsync($"api/stories/{(month ? "month" : "week")}?date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.PeriodStoryDto, cancellationToken);
 
+    /// <summary>Monthly or annual PoWatch Wrapped digest holding <paramref name="day"/>; null on failure.</summary>
+    public Task<WrappedDto?> GetWrappedAsync(string kind, DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/stories/wrapped?kind={Uri.EscapeDataString(kind)}&date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.WrappedDto, cancellationToken);
+
     public async Task<IReadOnlyList<MomentDto>> GetMomentsAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         await ReadAsync(ct => httpClient.GetAsync($"api/sessions/{sessionId}/moments", ct), Json.ListMomentDto, cancellationToken) ?? [];
 

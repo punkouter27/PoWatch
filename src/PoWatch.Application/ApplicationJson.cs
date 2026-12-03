@@ -14,6 +14,7 @@ namespace PoWatch.Application;
 [JsonSerializable(typeof(RecapRewrite))]
 [JsonSerializable(typeof(AssistService.RuleReply))]
 [JsonSerializable(typeof(AssistService.HeadlineReply))]
+[JsonSerializable(typeof(SessionSummaryDto))]
 internal sealed partial class AiReplyJson : JsonSerializerContext;
 
 /// <summary>A shared recap's frozen copy, in the default (PascalCase) shape existing share rows were written in.</summary>

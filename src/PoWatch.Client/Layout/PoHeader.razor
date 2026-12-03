@@ -104,7 +104,7 @@
                 <Authorized Context="auth">
                     @* Account menu on the email (no settings gear): gives touch and desktop users one-tap access to Settings, System status, and Sign out. *@
                     <details class="export-menu" data-test="account-menu">
-                        <summary class="po-header__email" title="@EmailOf(auth.User)" data-test="header-email">@EmailOf(auth.User) ▾</summary>
+                        <summary class="po-header__email" title="@EmailOf(auth.User)"><span data-test="header-email">@EmailOf(auth.User)</span><span aria-hidden="true">&#160;▾</span></summary>
                         <div class="export-menu-items">
                             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="OpenSettings" data-test="account-settings"><span>Settings</span><b>→</b></RadzenButton>
                             <a class="term-menu-item" href="diag" data-test="account-diag"><span>System status</span><b>→</b></a>

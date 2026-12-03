@@ -26,13 +26,33 @@ public sealed class SessionDto
 }
 
 /// <summary>
-/// Aggregate-only summary of on-device face and body readings saved with a session so Journal reports
-/// can analyse everything captured alongside the session's snapshots. Never holds embeddings or per-face rows.
+/// Aggregate-only summary of on-device face, body and (when opted in) desk-habit readings saved with a
+/// session so Journal reports can analyse everything captured alongside the session's snapshots.
+/// Never holds embeddings, per-face rows or any forbidden face inferences (ADR 0004).
 /// </summary>
 public sealed class SessionSummaryDto
 {
     public FaceSummaryDto? Faces { get; init; }
     public BodySummaryDto? Bodies { get; init; }
+    public DeskSummaryDto? Desk { get; init; }
+}
+
+/// <summary>
+/// Opt-in session aggregates from <c>DeskHabits</c>: strictly mechanical focus, screen-distance, head-pitch
+/// and talking durations — never medical or health-condition claims (ADR 0004).
+/// </summary>
+public sealed class DeskSummaryDto
+{
+    public double PresentSeconds { get; init; }
+    public double FocusSeconds { get; init; }
+    public double LongestFocusSeconds { get; init; }
+    public double TooCloseSeconds { get; init; }
+    public double HeadDownSeconds { get; init; }
+    public double TalkingSeconds { get; init; }
+    public double OthersTalkingSeconds { get; init; }
+    public int Calls { get; init; }
+    public double CallSeconds { get; init; }
+    public List<double> FocusMinutes { get; init; } = [];
 }
 
 public sealed class FaceSummaryDto

@@ -1,0 +1,118 @@
+@using PoWatch.Shared.Services
+@inject PoWatchApiClient Api
+@inject IJSRuntime JS
+
+@* Monthly or Annual "PoWatch Wrapped" visual postcard: headline totals, superlatives, a clickable
+   per-day room-colour barcode, dominant palette, and print/save button. *@
+<TerminalPanel Title="@Heading" Class="reader wrapped-card" Test="wrapped-card">
+    <Aside>
+        <div class="reader-actions">
+            @if (_wrapped is { DaysObserved: > 0 } w)
+            {
+                <span class="story-meta">@w.DaysObserved OF @w.TotalDays DAYS</span>
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
+                              Click="PrintAsync" aria-label="Print or save Wrapped postcard" data-test="wrapped-print">
+                    Print postcard
+                </RadzenButton>
+            }
+        </div>
+    </Aside>
+    <ChildContent>
+        @if (_loading)
+        {
+            <p class="term-empty">Building your @Kind Wrapped…</p>
+        }
+        else if (_wrapped is null)
+        {
+            <p class="term-empty">Your @Kind Wrapped could not be loaded.</p>
+        }
+        else if (_wrapped.DaysObserved == 0)
+        {
+            <p class="term-empty" data-test="wrapped-empty">Nothing was observed during @_wrapped.From.ToString("d MMM yyyy", CultureInfo.CurrentCulture) – @_wrapped.To.ToString("d MMM yyyy", CultureInfo.CurrentCulture).</p>
+        }
+        else
+        {
+            <div class="term-stats reader-numbers" data-test="wrapped-totals">
+                <StatCell Label="Days observed" Value="@_wrapped.DaysObserved.ToString(CultureInfo.InvariantCulture)" Hint="@($"of {_wrapped.TotalDays} days")" />
+                <StatCell Label="Observed" Value="@DisplayText.Duration(_wrapped.TotalSecondsObserved)" />
+                <StatCell Label="Visits" Value="@_wrapped.TotalVisits.ToString(CultureInfo.InvariantCulture)" Hint="@($"peak {_wrapped.PeakConcurrency} at once")" />
+                <StatCell Label="Occupancy" Value="@DisplayText.Percent(_wrapped.MeanOccupancy)" Hint="@(_wrapped.TotalCaptions > 0 ? $"{_wrapped.TotalCaptions} captions" : null)" />
+            </div>
+
+            @if (_wrapped.Superlatives.Count > 0)
+            {
+                <div class="wrapped-superlatives" data-test="wrapped-superlatives">
+                    @foreach (var item in _wrapped.Superlatives)
+                    {
+                        <article class="wrapped-tile">
+                            <span class="wrapped-tile-label">@item.Label</span>
+                            <strong class="wrapped-tile-value">@item.Value</strong>
+                            <span class="wrapped-tile-detail">@item.Detail</span>
+                        </article>
+                    }
+                </div>
+            }
+
+            @if (_wrapped.PaletteBarcode.Count > 0)
+            {
+                <section class="wrapped-barcode-section" data-test="wrapped-barcode">
+                    <div class="wrapped-barcode-head">
+                        <span>ROOM COLOUR BARCODE</span>
+                        <span class="term-stat-hint">@_wrapped.PaletteBarcode[0].Date.ToString("d MMM", CultureInfo.CurrentCulture) → @_wrapped.PaletteBarcode[^1].Date.ToString("d MMM", CultureInfo.CurrentCulture) · click a stripe to open that day</span>
+                    </div>
+                    <div class="palette-barcode" role="list" aria-label="Room colour barcode across observed days">
+                        @foreach (var stripe in _wrapped.PaletteBarcode)
+                        {
+                            <a class="barcode-stripe" role="listitem"
+                               href="@StoryLinks.Day(stripe.Date)"
+                               style="@($"background-color: {stripe.Hex};")"
+                               title="@($"{stripe.Date:ddd d MMM}: {stripe.ColorName} · {stripe.Occupancy:P0} occupied · {DisplayText.Duration(stripe.SecondsObserved)}")"
+                               aria-label="@($"{stripe.Date:d MMM yyyy}: {stripe.ColorName}, {stripe.Occupancy:P0} occupied")"></a>
+                        }
+                    </div>
+                </section>
+            }
+
+            @if (_wrapped.TopColors.Count > 0)
+            {
+                <ShareBar Label="@($"Dominant {Kind} colours")"
+                          Parts="@([.. _wrapped.TopColors.Select(c => new ShareBar.Part(ColorNamer.Describe(c.Rgb), c.Share, $"#{c.Rgb:x6}", $"{c.Share:P0}"))])" />
+            }
+        }
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    /// <summary>"month" or "year".</summary>
+    [Parameter, EditorRequired] public string Kind { get; set; } = "year";
+
+    /// <summary>Any day in the period (?date=); today when null.</summary>
+    [Parameter] public DateOnly? Day { get; set; }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    private (string, DateOnly)? _shown;
+    private bool _loading = true;
+    private WrappedDto? _wrapped;
+
+    private string Heading => _wrapped?.Title ?? (Kind == "year" ? "Year Wrapped" : "Month Wrapped");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var day = Day is { } d && d <= Today ? d : Today;
+        if ((Kind, day) == _shown) return;
+        _shown = (Kind, day);
+        await LoadAsync(day);
+    }
+
+    private async Task LoadAsync(DateOnly day)
+    {
+        (_loading, _wrapped) = (true, null);
+        var kind = Kind;
+        var data = await Api.GetWrappedAsync(kind, day, TimeZoneInfo.Local.Id);
+        if ((kind, day) != _shown) return;
+        (_wrapped, _loading) = (data, false);
+    }
+
+    private Task PrintAsync() => JS.TryInvokeVoidAsync("print");
+}

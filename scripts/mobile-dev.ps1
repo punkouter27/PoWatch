@@ -7,7 +7,7 @@
   2. adb reverse: the device's localhost:5000 -> this PC's API port, so the Debug app's default
      base URL (http://localhost:5000) reaches the local API with no IP, firewall or cert setup.
   3. Optionally builds, installs and launches the Debug app (-Run).
-  The API must already be running (e.g. mock mode, see CLAUDE.md) on -ApiPort.
+  The API must already be running (e.g. mock mode, see AGENTS.md) on -ApiPort.
 .EXAMPLE
   pwsh scripts/mobile-dev.ps1 -ApiPort 5560 -Run   # API: dotnet run --project src/PoWatch.Api --urls http://localhost:5560
 .EXAMPLE

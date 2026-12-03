@@ -82,5 +82,56 @@ public sealed class WeatherAndDigestTests
         Assert.Equal("Nothing was observed this week.", DigestService.Summary(new WeekNumbersDto(), new WeekNumbersDto(), []));
         Assert.Equal(new DateOnly(2026, 10, 12), LocalDay.WeekStart(new DateOnly(2026, 10, 18))); // Sunday → its Monday
         Assert.Equal(new DateOnly(2026, 10, 12), LocalDay.WeekStart(new DateOnly(2026, 10, 12)));
+
+        // WrappedStats: empty range, then multi-day superlatives, peak hour and palette barcode.
+        var emptyWrapped = WrappedStats.Summarize([], [], new Dictionary<string, string>(), TimeZoneInfo.Utc, new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
+        Assert.Equal(0, emptyWrapped.DaysObserved);
+        Assert.Empty(emptyWrapped.Barcode);
+
+        var oct1 = new DateTimeOffset(2026, 10, 1, 14, 0, 0, TimeSpan.Zero);
+        var oct2 = new DateTimeOffset(2026, 10, 2, 9, 0, 0, TimeSpan.Zero);
+        var busyRollup = new Rollup
+        {
+            BucketStartUtc = oct1,
+            Ticks = 10,
+            Seconds = 100,
+            OccupiedTicks = 8,
+            Visits = 5,
+            PeakConcurrency = 2,
+            Classes = new Dictionary<string, ClassTotals>
+            {
+                ["person"] = new(8, 2, 10),
+                ["cat"] = new(2, 1, 2)
+            },
+            Regulars = new Dictionary<string, RegularTotals> { ["reg-1"] = new(4, 90) },
+            Palette = new Dictionary<int, long> { [0xF80] = 20 }
+        };
+        var quietRollup = new Rollup
+        {
+            BucketStartUtc = oct2,
+            Ticks = 10,
+            Seconds = 100,
+            OccupiedTicks = 2,
+            Visits = 1,
+            PeakConcurrency = 1
+        };
+
+        var wrapped = WrappedStats.Summarize(
+            [busyRollup, quietRollup],
+            [busyRollup, quietRollup],
+            new Dictionary<string, string> { ["reg-1"] = "Milo" },
+            TimeZoneInfo.Utc,
+            new DateOnly(2026, 10, 1),
+            new DateOnly(2026, 10, 31));
+        Assert.Equal(2, wrapped.DaysObserved);
+        Assert.Equal(new DateOnly(2026, 10, 1), wrapped.BusiestDay);
+        Assert.Equal(new DateOnly(2026, 10, 2), wrapped.QuietestDay);
+        Assert.Equal(14, wrapped.BusiestHour);
+        Assert.Equal("person", wrapped.TopObject);
+        Assert.Equal("cat", wrapped.RarestObject);
+        Assert.Equal("Milo", wrapped.TopRegular);
+        Assert.Equal(2, wrapped.Barcode.Count);
+        Assert.Equal(EnvironmentStats.BinCentre(0xF80), wrapped.Barcode[0].Rgb);
+        Assert.Equal(WrappedStats.FallbackRgb, wrapped.Barcode[1].Rgb);
     }
 }

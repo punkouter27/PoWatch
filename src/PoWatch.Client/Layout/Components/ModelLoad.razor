@@ -6,7 +6,7 @@
     <span class="model-load-text" aria-hidden="true">@(Prefix is { Length: > 0 } ? $"{Prefix} · " : null)@Text</span>
     @if (Percent is { } pct)
     {
-        <span class="model-load-bar" aria-hidden="true"><span style="width: @pct.ToString(CultureInfo.InvariantCulture)%"></span></span>
+        <span class="model-load-bar" aria-hidden="true"><span style="transform: scaleX(@((pct / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span></span>
     }
     @* The visible text ticks every second while downloading; a screen reader hears the phase change only. *@
     <span class="visually-hidden" role="status">@Prefix @Announcement</span>

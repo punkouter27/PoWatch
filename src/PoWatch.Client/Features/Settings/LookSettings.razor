@@ -24,7 +24,9 @@
             await JS.TryInvokeAsync<string>("powatchCues.cycle");
         if (!Sensing.Captions) await Sensing.SetCaptionsAsync(true);
         if (!Sensing.Listening) await Sensing.SetListeningAsync(true);
+        if (!Sensing.ReadFaces) await Sensing.SetFacesAsync(true);
         if (!Sensing.ReadPosture) await Sensing.SetPostureAsync(true);
+        if (Sensing.SaveDeskHistory) await Sensing.SetSaveDeskHistoryAsync(false);
         if (Sensing.SitNudgeMinutes != SensingSession.DefaultSitNudgeMinutes) await Sensing.SetSitNudgeAsync(SensingSession.DefaultSitNudgeMinutes);
         if (Sensing.CaptionModel != CaptionModels.Default) await Sensing.SetCaptionModelAsync(CaptionModels.Default);
     }

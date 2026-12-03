@@ -101,10 +101,68 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         {
             if (field == value) return;
             field = value;
-            if (IsRunning && _scene is null) _ = js.TryInvokeVoidAsync("powatchDetector.setPose", value);
+            if (IsRunning && _scene is null)
+            {
+                _ = js.TryInvokeVoidAsync("powatchDetector.setPose", value);
+                if (value && _video is { } v)
+                {
+                    StartBodies();
+                    _ = js.TryInvokeVoidAsync("powatchBodies.start", v);
+                }
+                else if (!value)
+                {
+                    _ = js.TryInvokeVoidAsync("powatchBodies.stop");
+                    StopBodies();
+                }
+            }
             Notify();
         }
     } = true;
+
+    /// <summary>
+    /// Whether a camera session also runs on-device face landmarks and face readings (and DeskHabits).
+    /// Turning this off in Pet or Window presets skips the face worker to save CPU/GPU.
+    /// </summary>
+    public bool ReadFaces
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (IsRunning && _scene is null)
+            {
+                if (value && _video is { } v)
+                {
+                    StartFaces();
+                    StartDesk();
+                    _ = js.TryInvokeVoidAsync("powatchFaces.start", v);
+                }
+                else if (!value)
+                {
+                    _ = js.TryInvokeVoidAsync("powatchFaces.stop");
+                    StopFaces();
+                    StopDesk();
+                }
+            }
+            Notify();
+        }
+    } = true;
+
+    /// <summary>
+    /// Explicit opt-in to include compact numeric desk-habit aggregates (focus, screen distance,
+    /// head pitch, talking durations) in <see cref="SessionSummaryDto"/> for Journal trends. Off by default.
+    /// </summary>
+    public bool SaveDeskHistory
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Notify();
+        }
+    }
 
     /// <summary>The nudge times offered in Settings, in minutes; 0 is never.</summary>
     public static readonly int[] SitNudgeChoices = [0, 30, 45, 60, 90];
@@ -211,14 +269,19 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         {
             _self = DotNetObjectReference.Create(this);
             await js.TryInvokeVoidAsync("powatchPixels.start", video, _self, 250);
-            // The face model's points, drawn straight over the camera and read for this session only
-            // (SensingSession.Faces.cs); nothing it reads is stored.
-            StartFaces();
-            StartDesk();
-            await js.TryInvokeVoidAsync("powatchFaces.start", video);
-            // Body points the same way: a faint stick figure, read for this session only (SensingSession.Bodies.cs).
-            StartBodies();
-            await js.TryInvokeVoidAsync("powatchBodies.start", video);
+            // The face model's points, drawn straight over the camera and read on device (SensingSession.Faces.cs).
+            if (ReadFaces)
+            {
+                StartFaces();
+                StartDesk();
+                await js.TryInvokeVoidAsync("powatchFaces.start", video);
+            }
+            // Body points the same way: a faint stick figure, read on device (SensingSession.Bodies.cs).
+            if (ReadPosture)
+            {
+                StartBodies();
+                await js.TryInvokeVoidAsync("powatchBodies.start", video);
+            }
             // Asked once per session: the browser shows its own microphone prompt the first time.
             if (Listening)
             {
@@ -261,12 +324,13 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         }
         : null;
 
-    /// <summary>Snapshots the current on-device face &amp; body session aggregates into a storable DTO.</summary>
+    /// <summary>Snapshots the current on-device face, body and (when opted in) desk session aggregates into a storable DTO.</summary>
     public SessionSummaryDto? BuildSummary()
     {
         var hasFaces = FaceTrends.SessionBeauty is not null || FaceTrends.SessionAge is not null || FaceTrends.FacesHistory.Count > 0 || FacesLabelled > 0;
         var hasBodies = Bodies.ObservedSeconds >= 1 || Bodies.PostureScore is not null || Bodies.MeanEnergy is not null;
-        if (!hasFaces && !hasBodies) return null;
+        var desk = SaveDeskHistory ? Desk.ToSummary() : null;
+        if (!hasFaces && !hasBodies && desk is null) return null;
 
         FaceSummaryDto? faces = hasFaces ? new FaceSummaryDto
         {
@@ -312,7 +376,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
             EnergyHistory = [.. Bodies.EnergyHistory.Select(v => Math.Round(v, 3))]
         } : null;
 
-        return new SessionSummaryDto { Faces = faces, Bodies = bodies };
+        return new SessionSummaryDto { Faces = faces, Bodies = bodies, Desk = desk };
     }
 
     private async Task SaveSummaryAsync()

@@ -236,7 +236,35 @@ async function tests() {
     assert(samples.every(sample => sample === 0), 'stopped worklets emit no residual samples');
     workletSandbox.currentTime = 0.3;
     assert.equal(new Synth(options).process([], [[samples]]), false, 'finished worklet voices terminate themselves');
-    console.log('Sensory audio tests passed (fallback, worklet, seed, URL, room routing, tails, priority, sound-off).');
+
+    // Bioacoustic procedural animal vocalizations: AudioWorklet formant/syrinx/brass DSP + Web Audio fallback.
+    const animals = ['cat', 'dog', 'bird', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe'];
+    const bio = harness('mid');
+    for (const species of animals) {
+        bio.cues.play(`animal:${species}`, -0.4, 0.3, 0.75, { seed: `bio:${species}`, room: true, speed: 1.4 });
+    }
+    assert.equal(bio.cues.isPlaying(), true, 'animal vocalizations register in the active voice pool');
+    assert.ok(bio.contexts[0].oscillators.length >= animals.length, 'fallback path builds oscillators and LFOs for animal formants');
+    assert.ok(bio.contexts[0].buffers.some(b => b.numberOfChannels === 1), 'animal voices synthesize aspirated breath turbulence');
+    turnOff(bio.cues);
+    assert.equal(bio.cues.isPlaying(), false, 'sound-off cleanly halts all procedural animal voices');
+
+    // Worklet DSP: cat glottal formant meow, bird FM syrinx chirp, elephant brass trumpet are bounded and deterministic.
+    workletSandbox.currentTime = 0;
+    for (const recipe of [
+        { synth: 'animal', source: 'glottal', startAt: 0, duration: 0.3, amplitude: 0.6, attack: 0.02, release: 0.05, f0Start: 460, f0Peak: 650, f0End: 380, peakAt: 0.4, vibratoHz: 6, vibratoDepth: 0.02, breath: 0.14, f1: [680, 510, 5.2, 0.85], f2: [1880, 1420, 6.0, 0.52], seed: 7 },
+        { synth: 'animal', source: 'syrinx', startAt: 0, duration: 0.12, amplitude: 0.5, attack: 0.005, release: 0.02, f0Start: 2450, f0Peak: 3750, f0End: 2950, peakAt: 0.4, fmRatio: 2, fmIndex: 1.5, vibratoHz: 42, vibratoDepth: 0.04, breath: 0.04, f1: [2800, 3400, 3.2, 0.75], f2: [3600, 3200, 4.0, 0.35], seed: 11 },
+        { synth: 'animal', source: 'brass', drive: 2.8, startAt: 0, duration: 0.4, amplitude: 0.6, attack: 0.02, release: 0.08, f0Start: 250, f0Peak: 540, f0End: 300, peakAt: 0.3, vibratoHz: 24, vibratoDepth: 0.04, tremoloHz: 24, tremoloDepth: 0.3, breath: 0.25, f1: [620, 960, 3.8, 0.85], f2: [1580, 2100, 4.6, 0.54], seed: 19 },
+    ]) {
+        const a = new Float32Array(256), b = new Float32Array(256);
+        new Synth({ processorOptions: recipe }).process([], [[a]]);
+        new Synth({ processorOptions: recipe }).process([], [[b]]);
+        assert.deepEqual(a, b, `animal ${recipe.source} worklet output is deterministic`);
+        assert.ok(a.some(s => Math.abs(s) > 0.001), `animal ${recipe.source} worklet emits non-silent audio`);
+        assert.ok(a.every(s => Number.isFinite(s) && Math.abs(s) <= 1), `animal ${recipe.source} output stays bounded within [-1, 1]`);
+    }
+
+    console.log('Sensory audio tests passed (fallback, worklet, seed, URL, room routing, tails, priority, sound-off, animal bioacoustics).');
 }
 
 tests().catch(error => { console.error(error); process.exitCode = 1; });

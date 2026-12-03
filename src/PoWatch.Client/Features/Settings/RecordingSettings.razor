@@ -1,17 +1,47 @@
+@using PoWatch.Shared.Services
 @inherits SettingsTab
+
+<TerminalPanel Title="Observation mode" Test="settings-presets" Flush="true">
+    <Aside>@ActivePresetLabel</Aside>
+    <ChildContent>
+        <div class="preset-grid" role="group" aria-label="Observation mode presets" data-test="preset-grid">
+            @foreach (var preset in ObservationPresets.All)
+            {
+                var active = Sensing.ActivePreset == preset.Id;
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                              class="@($"pw-plain preset-card {(active ? "preset-card--on" : null)}")"
+                              Click="() => Sensing.ApplyPresetAsync(preset.Id)"
+                              aria-pressed="@(active ? "true" : "false")"
+                              data-test="@($"preset-{preset.Id}")">
+                    <b>@preset.Name</b>
+                    <span>@preset.Summary</span>
+                </RadzenButton>
+            }
+        </div>
+    </ChildContent>
+</TerminalPanel>
 
 <TerminalPanel Title="Recording" Test="settings-recording" Flush="true">
     <Aside>REMEMBERED IN THIS BROWSER</Aside>
     <ChildContent>
         <div class="settings-list">
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Captions ? "true" : "false")" Click="() => Sensing.SetCaptionsAsync(!Sensing.Captions)" data-test="captions-toggle">
+                <span>Captions <i>on-device vision model describing what is in view (turn off on Desk mode to save GPU)</i></span><b>@(Sensing.Captions ? "ON" : "OFF")</b>
+            </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Listening ? "true" : "false")" Click="() => Sensing.SetListeningAsync(!Sensing.Listening)" data-test="listening-toggle">
                 <span>Listening <i>the microphone, heard on this machine: words, sounds, loudness (never the audio itself)</i></span><b>@(Sensing.Listening ? "ON" : "OFF")</b>
+            </RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.ReadFaces ? "true" : "false")" Click="() => Sensing.SetFacesAsync(!Sensing.ReadFaces)" data-test="faces-toggle">
+                <span>Faces <i>on-device face landmarks and desk focus (turn off for pets or windows)</i></span><b>@(Sensing.ReadFaces ? "ON" : "OFF")</b>
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.ReadPosture ? "true" : "false")" Click="() => Sensing.SetPostureAsync(!Sensing.ReadPosture)" data-test="posture-toggle">
                 <span>Posture <i>sitting, standing or lying, read from body joints on this machine (never a face)</i></span><b>@(Sensing.ReadPosture ? "ON" : "OFF")</b>
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Disabled="@(!Sensing.ReadPosture)" Click="CycleSitNudgeAsync" data-test="sit-nudge-toggle">
                 <span>Sitting nudge <i>"time to stand up" after this long sitting without a break: off · 30 · 45 · 60 · 90 minutes</i></span><b>@(Sensing.SitNudgeMinutes == 0 ? "OFF" : $"{Sensing.SitNudgeMinutes} MIN")</b>
+            </RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.SaveDeskHistory ? "true" : "false")" Click="() => Sensing.SetSaveDeskHistoryAsync(!Sensing.SaveDeskHistory)" data-test="desk-history-toggle">
+                <span>Save desk-habits history <i>opt in to store numeric focus, screen-distance and talk totals with each session for Journal trends</i></span><b>@(Sensing.SaveDeskHistory ? "ON" : "OFF")</b>
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="CycleSoundAsync" data-test="sound-toggle">
                 <span>Sound cues <i>off · low · mid · high</i></span><b>@_sound.ToUpperInvariant()</b>
@@ -59,6 +89,8 @@
 
     private async Task SelectCameraAsync(string? id) =>
         _camera = await JS.TryInvokeAsync<string>("powatchCamera.select", id is null or DefaultCamera ? string.Empty : id) ?? string.Empty;
+
+    private string ActivePresetLabel => ObservationPresets.Find(Sensing.ActivePreset)?.Name.ToUpperInvariant() ?? "CUSTOM";
 
     private Task CycleSitNudgeAsync()
     {

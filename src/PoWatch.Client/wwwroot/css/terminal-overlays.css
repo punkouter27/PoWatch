@@ -2,28 +2,37 @@
 
 /* ── Motion: springs, ticks, skeletons, the dial ──────────────────────── */
 
-@keyframes fx-pop { from { opacity: 0; transform: scale(0.94) translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes fx-shimmer { to { background-position: -200% 0; } }
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.95) translate3d(0, -5px, 0); } to { opacity: 1; transform: none; } }
+@keyframes fx-rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
 
-/* A panel settles into place; a pressed button gives a little. */
-.term-panel { animation: fx-rise 0.45s var(--spring-soft) both; }
-.term-button, .term-key, .term-icon-button { transition: transform 0.35s var(--spring), border-color 0.15s, background-color 0.15s; }
-.term-button:active:not([disabled]), .term-key:active, .term-icon-button:active { transform: scale(0.94); transition-duration: 0.05s; }
-.fx-rise { animation: fx-rise 0.5s var(--spring-soft) both; }
+/* A panel settles into place; a pressed button gives a little (transform & opacity only). */
+.term-panel { animation: fx-rise 0.38s var(--spring-soft) both; }
+.term-button, .term-key, .term-icon-button { transition: transform 0.22s var(--spring-soft), opacity 0.14s ease-out; }
+.term-button:active:not([disabled]), .term-key:active, .term-icon-button:active { transform: scale(0.96); transition-duration: 0.05s; }
+.fx-rise { animation: fx-rise 0.42s var(--spring-soft) both; }
 
-/* Loading placeholders: the size of what is coming, with a slow sheen. */
+/* Loading placeholders: GPU-composited sheen via translate3d on ::after (no background-position repaint). */
 .term-skeleton {
+    position: relative;
+    overflow: hidden;
     border-color: transparent;
-    background: linear-gradient(100deg, var(--term-panel) 30%, var(--term-panel-2) 50%, var(--term-panel) 70%) 0 0 / 200% 100%;
-    animation: fx-shimmer 1.4s linear infinite;
+    background: var(--term-panel-2);
+}
+.term-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 22%, color-mix(in srgb, var(--term-text) 8%, transparent) 50%, transparent 78%);
+    animation: po-shimmer-slide 1.35s linear infinite;
+    will-change: transform;
 }
 
 /* A stat panel whose numbers have not arrived yet. */
 .stats-pending { min-height: 120px; border-radius: var(--term-radius); }
 
 @media (prefers-reduced-motion: reduce) {
-    .term-panel, .fx-rise, .term-skeleton, .term-drawer, .term-palette { animation: none; }
+    .term-panel, .fx-rise, .term-skeleton::after, .term-drawer, .term-palette { animation: none; }
     .term-button, .term-key, .term-icon-button { transition: none; }
 }
 

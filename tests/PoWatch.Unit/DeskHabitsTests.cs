@@ -1,3 +1,4 @@
+using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
 
 namespace PoWatch.Unit;
@@ -96,5 +97,51 @@ public sealed class DeskHabitsTests
         Assert.False(talking.InCall);
         Assert.Equal(1, talking.Calls);
         Assert.True(talking.CallSeconds > 0);
+
+        // Opt-in DeskSummaryDto snapshot & longitudinal DeskHistoryStats aggregation.
+        Assert.Null(new DeskHabits().ToSummary());
+        var deskSummary = desk.ToSummary();
+        Assert.NotNull(deskSummary);
+        Assert.True(deskSummary.FocusSeconds > 100);
+        Assert.True(deskSummary.LongestFocusSeconds > 120);
+
+        var day1 = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
+        var history = DeskHistoryStats.Summarize(
+        [
+            new SessionDto
+            {
+                Id = Guid.NewGuid(),
+                StartedUtc = day1,
+                Summary = new SessionSummaryDto
+                {
+                    Desk = new DeskSummaryDto { PresentSeconds = 600, FocusSeconds = 480, LongestFocusSeconds = 300 },
+                    Bodies = new BodySummaryDto { ObservedSeconds = 600, PostureScore = 82 }
+                }
+            },
+            new SessionDto
+            {
+                Id = Guid.NewGuid(),
+                StartedUtc = day1.AddDays(1),
+                Summary = new SessionSummaryDto
+                {
+                    Desk = new DeskSummaryDto { PresentSeconds = 600, FocusSeconds = 360, LongestFocusSeconds = 240 },
+                    Bodies = new BodySummaryDto { ObservedSeconds = 600, PostureScore = 76 }
+                }
+            }
+        ]);
+        Assert.Equal(2, history.Days.Count);
+        Assert.Equal(2, history.PostureStreakDays);
+        Assert.Equal(300, history.BestFocusStretchSeconds);
+        Assert.Equal(0.7, history.MeanFocusShare!.Value, 3);
+        Assert.Equal(79.0, history.MeanPostureScore!.Value, 1);
+
+        // Observation presets match and resolve cleanly.
+        Assert.Equal(ObservationPresets.DeskId, ObservationPresets.Match(false, true, true, true, 45));
+        Assert.Equal(ObservationPresets.PetId, ObservationPresets.Match(true, true, false, false, 0));
+        Assert.Equal(ObservationPresets.WindowId, ObservationPresets.Match(true, false, false, false, 0));
+        Assert.Equal(ObservationPresets.FullId, ObservationPresets.Match(true, true, true, true, 45));
+        Assert.Equal(ObservationPresets.CustomId, ObservationPresets.Match(false, false, true, false, 30));
+        Assert.NotNull(ObservationPresets.Find("DESK"));
+        Assert.Null(ObservationPresets.Find("unknown"));
     }
 }

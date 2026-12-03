@@ -36,8 +36,10 @@
     --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.077 22.5%, 1.121 26.5%, 1.137 30.6%, 1.129 34.7%, 1.021 49.6%, 0.99 57.9%, 0.995 73.6%, 1);
     --spring-soft: linear(0, 0.06 4%, 0.42 13%, 0.75 23%, 0.92 33%, 1.0 44%, 1.02 55%, 1.01 70%, 1);
     /* Floating surfaces (menus, the tray, the palette) are frosted so the camera and charts read through. */
-    --term-glass: color-mix(in srgb, var(--term-surface) 86%, transparent);
-    --term-glass-blur: blur(14px) saturate(1.5);
+    --term-glass: color-mix(in srgb, var(--term-surface) 84%, transparent);
+    --term-glass-blur: blur(16px) saturate(1.55);
+    --term-glass-rim: color-mix(in srgb, var(--term-text) 12%, transparent);
+    --term-glass-spec: color-mix(in srgb, var(--term-accent) 18%, transparent);
 
     /* Radzen (po-tokens.css already points the accent, status and text colours at the estate). */
     --rz-primary-lighter: color-mix(in srgb, var(--po-accent) 14%, transparent);

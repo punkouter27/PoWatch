@@ -1,7 +1,8 @@
+@using PoWatch.Shared.Services
 @inherits StatsTabBase<PatternStatsDto>
 
-@* Your usual, as shapes, under the Journal's index: today's occupancy by hour against the usual day, and
-   the last 28 days by weekday and hour. Live keeps the same comparison as numbers (σ, rhythm, trend). *@
+@* Your usual, as shapes, under the Journal's index: today's occupancy by hour against the usual day,
+   the last 28 days by weekday and hour, and opted-in daily desk-habit & posture trends. *@
 <TerminalPanel Title="Today's curve vs usual" Class="cell-curve" Test="@(Data is null ? null : "stats-patterns")">
     @if (Data is null)
     {
@@ -33,16 +34,69 @@
     }
 </TerminalPanel>
 
+<TerminalPanel Title="Desk & posture history" Class="cell-desk-history" Test="desk-history-panel">
+    <Aside>@(_deskHistory is { Days.Count: > 0 } dh ? $"{dh.Days.Count} {(dh.Days.Count == 1 ? "DAY" : "DAYS")}" : "OPT-IN")</Aside>
+    <ChildContent>
+        @if (_deskHistory is null || _deskHistory.Days.Count == 0)
+        {
+            <p class="term-empty" data-test="desk-history-empty">
+                No desk or posture history saved yet. Turn on <b>Save desk-habits history</b> in Settings → Recording to track daily focus stretches and upright posture trends here.
+            </p>
+        }
+        else
+        {
+            <div class="term-stats reader-numbers" data-test="desk-history-stats">
+                <StatCell Label="Focused" Value="@(_deskHistory.SessionsWithDesk > 0 ? DisplayText.Duration(_deskHistory.TotalFocusSeconds) : "—")"
+                          Hint="@(_deskHistory.MeanFocusShare is { } mf ? $"{mf:P0} avg share" : null)" />
+                <StatCell Label="Best stretch" Value="@(_deskHistory.BestFocusStretchSeconds >= 1 ? DisplayText.Duration(_deskHistory.BestFocusStretchSeconds) : "—")" />
+                <StatCell Label="Avg upright" Value="@(_deskHistory.MeanPostureScore is { } mp ? $"{mp:0}%" : "—")" />
+                <StatCell Label="Posture streak" Value="@($"{_deskHistory.PostureStreakDays}d")"
+                          Hint="@($"consecutive days ≥ {DeskHistoryStats.GoodPostureThreshold:0}% upright")" />
+            </div>
+            @if (_deskPoints.Count > 1)
+            {
+                <RadzenChart aria-label="Daily focus and upright posture percentages">
+                    @if (_deskPoints.Any(p => p.FocusPct > 0))
+                    {
+                        <RadzenLineSeries Data="@_deskPoints" CategoryProperty="@nameof(DeskPoint.Label)" ValueProperty="@nameof(DeskPoint.FocusPct)" Title="Focus %" />
+                    }
+                    @if (_deskPoints.Any(p => p.PosturePct > 0))
+                    {
+                        <RadzenLineSeries Data="@_deskPoints" CategoryProperty="@nameof(DeskPoint.Label)" ValueProperty="@nameof(DeskPoint.PosturePct)" Title="Upright %" LineType="LineType.Dashed" />
+                    }
+                    <RadzenValueAxis Min="0" Max="100" FormatString="{0:0}%" />
+                    <RadzenLegend Position="LegendPosition.Top" />
+                </RadzenChart>
+            }
+        }
+    </ChildContent>
+</TerminalPanel>
+
 @code {
     public sealed record Hour(string Label, double Today, double Usual);
+    public sealed record DeskPoint(string Label, double FocusPct, double PosturePct);
 
     private static readonly string[] Days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
     private List<Hour> _curve = [];
+    private DeskHistorySummary? _deskHistory;
+    private List<DeskPoint> _deskPoints = [];
 
     protected override async Task<PatternStatsDto?> LoadAsync(StatsQuery query)
     {
-        var data = await Api.GetPatternsAsync(query);
+        var patternsTask = Api.GetPatternsAsync(query);
+        var sessionsTask = Api.ListSessionsAsync(100);
+        await Task.WhenAll(patternsTask, sessionsTask);
+
+        _deskHistory = DeskHistoryStats.Summarize(sessionsTask.Result);
+        _deskPoints = _deskHistory.Days.TakeLast(14)
+            .Select(d => new DeskPoint(
+                d.Date.ToString("d MMM", CultureInfo.CurrentCulture),
+                Math.Round((d.FocusShare ?? 0) * 100, 1),
+                Math.Round(d.PostureScore ?? 0, 1)))
+            .ToList();
+
+        var data = patternsTask.Result;
         if (data is null) return null;
 
         _curve = Enumerable.Range(0, 24)

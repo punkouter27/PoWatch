@@ -136,10 +136,17 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   time and the longest focused stretch (glances under 10 s kept), time too close to the screen, time with the
   head pitched down, tiredness (yawns from the jaw-open blendshape, eyes-closed share over five minutes) and
   talking time with calls (microphone speech while the mouth moves vs. while it does not). `SensingSession.Desk.cs`
-  feeds it; `audio-layer.js` sends each second's voiced share with its loudness. Like body readings it is held
-  for the session only and never stored or sent. It shows as `DeskHabitsRow` in This session and as the FOCUS
-  and TALK rows of the session timeline (motion, sound and light have their own panels). Movement map keeps
+  feeds it; `audio-layer.js` sends each second's voiced share with its loudness. By default it is held for the
+  session only; users can opt in via Settings → Recording (**Save desk-habits history**, `powatch:save-desk-history`)
+  to save compact numeric totals (`DeskSummaryDto`) with `SessionSummaryDto` for `SessionReader`, longitudinal
+  `DeskHistoryStats` trends in `PatternsTab`, and Wrapped. It shows as `DeskHabitsRow` in This session and as the
+  FOCUS and TALK rows of the session timeline (motion, sound and light have their own panels). Movement map keeps
   MOTION and PEOPLE; the decorative demo effects and the light-switch counts are gone.
+- **Observation mode presets & Wrapped (2026-12-03).** `ObservationPresets` (Shared) provides one-click presets
+  (`full`, `desk`, `pet`, `window`) in `RecordingSettings.razor` controlling captions, listening, faces
+  (`powatch:faces`), posture and sitting nudge. `WrappedStats` (Domain) + `WrappedService` (Application) power
+  `GET /api/stories/wrapped?kind=month|year` and `WrappedCard.razor` in the Journal (`?view=month` and
+  `?view=year`), rendering period superlatives, a clickable per-day room-colour barcode and print-ready styling.
 - **Radzen charts on Live (2026-11-30).** Minute-by-minute trends with axes and hover use `Layout/Terminal/TrendChart`
   (RadzenChart: area or line, dashed mean, dotted usual level, second series, annotated peak; `Mini` is an axis-less
   strip, used by the session timeline's lanes); only the small metric cards keep the SVG `Sparkline`. Live also uses

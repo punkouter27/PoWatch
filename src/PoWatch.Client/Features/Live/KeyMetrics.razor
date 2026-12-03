@@ -67,7 +67,7 @@
             <div class="meter-row" data-test="rhythm-meter" title="How closely today's hour-by-hour curve matches your usual day">
                 <span class="live-heat-label">RHYTHM</span>
                 <div class="meter-track" role="img" aria-label="@($"{matchPct}% match to usual day")">
-                    <span class="meter-fill @(r >= 0.6 ? "meter-fill--good" : r >= 0.2 ? "meter-fill--warn" : "meter-fill--low")" style="width: @matchPct%"></span>
+                    <span class="meter-fill @(r >= 0.6 ? "meter-fill--good" : r >= 0.2 ? "meter-fill--warn" : "meter-fill--low")" style="transform: scaleX(@((matchPct / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span>
                 </div>
                 <span class="meter-val">@matchPct% match (@RhythmWord(r))</span>
             </div>

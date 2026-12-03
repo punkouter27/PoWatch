@@ -68,7 +68,7 @@
         const maxMotion = Math.max(0.0001, ...minutes.map((m) => m.motion));
         const empty = new Array(GRID).fill(0);
 
-        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, line: null, heat };
+        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, line: null, heat, trackW: 0, trackH: 0 };
         mounted.set(root, state);
 
         scrub.min = '0';
@@ -87,8 +87,10 @@
 
         function drawTrack() {
             const dpr = Math.min(devicePixelRatio || 1, 2);
-            const w = Math.max(1, Math.round(track.clientWidth * dpr));
-            const h = Math.max(1, Math.round(track.clientHeight * dpr));
+            const cssW = state.trackW || track.clientWidth;
+            const cssH = state.trackH || track.clientHeight;
+            const w = Math.max(1, Math.round(cssW * dpr));
+            const h = Math.max(1, Math.round(cssH * dpr));
             if (track.width !== w || track.height !== h) { track.width = w; track.height = h; }
             const ctx = track.getContext('2d');
             const c = state.colors;
@@ -203,7 +205,10 @@
             if (!fromSlider) scrub.value = String(Math.round((state.at - from) / 60000));
             render();
             if (state.at !== previous && !state.timer) {
-                window.powatchVisual?.animate(heat, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 180, easing: 'ease-out' });
+                window.powatchVisual?.animate(heat, [
+                    { opacity: 0.6, transform: 'scale(0.988)' },
+                    { opacity: 1, transform: 'none' },
+                ], { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
                 const moment = moments.find(e => e.at >= state.at && e.at < state.at + 60000);
                 if (moment) {
                     const seed = `${day}:${moment.at}:${moment.text}`;
@@ -249,7 +254,11 @@
         };
 
         readColors();
-        state.observer = new ResizeObserver(() => drawTrack());
+        state.observer = new ResizeObserver((entries) => {
+            const box = entries[0]?.contentRect;
+            if (box) { state.trackW = box.width; state.trackH = box.height; }
+            drawTrack();
+        });
         state.observer.observe(track);
         // The device's light/dark flip changes the palette under an open replay.
         const scheme = window.matchMedia('(prefers-color-scheme: dark)');

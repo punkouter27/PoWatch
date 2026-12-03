@@ -146,3 +146,52 @@ test('microphone cue suppression drops contaminated audio and clears its speech 
     assert.ok(!workerCalls.includes('transcribe'));
     context.powatchAudio.stop();
 });
+
+test('live-fit batches all panel reads before a single stylesheet write per frame', () => {
+    const ops = [];
+    const frames = [];
+    let styleNode = null;
+    const makeSlot = (id, scrollH, clientH) => {
+        const body = {
+            get clientHeight() { ops.push(`read:${id}`); return clientH; },
+            get scrollHeight() { ops.push(`read:${id}`); return scrollH; },
+        };
+        return {
+            dataset: { panel: id },
+            querySelector: (sel) => sel.includes('.term-panel-body') ? body : null,
+        };
+    };
+    const slots = [makeSlot('metrics', 320, 200), makeSlot('space', 260, 200)];
+    const grid = { querySelectorAll: () => slots };
+    const context = {
+        console, Math, Set, Map,
+        document: {
+            hidden: false,
+            createElement: () => {
+                let text = '';
+                styleNode = {
+                    get textContent() { return text; },
+                    set textContent(v) { ops.push('write'); text = v; },
+                    remove() {},
+                };
+                return styleNode;
+            },
+            head: { appendChild() {} },
+        },
+        ResizeObserver: class { observe() {} disconnect() {} },
+        MutationObserver: class { observe() {} disconnect() {} },
+        requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; },
+        cancelAnimationFrame() {},
+    };
+    context.window = context;
+    vm.createContext(context);
+    vm.runInContext(readFileSync(resolve(__dirname, '..', 'src', 'PoWatch.Client', 'wwwroot', 'js', 'live-fit.js'), 'utf8'), context);
+    context.powatchLiveFit.attach(grid);
+    assert.equal(frames.length, 1);
+    frames.shift()();
+    const writeIndex = ops.indexOf('write');
+    assert.ok(writeIndex > 0, 'stylesheet write occurs after panel measurements');
+    assert.equal(ops.filter(o => o === 'write').length, 1, 'at most one stylesheet write per animation frame');
+    assert.ok(ops.slice(0, writeIndex).every(o => o.startsWith('read:')), 'all reads complete before the write');
+    context.powatchLiveFit.detach();
+});

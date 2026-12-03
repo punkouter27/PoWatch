@@ -179,6 +179,28 @@ else
                                         }
                                     </section>
                                 }
+
+                                @if (_session.Summary?.Desk is { PresentSeconds: >= 1 } desk)
+                                {
+                                    <section class="analysis-block" data-test="analysis-desk">
+                                        <h3>Desk habits (opted in)</h3>
+                                        <FactRow Facts="@([
+                                            new("Focus", DisplayText.Duration(desk.FocusSeconds), $"{Math.Clamp(desk.FocusSeconds / desk.PresentSeconds, 0, 1):P0} of time in view"),
+                                            new("Longest stretch", DisplayText.Duration(desk.LongestFocusSeconds)),
+                                            new("Too close", desk.TooCloseSeconds >= 1 ? DisplayText.Duration(desk.TooCloseSeconds) : "0s"),
+                                            new("Head down", desk.HeadDownSeconds >= 1 ? DisplayText.Duration(desk.HeadDownSeconds) : "0s"),
+                                            new("Talking", desk.TalkingSeconds >= 1 ? DisplayText.Duration(desk.TalkingSeconds) : "0s", desk.Calls > 0 ? $"{desk.Calls} call{(desk.Calls == 1 ? null : "s")}" : null),
+                                        ])" />
+                                        @if (desk.FocusMinutes.Count > 1)
+                                        {
+                                            <Sparkline Values="@desk.FocusMinutes" Max="1"
+                                                       Average="@(desk.FocusSeconds / desk.PresentSeconds)"
+                                                       AverageLabel="@($"avg {Math.Clamp(desk.FocusSeconds / desk.PresentSeconds, 0, 1):P0} focused")"
+                                                       Cyan="true"
+                                                       Label="Focus share per minute over this session" />
+                                        }
+                                    </section>
+                                }
                             </div>
                         </ChildContent>
                     </TerminalPanel>
