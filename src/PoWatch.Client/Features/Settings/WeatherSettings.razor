@@ -6,7 +6,7 @@
     <ChildContent>
         <SettingsBody Profile="@Profile" Missing="@ProfileMissing" Message="@ProfileMessage" Context="profile">
             <div class="settings-place" data-test="weather-place">
-                <span>Weather from <i>daily weather beside each day</i></span>
+                <span>Weather <i>the day's weather beside each Journal day, for the place you pick</i></span>
                 @if (profile.Place is { } place)
                 {
                     <b>@place.Name.ToUpperInvariant()</b>

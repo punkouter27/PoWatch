@@ -4,10 +4,18 @@
 
 <PageTitle>Page not found · PoWatch</PageTitle>
 
-@* The key bar above already lists every section, so this only says what went wrong and offers Live. *@
+@* The section keys (the header's on wide screens, the bottom bar on phones) already list every section, so
+   this only says what went wrong and offers Live. *@
 <TerminalPanel Title="Page not found" Test="not-found" HeadingLevel="1">
-    <p>That address isn't part of PoWatch@(RequestedPath is null ? "." : ":") @if (RequestedPath is not null) { <code>@RequestedPath</code> }</p>
-    <p><a class="term-button term-button--primary" href="">Back to Live</a> <span class="term-stat-hint">or pick a section from the key bar above.</span></p>
+    @if (RequestedPath is null)
+    {
+        <p>That address isn't part of PoWatch.</p>
+    }
+    else
+    {
+        <p>That address isn't part of PoWatch: <code>@RequestedPath</code></p>
+    }
+    <p><a class="term-button term-button--primary" href="">Back to Live</a> <span class="term-stat-hint">or pick another section.</span></p>
 </TerminalPanel>
 
 @code {

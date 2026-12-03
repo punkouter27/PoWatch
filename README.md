@@ -82,7 +82,7 @@ tests/PoWatch.E2EUI -c Release` is the quicker untrimmed run (the app hosted in-
 without Docker or Chromium it skips with the reason.
 
 Shell (the Po web standard): one header on every page, signed in or out, with `PoWatch` upper-left and
-the signed-in email and the settings gear (signed out: Sign in) upper-right; a `v{YYMMDD}` version badge
+the signed-in email, whose menu holds Settings, System status and Sign out (signed out: Sign in), upper-right; a `v{YYMMDD}` version badge
 bottom-right (the HEAD commit's UTC date; on phones it follows the page content); Radzen controls; Inter + Space Grotesk, one indigo accent, and light/dark
 that follow the device (`css/po-tokens.css`). Pressing Tab with nothing
 focused opens a developer window (`/po-dev.html`) with live server and page stats.

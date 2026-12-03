@@ -35,7 +35,7 @@
     @{
         var panels = ShownPanels;
     }
-    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null)" @ref="_grid" data-test="live-grid">
+    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : IsStandbyFocus ? "dash-grid--standby" : null)" @ref="_grid" data-test="live-grid">
         @foreach (var (id, index) in panels.Select((id, i) => (id, i + 1)))
         {
             <div @key="id" class="live-slot @(id == LivePanels.Camera && (_cameraExpanded || IsStandbyFocus) ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">

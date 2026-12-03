@@ -62,11 +62,14 @@
 
     private string? View => ViewParameter is "week" or "month" ? ViewParameter : null;
 
-    private DateOnly? PeriodDay =>
-        DateOnly.TryParseExact(DateParameter, DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && day <= Today ? day : null;
+    private DateOnly? PeriodDay => ParseDay(DateParameter);
 
     protected override async Task OnInitializedAsync()
     {
+        // The page first renders while the awaits below run, before OnParametersSet: without this a link to
+        // /journal/2025-01-01 loaded today's day and index first, then the asked-for day.
+        if (ParseDay(Day) is { } asked) _day = asked;
+
         // Loaded once for the page: the calendar's days, and the weather the calendar and the day both show.
         var weather = Api.GetWeatherYearAsync();
         _patterns = await Api.GetPatternsAsync(StatsQuery.For("today"));
@@ -79,7 +82,7 @@
         {
             _day = Today;
         }
-        else if (DateOnly.TryParseExact(Day, DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && day <= Today)
+        else if (ParseDay(Day) is { } day)
         {
             _day = day;
         }
@@ -88,4 +91,8 @@
             Navigation.NavigateTo(StoryLinks.Day(Today), replace: true);
         }
     }
+
+    /// <summary>The day in the address, when it is a real day no later than today.</summary>
+    private static DateOnly? ParseDay(string? value) =>
+        DateOnly.TryParseExact(value, DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && day <= Today ? day : null;
 }

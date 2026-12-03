@@ -86,6 +86,7 @@
 
 .settings-place { display: flex; align-items: center; gap: 8px; padding: 8px 10px; color: var(--term-text); font: var(--fs-sm) var(--term-mono); }
 .settings-place > span { flex: 1; }
+.settings-place > span i { font-style: normal; color: var(--term-dim); margin-left: 8px; }
 .settings-place b { font: 600 12px var(--term-mono); color: var(--term-muted); }
 .settings-search { display: flex; gap: 6px; padding: 0 10px 8px; }
 .settings-search input { flex: 1; min-width: 0; min-height: 32px; padding: 0 8px; background: var(--term-bg); border: 1px solid var(--term-line); border-radius: var(--term-radius); color: var(--term-text); font: 12px var(--term-mono); }
@@ -175,6 +176,9 @@
 .export-menu > summary::-webkit-details-marker { display: none; }
 .export-menu[open] > summary { border-color: var(--term-accent); }
 .export-menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 280px; padding: 4px; background: var(--term-panel); border: 1px solid var(--term-line); border-radius: var(--term-radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
+/* A <button> item does not stretch like an <a> one, so its arrow sat by its label (Settings, Sign out) while
+   a link's (System status) sat at the edge. Full width puts every arrow in one column. */
+.export-menu-items > .term-menu-item { width: 100%; box-sizing: border-box; }
 
 
 /* A text link inside a table, with a target a finger can hit. */

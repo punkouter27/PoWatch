@@ -22,7 +22,7 @@
                 @if (_story.Days.Count > 0)
                 {
                     <details class="session-story-chapters" open>
-                        <summary>@_story.Days.Count DAYS · NEWEST FIRST</summary>
+                        <summary>@_story.Days.Count @(_story.Days.Count == 1 ? "DAY" : "DAYS") · NEWEST FIRST</summary>
                         <ol>
                             @foreach (var day in _story.Days)
                             {

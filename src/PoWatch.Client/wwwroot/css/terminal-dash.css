@@ -75,6 +75,11 @@
 .live-slot[data-slot="9"] { grid-area: s9; }
 .live-all-hidden { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 32px 12px; border: 1px dashed var(--term-line); border-radius: var(--term-radius); color: var(--term-muted); }
 .live-all-hidden p { margin: 0; }
+/* First run (standby focus): the camera, with its three steps, is the hero across the top two rows and the
+   "Show all panels" note takes the third. Before, both sat in the first cell, so on a phone the note ran
+   under a camera too narrow to show its own steps. */
+.dash-grid.dash-grid--standby > .live-slot { grid-area: 1 / 1 / 3 / -1; }
+.dash-grid.dash-grid--standby > .live-all-hidden { grid-area: 3 / 1 / 4 / -1; padding: 12px; text-align: center; }
 
 .dash-grid > * { min-height: 0; }
 .dash-grid .cell-metrics > .term-panel-body { min-height: 0; }

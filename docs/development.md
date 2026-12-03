@@ -108,8 +108,8 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
 
 - **Page shell (AGENTS.md).** `Layout/PoHeader.razor` is the one header, `.po-header`,
   on every page signed in and out (`Layout/MainLayout.razor` is the one layout; signed out it renders the header `Bare`, with no section keys, bottom bar, session controls or camera): `PoWatch`
-  upper-left, then the signed-in email (`.po-header__email`; the dev guest is `guest@guest.localhost`) and the gear
-  (`.po-header__settings`, a link to `/settings`), or signed out only the Sign in button (`po-link-btn filled small`)
+  upper-left, then the signed-in email (`.po-header__email`; the dev guest is `guest@guest.localhost`), a menu with
+  Settings (opens the drawer), System status and Sign out (there is no gear), or signed out only the Sign in button (`po-link-btn filled small`)
   upper-right. The sign-in page itself shows the title and one button, Microsoft, in every environment, with nothing in
   the header's right side (local and Test hosts sign in at `/auth/login/fake`, which has no button). The bell's links
   still open Settings in the drawer. `css/po-tokens.css` is this repo's copy of the Po conventions: Inter + Space Grotesk self-hosted in `wwwroot/fonts/`, one indigo accent,
@@ -148,8 +148,8 @@ Sensing runs in the browser; the server only ingests 10-second ticks and serves 
   RadzenDataGrid (narration's Table view), RadzenDataList plus ContextMenuService (Known people), RadzenSkeleton,
   RadzenProgressBarCircular (busy now) and NotificationService toasts when someone comes in. Every new piece steps
   out in short cells like the rest (`terminal-dash.css`, end of file). Panels still move by their grip
-  (`live-layout.js`), not RadzenDropZone, and the grid is never a splitter (Live is always 3×3). There is no
-  "Try the demo" button any more; `?start=demo` still starts the demo.
+  (`live-layout.js`), not RadzenDropZone, and the grid is never a splitter (Live is always 3×3). On first run the
+  camera's standby card offers "Try the demo" (a link to `?start=demo`), with the camera across the top two rows.
 - **Panel names and the camera bar (2026-11-30).** Panel titles live only in `LivePanels.All` (Shared); each
   panel's title bar reads `LivePanels.Title(id)`. The camera's overlay toggles (boxes, faces, pose, blur, speak
   alerts) sit in one View menu (`cam-view-menu`); its title bar keeps Pause and Expand.
