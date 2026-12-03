@@ -117,19 +117,10 @@
     aspect-ratio: var(--cam-ar, 1.7778);
 }
 
-/* The least important rows step out as the cell gets smaller (the tiers below), and whatever still runs
-   out of room scrolls inside its own panel with a thin bar, so nothing is ever cut off unreadable (the cards
-   at a panel's foot used to be clipped mid-line). The page itself never scrolls; the camera never does. */
-.dash-grid .term-panel-body {
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--term-line) transparent;
-}
-.dash-grid .term-panel-body::-webkit-scrollbar { width: 6px; }
-.dash-grid .term-panel-body::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--term-line); }
-.dash-grid .live-camera .term-panel-body { overflow: hidden; }
+/* No cell ever scrolls. The least important rows step out as the cell gets smaller (the tiers below), and
+   live-fit.js measures each panel while the session runs and hides its least important pieces, one at a
+   time, until what is left fits whole, so nothing is cut off mid-line. */
+.dash-grid .term-panel-body { overflow: hidden; }
 .dash-grid :is(.live-who, .live-census, .env-words, .live-class-sparks, .live-lines .moment-list) { overflow: hidden; }
 .dash .term-panel-head { min-width: 0; overflow: hidden; }
 
@@ -391,7 +382,7 @@
 
 .live-heat-frame { display: grid; gap: 2px; justify-items: center; width: 100%; }
 .live-heat-mid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; width: 100%; }
-.live-heat-mid .live-heat { width: 100%; }
+.live-heat-mid .live-heat { grid-column: 2; width: 100%; }  /* the middle column even when the L/R labels step out */
 .live-heat-mid .term-heat { width: 100%; max-width: 210px; margin-inline: auto; }
 .face-returning-badge { display: inline-block; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--term-green) 18%, transparent); border: 1px solid var(--term-green); font: 10px/1.5 var(--term-mono); color: var(--term-text); }
 .face-metrics-strip { display: flex; flex-wrap: wrap; gap: 4px 8px; font: 10px/1.3 var(--term-mono); color: var(--term-muted); }
@@ -581,3 +572,4 @@
 /* A value cut short (Tired since 22:04) keeps all its text in the tooltip and wraps to a second line
    rather than ending in "…" when there is room. */
 .dash-grid .desk-habits dd { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.dash-grid .desk-habits small { white-space: normal; text-overflow: clip; line-height: 1.25; }

@@ -133,6 +133,8 @@ public sealed partial class Live
             _self = DotNetObjectReference.Create(this);
             await JS.TryInvokeVoidAsync("powatchFeed.watchReturn", _self, 300);
             await JS.TryInvokeVoidAsync("powatchLayout.attach", _grid, _self);
+            // Each panel hides its least important pieces until it fits its cell: no panel scrolls (live-fit.js).
+            await JS.TryInvokeVoidAsync("powatchLiveFit.attach", _grid);
             await DockFeedAsync();
         }
         else if (_layoutChanged)
@@ -411,6 +413,7 @@ public sealed partial class Live
         await JS.TryInvokeVoidAsync("powatchFeed.undock");
         await JS.TryInvokeVoidAsync("powatchFeed.unwatchReturn");
         await JS.TryInvokeVoidAsync("powatchLayout.detach");
+        await JS.TryInvokeVoidAsync("powatchLiveFit.detach");
         _self?.Dispose();
         if (_refresh is not null)
         {
