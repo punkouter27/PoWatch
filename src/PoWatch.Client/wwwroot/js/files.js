@@ -51,11 +51,11 @@
             event.preventDefault();
             fetchAndSave(saveLink);
         }
-        // A chosen menu action (a link or button) closes its menu; a picker inside one (the AI models'
-        // dropdowns) does not, or the menu would shut before the choice is made.
+        // A chosen menu action (a link or button) closes its menu; pickers inside one (the AI models'
+        // dropdowns) and the Live Layout panel list stay open so several toggles or steps can be made at once.
         const action = target.closest('a, button');
         const menu = action ? action.closest('.export-menu-items') : null;
-        if (menu) {
+        if (menu && !menu.classList.contains('panels-menu-items')) {
             const details = menu.closest('details');
             if (details) details.open = false;
         }

@@ -6,7 +6,7 @@
 
 <div class="people-stack">
 <TerminalPanel Title="People" Class="people-page" Test="people-page">
-    <Aside>@(_loadFailed ? "UNAVAILABLE" : $"{_people.Count} IDENTIFIED")</Aside>
+    <Aside>@(_loadError is not null ? "UNAVAILABLE" : $"{_people.Count} IDENTIFIED")</Aside>
     <ChildContent>
         <p class="term-stat-hint">
             Unique people detected by the camera start as <b>Person #1</b>, <b>Person #2</b>, etc.
@@ -23,10 +23,10 @@
         {
             <Skeleton Heights="@([120, 120])" />
         }
-        else if (_loadFailed)
+        else if (_loadError is not null)
         {
             <p class="live-error" role="alert" data-test="people-error">
-                Could not load people — the server did not answer.
+                Could not load people (@_loadError).
                 <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
                               Disabled="@_busy" Click="LoadAsync" data-test="people-retry">Retry</RadzenButton>
             </p>
@@ -182,7 +182,7 @@
 
 @code {
     private bool _loaded;
-    private bool _loadFailed;
+    private string? _loadError;
     private bool _busy;
     private string? _notice;
     private List<PersonProfileDto> _people = [];
@@ -196,9 +196,9 @@
     {
         var peopleTask = Api.ListPeopleAsync();
         var suggestionsTask = Api.GetPersonMergeSuggestionsAsync();
-        var people = await peopleTask;
+        var (people, error) = await peopleTask;
         var suggestions = await suggestionsTask;
-        _loadFailed = people is null;
+        _loadError = error;
         _people = people is null ? [] : [.. people];
         _suggestions = people is null ? [] : suggestions;
         _loaded = true;

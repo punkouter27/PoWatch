@@ -19,7 +19,7 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
     [DockerFact]
     public async Task Read_endpoints_answer_successfully_and_the_api_ones_with_json()
     {
-        foreach (var route in new[] { "/api/sessions", "/api/regulars", "/api/stats/presence?range=today", "/api/diag/runtime", "/auth/me", "/auth/config", "/health", "/api/diag/boot", "/api/diag" })
+        foreach (var route in new[] { "/api/sessions", "/api/regulars", "/api/people", "/api/people/suggestions", "/api/stats/presence?range=today", "/api/diag/runtime", "/auth/me", "/auth/config", "/health", "/api/diag/boot", "/api/diag" })
         {
             var response = await _client.GetAsync(route);
 

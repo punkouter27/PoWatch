@@ -180,19 +180,23 @@ public sealed record PersonProfile
     }
 
     /// <summary>Adds one vote for <paramref name="value"/> (ignored when blank).</summary>
-    public static Dictionary<string, int> Vote(Dictionary<string, int> votes, string? value)
+    public static Dictionary<string, int> Vote(Dictionary<string, int>? votes, string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return votes;
-        var next = new Dictionary<string, int>(votes, StringComparer.Ordinal);
+        var current = votes ?? [];
+        if (string.IsNullOrWhiteSpace(value)) return current;
+        var next = new Dictionary<string, int>(current, StringComparer.Ordinal);
         next[value] = next.GetValueOrDefault(value) + 1;
         return next;
     }
 
     /// <summary>Sums two vote tallies.</summary>
-    public static Dictionary<string, int> Votes(Dictionary<string, int> a, Dictionary<string, int> b)
+    public static Dictionary<string, int> Votes(Dictionary<string, int>? a, Dictionary<string, int>? b)
     {
-        var next = new Dictionary<string, int>(a, StringComparer.Ordinal);
-        foreach (var (k, v) in b) next[k] = next.GetValueOrDefault(k) + v;
+        var next = new Dictionary<string, int>(a ?? [], StringComparer.Ordinal);
+        if (b is not null)
+        {
+            foreach (var (k, v) in b) next[k] = next.GetValueOrDefault(k) + v;
+        }
         return next;
     }
 
@@ -200,9 +204,9 @@ public sealed record PersonProfile
     /// The most-read value. <paramref name="latest"/> (the last read) wins a tie, and stands alone on
     /// profiles saved before votes were kept.
     /// </summary>
-    public static string? MostCommon(Dictionary<string, int> votes, string? latest)
+    public static string? MostCommon(Dictionary<string, int>? votes, string? latest)
     {
-        if (votes.Count == 0) return latest;
+        if (votes is null || votes.Count == 0) return latest;
         var top = votes.Values.Max();
         if (latest is not null && votes.GetValueOrDefault(latest) == top) return latest;
         return votes.Where(kv => kv.Value == top).Select(kv => kv.Key).Min(StringComparer.Ordinal);

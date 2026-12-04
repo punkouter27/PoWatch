@@ -78,6 +78,55 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
     }
 
     [DockerFact]
+    public async Task Person_profiles_round_trip_new_and_legacy_table_entities()
+    {
+        var clients = AzureClients();
+        var profiles = new AzurePersonProfileStore(clients, Options);
+        var user = NewUser();
+        var table = clients.TableService.GetTableClient(Options.Value.RegularsTable);
+
+        // Simulate a row written before Exemplars, Confirmations, SeenWith, BeautyCount, or *Votes existed.
+        var legacy = new Azure.Data.Tables.TableEntity($"{Uri.EscapeDataString(user)}|face", "p-legacy")
+        {
+            ["UserId"] = user,
+            ["Number"] = 1,
+            ["Descriptor"] = new byte[16],
+            ["DescriptorCount"] = 2,
+            ["SessionsSeen"] = 1,
+            ["LastSessionId"] = Guid.NewGuid(),
+            ["FirstSeenUtc"] = T0,
+            ["LastSeenUtc"] = T0,
+            ["StatsJson"] = """{"FaceSamples":2,"BeautySum":120,"AgeBand":"30s","Emotion":"happy"}"""
+        };
+        await table.UpsertEntityAsync(legacy, Azure.Data.Tables.TableUpdateMode.Replace, CancellationToken.None);
+
+        await profiles.UpsertAsync(new PersonProfile
+        {
+            Id = "p-new",
+            UserId = user,
+            Number = 2,
+            CustomName = "Alex",
+            Descriptor = [1f, 0f, 0f, 0f],
+            DescriptorCount = 1,
+            Exemplars = [],
+            SessionsSeen = 1,
+            LastSessionId = Guid.NewGuid(),
+            FirstSeenUtc = T0,
+            LastSeenUtc = T0,
+            Stats = new PersonProfileStats { FaceSamples = 1, BeautySum = 70, BeautyCount = 1 }
+        }, CancellationToken.None);
+
+        var listed = await profiles.ListAsync(user, CancellationToken.None);
+        Assert.Equal(2, listed.Count);
+        var oldRow = Assert.Single(listed, p => p.Id == "p-legacy");
+        Assert.Empty(oldRow.Exemplars);
+        Assert.Empty(oldRow.SeenWith);
+        Assert.Equal("happy", oldRow.Stats.Emotion);
+        var newRow = Assert.Single(listed, p => p.Id == "p-new");
+        Assert.Equal("Alex", newRow.CustomName);
+    }
+
+    [DockerFact]
     public async Task Sessions_list_newest_first_per_user_and_batches_claim_once()
     {
         foreach (var (name, newSessions, newLedger) in SessionStores())

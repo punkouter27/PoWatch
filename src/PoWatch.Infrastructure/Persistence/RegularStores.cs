@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Azure.Data.Tables;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PoWatch.Application.Contracts;
 using PoWatch.Application.Options;
@@ -63,7 +65,10 @@ public sealed class AzureRegularStore(AzureStorageClients clients, IOptions<Azur
 /// Face-matched anonymous person profiles stored in RegularsTable under partition "{UserKey}|face"
 /// so Delete My Data automatically purges them with zero extra Azure tables.
 /// </summary>
-public sealed class AzurePersonProfileStore(AzureStorageClients clients, IOptions<AzureStorageOptions> options) : IPersonProfileStore
+public sealed class AzurePersonProfileStore(
+    AzureStorageClients clients,
+    IOptions<AzureStorageOptions> options,
+    ILogger<AzurePersonProfileStore>? logger = null) : IPersonProfileStore
 {
     private readonly TableClient _table = clients.TableService.GetTableClient(options.Value.RegularsTable);
 
@@ -74,14 +79,14 @@ public sealed class AzurePersonProfileStore(AzureStorageClients clients, IOption
         var partition = Partition(userId);
         var list = new List<PersonProfile>();
         await foreach (var entity in _table.QueryAsync<TableEntity>(e => e.PartitionKey == partition, cancellationToken: cancellationToken))
-            list.Add(ToProfile(entity));
+            list.Add(ToProfile(entity, userId));
         return list;
     }
 
     public async Task<PersonProfile?> GetAsync(string userId, string personId, CancellationToken cancellationToken)
     {
         var response = await _table.GetEntityIfExistsAsync<TableEntity>(Partition(userId), personId, cancellationToken: cancellationToken);
-        return response.HasValue ? ToProfile(response.Value!) : null;
+        return response.HasValue ? ToProfile(response.Value!, userId) : null;
     }
 
     public async Task UpsertAsync(PersonProfile profile, CancellationToken cancellationToken)
@@ -93,15 +98,15 @@ public sealed class AzurePersonProfileStore(AzureStorageClients clients, IOption
             ["Number"] = profile.Number,
             ["Descriptor"] = StatsEntityMapper.Pack(profile.Descriptor),
             ["DescriptorCount"] = profile.DescriptorCount,
-            ["Exemplars"] = StatsEntityMapper.Pack([.. profile.Exemplars.SelectMany(e => e)]),
             ["Confirmations"] = profile.Confirmations,
             ["SessionsSeen"] = profile.SessionsSeen,
             ["LastSessionId"] = profile.LastSessionId,
             ["FirstSeenUtc"] = profile.FirstSeenUtc,
             ["LastSeenUtc"] = profile.LastSeenUtc,
-            ["StatsJson"] = StatsEntityMapper.ToJson(profile.Stats),
-            ["SeenWith"] = string.Join(',', profile.SeenWith)
+            ["StatsJson"] = StatsEntityMapper.ToJson(profile.Stats)
         };
+        if (profile.Exemplars.Count > 0) entity["Exemplars"] = StatsEntityMapper.Pack([.. profile.Exemplars.SelectMany(e => e)]);
+        if (profile.SeenWith.Count > 0) entity["SeenWith"] = string.Join(',', profile.SeenWith);
         if (!string.IsNullOrWhiteSpace(profile.CustomName)) entity["CustomName"] = profile.CustomName.Trim();
         if (!string.IsNullOrWhiteSpace(profile.ThumbnailDataUrl)) entity["ThumbnailDataUrl"] = profile.ThumbnailDataUrl;
         await _table.UpsertEntityAsync(entity, TableUpdateMode.Replace, cancellationToken);
@@ -110,24 +115,75 @@ public sealed class AzurePersonProfileStore(AzureStorageClients clients, IOption
     public async Task DeleteAsync(string userId, string personId, CancellationToken cancellationToken) =>
         await _table.DeleteEntityAsync(Partition(userId), personId, cancellationToken: cancellationToken);
 
-    private static PersonProfile ToProfile(TableEntity e) => new()
+    private PersonProfile ToProfile(TableEntity e, string fallbackUserId)
     {
-        Id = e.RowKey,
-        UserId = e.GetString("UserId"),
-        Number = e.GetInt32("Number") ?? 1,
-        CustomName = e.GetString("CustomName"),
-        ThumbnailDataUrl = e.GetString("ThumbnailDataUrl"),
-        Descriptor = StatsEntityMapper.Unpack(e.GetBinary("Descriptor")),
-        DescriptorCount = e.GetInt32("DescriptorCount") ?? 1,
-        Exemplars = SplitExemplars(StatsEntityMapper.Unpack(e.GetBinary("Exemplars")), e.GetBinary("Descriptor")?.Length / sizeof(float) ?? 0),
-        Confirmations = e.GetInt32("Confirmations") ?? 0,
-        SessionsSeen = e.GetInt32("SessionsSeen") ?? 1,
-        LastSessionId = e.GetGuid("LastSessionId") ?? Guid.Empty,
-        FirstSeenUtc = e.GetDateTimeOffset("FirstSeenUtc") ?? DateTimeOffset.UtcNow,
-        LastSeenUtc = e.GetDateTimeOffset("LastSeenUtc") ?? DateTimeOffset.UtcNow,
-        Stats = StatsEntityMapper.Json<PersonProfileStats>(e, "StatsJson") ?? new PersonProfileStats(),
-        SeenWith = e.GetString("SeenWith") is { Length: > 0 } seen ? seen.Split(',', StringSplitOptions.RemoveEmptyEntries) : []
-    };
+        var descriptorBytes = SafeBinary(e, "Descriptor");
+        var descriptor = StatsEntityMapper.Unpack(descriptorBytes);
+        var exemplars = SplitExemplars(StatsEntityMapper.Unpack(SafeBinary(e, "Exemplars")), descriptor.Length);
+        return new()
+        {
+            Id = e.RowKey,
+            UserId = SafeString(e, "UserId") ?? fallbackUserId,
+            Number = SafeInt(e, "Number", fallback: 1),
+            CustomName = SafeString(e, "CustomName"),
+            ThumbnailDataUrl = SafeString(e, "ThumbnailDataUrl"),
+            Descriptor = descriptor,
+            DescriptorCount = SafeInt(e, "DescriptorCount", fallback: 1),
+            Exemplars = exemplars,
+            Confirmations = SafeInt(e, "Confirmations", fallback: 0),
+            SessionsSeen = SafeInt(e, "SessionsSeen", fallback: 1),
+            LastSessionId = SafeGuid(e, "LastSessionId"),
+            FirstSeenUtc = SafeDate(e, "FirstSeenUtc"),
+            LastSeenUtc = SafeDate(e, "LastSeenUtc"),
+            Stats = SafeStats(e),
+            SeenWith = SafeString(e, "SeenWith") is { Length: > 0 } seen ? seen.Split(',', StringSplitOptions.RemoveEmptyEntries) : []
+        };
+    }
+
+    private PersonProfileStats SafeStats(TableEntity e)
+    {
+        try
+        {
+            return StatsEntityMapper.Json<PersonProfileStats>(e, "StatsJson") ?? new PersonProfileStats();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            logger?.LogWarning(ex, "Could not parse StatsJson for person profile {RowKey}; falling back to empty stats.", e.RowKey);
+            return new PersonProfileStats();
+        }
+    }
+
+    private static string? SafeString(TableEntity e, string key) =>
+        e.TryGetValue(key, out var raw) ? raw as string : null;
+
+    private static byte[]? SafeBinary(TableEntity e, string key) =>
+        e.TryGetValue(key, out var raw) ? raw as byte[] : null;
+
+    private static int SafeInt(TableEntity e, string key, int fallback) =>
+        e.TryGetValue(key, out var raw) ? raw switch
+        {
+            int i => i,
+            long l => (int)Math.Clamp(l, int.MinValue, int.MaxValue),
+            double d when double.IsFinite(d) => (int)d,
+            _ => fallback
+        } : fallback;
+
+    private static Guid SafeGuid(TableEntity e, string key) =>
+        e.TryGetValue(key, out var raw) ? raw switch
+        {
+            Guid g => g,
+            string s when Guid.TryParse(s, out var parsed) => parsed,
+            _ => Guid.Empty
+        } : Guid.Empty;
+
+    private static DateTimeOffset SafeDate(TableEntity e, string key) =>
+        e.TryGetValue(key, out var raw) ? raw switch
+        {
+            DateTimeOffset dto => dto,
+            DateTime dt => new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc)),
+            string s when DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var parsed) => parsed,
+            _ => DateTimeOffset.UtcNow
+        } : DateTimeOffset.UtcNow;
 
     /// <summary>Cuts the packed looks back into descriptors of the profile's own length.</summary>
     private static List<float[]> SplitExemplars(float[] packed, int length) =>

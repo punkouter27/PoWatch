@@ -119,9 +119,22 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<ObserveRegularResultDto?> ObserveRegularAsync(ObserveRegularRequestDto request, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PostAsJsonAsync("api/regulars/observe", request, Json.ObserveRegularRequestDto, ct), Json.ObserveRegularResultDto, cancellationToken);
 
-    /// <summary>Null when the list could not be read, so the page can tell "none yet" from "server away".</summary>
-    public async Task<IReadOnlyList<PersonProfileDto>?> ListPeopleAsync(CancellationToken cancellationToken = default) =>
-        await ReadAsync(ct => httpClient.GetAsync("api/people", ct), Json.ListPersonProfileDto, cancellationToken);
+    /// <summary>Returns the saved people or a short reason (HTTP status / parse / network) when loading failed.</summary>
+    public async Task<(IReadOnlyList<PersonProfileDto>? People, string? Error)> ListPeopleAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await httpClient.GetAsync("api/people", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return (null, $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}".Trim());
+            var people = await response.Content.ReadFromJsonAsync(Json.ListPersonProfileDto, cancellationToken);
+            return people is null ? (null, "empty response") : (people, null);
+        }
+        catch (Exception ex) when (IsFailure(ex, cancellationToken))
+        {
+            return (null, ex.GetType().Name);
+        }
+    }
 
     public Task<ObservePersonResultDto?> ObservePersonAsync(ObservePersonRequestDto request, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PostAsJsonAsync("api/people/observe", request, Json.ObservePersonRequestDto, ct), Json.ObservePersonResultDto, cancellationToken);
