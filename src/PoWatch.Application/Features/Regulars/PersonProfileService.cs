@@ -29,7 +29,7 @@ public sealed class PersonProfileService(IPersonProfileStore store, IPersonDaySt
         var unit = PersonProfile.Normalize(request.Descriptor);
         var existing = await store.ListAsync(userId, cancellationToken);
 
-        var best = Match(existing, unit, request.PersonId);
+        var best = Match(existing, unit, request.PersonId, request.ExcludePersonIds);
 
         var isNew = best is null;
         var returning = best is not null && best.LastSessionId != Guid.Empty && best.LastSessionId != request.SessionId;
@@ -241,10 +241,14 @@ public sealed class PersonProfileService(IPersonProfileStore store, IPersonDaySt
     /// <summary>
     /// The person a reading belongs to: the one this face slot already matched this session if still close
     /// (<see cref="PersonProfile.StickyMatchDistance"/>), else the nearest within that person's own threshold,
-    /// looser for settled people. Null means someone new.
+    /// looser for settled people. People in <paramref name="excludeIds"/> (matched by another face in view)
+    /// are skipped: two faces in one frame are two people. Null means someone new.
     /// </summary>
-    internal static PersonProfile? Match(IReadOnlyList<PersonProfile> existing, IReadOnlyList<float> unit, string? hintId)
+    internal static PersonProfile? Match(IReadOnlyList<PersonProfile> existing, IReadOnlyList<float> unit, string? hintId, IReadOnlyCollection<string>? excludeIds = null)
     {
+        if (excludeIds is { Count: > 0 })
+            existing = [.. existing.Where(p => !excludeIds.Contains(p.Id))];
+
         if (!string.IsNullOrEmpty(hintId)
             && existing.FirstOrDefault(p => p.Id == hintId) is { } hinted
             && hinted.DistanceTo(unit) <= PersonProfile.StickyMatchDistance)

@@ -75,6 +75,9 @@ public sealed class ObservePersonRequestDto
 
     /// <summary>The person this face slot already matched this session, kept while the face stays close.</summary>
     public string? PersonId { get; init; }
+
+    /// <summary>People the other faces in view already matched: one person can't be two faces at once, so these are never this face's match.</summary>
+    public List<string> ExcludePersonIds { get; init; } = [];
     public List<float> Descriptor { get; init; } = [];
     public string? ThumbnailDataUrl { get; init; }
 

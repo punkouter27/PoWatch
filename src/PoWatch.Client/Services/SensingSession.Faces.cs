@@ -179,6 +179,10 @@ public sealed partial class SensingSession
         }
     }
 
+    /// <summary>The people the other faces in view have matched: never this face's person too.</summary>
+    private List<string> OtherSlotsPeople(int slot) =>
+        [.. _personBySlot.Where(kv => kv.Key != slot).Select(kv => kv.Value.Id).Distinct()];
+
     private async Task SyncPersonProfileAsync(int slot, float[] descriptor)
     {
         var known = _personBySlot.GetValueOrDefault(slot);
@@ -198,6 +202,7 @@ public sealed partial class SensingSession
             Activity = activity,
             IsTalking = face.IsTalking,
             PersonId = known?.Id,
+            ExcludePersonIds = OtherSlotsPeople(slot),
             Descriptor = [.. descriptor],
             ThumbnailDataUrl = thumbnail,
             Beauty = face.Beauty,
@@ -229,6 +234,15 @@ public sealed partial class SensingSession
 
         var result = await api.ObservePersonAsync(request);
         if (result is null || !IsRunning) return;
+
+        // Two faces' readings can be in flight together, each unaware of the other's match. If another
+        // face took this person meanwhile, drop the answer and ask again on the next reading, which
+        // excludes them.
+        if (OtherSlotsPeople(slot).Contains(result.Person.Id))
+        {
+            _lastPersonSync.Remove(slot);
+            return;
+        }
 
         _personBySlot[slot] = result.Person;
         if (result.ReturningFromPreviousSession || result.Person.SessionsSeen > 1)

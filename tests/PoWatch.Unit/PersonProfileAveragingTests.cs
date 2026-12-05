@@ -130,6 +130,19 @@ public sealed class PersonProfileAveragingTests
         var again = await service.ObserveAsync(User, Reading([0.62f, 0.78f, 0f, 0f], beauty: 50, age: 30), ct);
         Assert.False(again.IsNew);
         Assert.Equal("matt", again.Person.DisplayName);
+
+        // A second face in the same frame, near enough to pass for matt, while matt's face is in view:
+        // one person can't be two faces, so it is someone else, even when it names matt as its hint.
+        var beside = Reading([0.99f, 0.14f, 0f, 0f], beauty: 50, age: 30);
+        var other = await service.ObserveAsync(User, new ObservePersonRequestDto
+        {
+            SessionId = beside.SessionId,
+            Descriptor = beside.Descriptor,
+            ThumbnailDataUrl = Thumb,
+            PersonId = me.Id,
+            ExcludePersonIds = [me.Id]
+        }, ct);
+        Assert.NotEqual(me.Id, other.Person.Id);
     }
 
     [Fact]
