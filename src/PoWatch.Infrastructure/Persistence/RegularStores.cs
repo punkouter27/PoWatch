@@ -115,8 +115,9 @@ public sealed class AzurePersonProfileStore(
     public async Task DeleteAsync(string userId, string personId, CancellationToken cancellationToken) =>
         await _table.DeleteEntityAsync(Partition(userId), personId, cancellationToken: cancellationToken);
 
-    private PersonProfile ToProfile(TableEntity e, string fallbackUserId)
+    public static PersonProfile FromEntity(TableEntity e, string fallbackUserId, ILogger? logger = null)
     {
+        ArgumentNullException.ThrowIfNull(e);
         var descriptorBytes = SafeBinary(e, "Descriptor");
         var descriptor = StatsEntityMapper.Unpack(descriptorBytes);
         var exemplars = SplitExemplars(StatsEntityMapper.Unpack(SafeBinary(e, "Exemplars")), descriptor.Length);
@@ -135,12 +136,14 @@ public sealed class AzurePersonProfileStore(
             LastSessionId = SafeGuid(e, "LastSessionId"),
             FirstSeenUtc = SafeDate(e, "FirstSeenUtc"),
             LastSeenUtc = SafeDate(e, "LastSeenUtc"),
-            Stats = SafeStats(e),
+            Stats = SafeStats(e, logger),
             SeenWith = SafeString(e, "SeenWith") is { Length: > 0 } seen ? seen.Split(',', StringSplitOptions.RemoveEmptyEntries) : []
         };
     }
 
-    private PersonProfileStats SafeStats(TableEntity e)
+    private PersonProfile ToProfile(TableEntity e, string fallbackUserId) => FromEntity(e, fallbackUserId, logger);
+
+    private static PersonProfileStats SafeStats(TableEntity e, ILogger? logger)
     {
         try
         {

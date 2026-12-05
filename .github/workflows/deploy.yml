@@ -1,7 +1,7 @@
 name: Build & Deploy
 
 # This repo's only workflow (the shape is in AGENTS.md): check formatting, build (Release, warnings
-# as errors), run the Unit and Integration tiers (Testcontainers needs the runner's Docker), publish,
+# as errors), run the Unit and Integration tiers (in-memory Test storage), publish,
 # deploy to App Service, confirm the new build is the one answering. A red check stops the deploy
 # and the live site keeps its last good build. E2E tiers and Bicep run locally, not here.
 # The `mobile` job builds the MAUI Android client in parallel, only when the mobile or shared code changed;

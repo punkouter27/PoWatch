@@ -1,6 +1,6 @@
 #Requires -Version 7
 # Local pre-push verification matching .github/workflows/deploy.yml plus the local E2E tiers
-# (E2EAPI and E2EUI run locally against Docker/Playwright, not in GitHub Actions).
+# (E2EAPI and E2EUI run locally against in-memory Test storage and Playwright, not in GitHub Actions).
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Set-Location $repoRoot

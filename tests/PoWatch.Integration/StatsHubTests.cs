@@ -4,9 +4,9 @@ using PoWatch.Shared.Models;
 
 namespace PoWatch.Integration;
 
-public sealed class StatsHubTests(AzuriteWebApplicationFactory factory) : IClassFixture<AzuriteWebApplicationFactory>
+public sealed class StatsHubTests(TestWebApplicationFactory factory) : IClassFixture<TestWebApplicationFactory>
 {
-    [DockerFact]
+    [Fact]
     public async Task An_ingest_pushes_stats_changed_to_that_user_only()
     {
         var owner = $"hub-{Guid.NewGuid():N}";
@@ -20,24 +20,24 @@ public sealed class StatsHubTests(AzuriteWebApplicationFactory factory) : IClass
 
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Fake-User", owner);
-        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }))
-            .Content.ReadFromJsonAsync<SessionDto>())!;
+        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<SessionDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         var batch = new IngestBatchDto
         {
             BatchKey = Guid.NewGuid(),
             Ticks = [new() { StartUtc = session.StartedUtc.AddSeconds(1), PixelSamples = 4, MotionMean = 0.1, MotionMax = 0.1, LuminanceMean = 0.5 }]
         };
-        (await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", batch)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", batch, cancellationToken: TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
-        var change = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var change = await received.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(session.Id, change.SessionId);
         Assert.Equal(1, change.Ticks);
 
         // A replay is not news.
         var replayHeard = false;
         ownerHub.On<StatsChangedDto>("statsChanged", _ => replayHeard = true);
-        (await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", batch)).EnsureSuccessStatusCode();
-        await Task.Delay(500);
+        (await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", batch, cancellationToken: TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        await Task.Delay(500, TestContext.Current.CancellationToken);
         Assert.False(replayHeard);
         Assert.False(strangerHeard);
     }

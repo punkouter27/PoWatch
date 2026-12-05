@@ -10,11 +10,10 @@
     <TestCaseLimit>25</TestCaseLimit>
   </PropertyGroup>
 
-  <!-- E2EAPI: pure API calls emulating client→server system functionality (real Azurite). -->
+  <!-- E2EAPI: pure API calls emulating client→server system functionality (in-memory Test storage). -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="Testcontainers.Azurite" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>

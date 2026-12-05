@@ -47,10 +47,10 @@ module storage 'modules/storage.bicep' = {
   params: {
     location: location
     storageAccountName: storageAccountName
-    blobCorsAllowedOrigins: environment == 'prod' ? [
+    blobCorsAllowedOrigins: [
       'https://${webAppName}.azurewebsites.net'
-    ] : [
-      'https://${webAppName}.azurewebsites.net'
+      'http://localhost'
+      'http://127.0.0.1'
       'http://localhost:5000'
       'https://localhost:5001'
     ]

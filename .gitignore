@@ -88,11 +88,6 @@ lcov.info
 # Azure deployment package
 webapp.zip
 
-# Azurite local storage
-__azurite_db*.json
-__blobstorage__/
-__queuestorage__/
-
 # User-specific tool state
 .potune-state.json
 

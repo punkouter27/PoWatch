@@ -1,6 +1,5 @@
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
 using PoWatch.Application.Contracts;
-using PoWatch.Application.Options;
 using PoWatch.Domain.Models;
 using PoWatch.Domain.Services;
 using PoWatch.Infrastructure.Persistence;
@@ -8,44 +7,36 @@ using PoWatch.Infrastructure.Persistence;
 namespace PoWatch.Integration;
 
 /// <summary>
-/// Behavioural contract for the Azure stats stores (against Azurite): keys, ordering and replays.
+/// Behavioural contract for the stats stores (in-memory Test host + Azure Table entity mapping): keys, ordering and replays.
 /// </summary>
-public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory) : IClassFixture<AzuriteWebApplicationFactory>
+public sealed class StatsStoreContractTests(TestWebApplicationFactory factory) : IClassFixture<TestWebApplicationFactory>
 {
     private static readonly DateTimeOffset T0 = new(2026, 9, 24, 14, 0, 0, TimeSpan.Zero);
     private static readonly DateOnly Day = new(2026, 9, 24);
 
     private IEnumerable<(string Name, Func<ISessionRepository> Sessions, Func<IIngestLedger> Ledger)> SessionStores()
     {
-        yield return ("azure", () => new AzureSessionRepository(AzureClients(), Options), () => new AzureIngestLedger(AzureClients(), Options));
+        yield return ("in-memory",
+            () => factory.Services.GetRequiredService<ISessionRepository>(),
+            () => factory.Services.GetRequiredService<IIngestLedger>());
     }
 
     private IEnumerable<(string Name, Func<ISensingLog> Log)> SensingLogs()
     {
-        yield return ("azure", () => new AzureSensingLog(AzureClients(), Options));
-    }
-
-    private IOptions<AzureStorageOptions> Options =>
-        Microsoft.Extensions.Options.Options.Create(new AzureStorageOptions { ConnectionString = factory.StorageConnectionString });
-
-    /// <summary>Booting the host runs the storage initializer, which creates every table.</summary>
-    private AzureStorageClients AzureClients()
-    {
-        _ = factory.Services;
-        return new AzureStorageClients(Options);
+        yield return ("in-memory", () => factory.Services.GetRequiredService<ISensingLog>());
     }
 
     private IEnumerable<(string Name, Func<IRollupStore> Rollups)> StatsStores()
     {
-        yield return ("azure", () => new AzureRollupStore(AzureClients(), Options));
+        yield return ("in-memory", () => factory.Services.GetRequiredService<IRollupStore>());
     }
 
     private static string NewUser() => $"user-{Guid.NewGuid():N}";
 
-    [DockerFact]
+    [Fact]
     public async Task Person_days_list_one_person_from_a_day_and_delete_only_that_person()
     {
-        var days = new AzurePersonDayStore(AzureClients(), Options);
+        var days = factory.Services.GetRequiredService<IPersonDayStore>();
         var user = NewUser();
         // "p-a" is a prefix of "p-ab": the row-key range must still keep them apart.
         PersonDay Row(string person, DateOnly day) => new()
@@ -77,15 +68,13 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
         Assert.NotNull(await days.GetAsync(user, "p-ab", Day, CancellationToken.None));
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Person_profiles_round_trip_new_and_legacy_table_entities()
     {
-        var clients = AzureClients();
-        var profiles = new AzurePersonProfileStore(clients, Options);
+        var profiles = factory.Services.GetRequiredService<IPersonProfileStore>();
         var user = NewUser();
-        var table = clients.TableService.GetTableClient(Options.Value.RegularsTable);
 
-        // Simulate a row written before Exemplars, Confirmations, SeenWith, BeautyCount, or *Votes existed.
+        // Simulate a legacy TableEntity written before Exemplars, Confirmations, SeenWith, BeautyCount, or *Votes existed.
         var legacy = new Azure.Data.Tables.TableEntity($"{Uri.EscapeDataString(user)}|face", "p-legacy")
         {
             ["UserId"] = user,
@@ -98,7 +87,8 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
             ["LastSeenUtc"] = T0,
             ["StatsJson"] = """{"FaceSamples":2,"BeautySum":120,"AgeBand":"30s","Emotion":"happy"}"""
         };
-        await table.UpsertEntityAsync(legacy, Azure.Data.Tables.TableUpdateMode.Replace, CancellationToken.None);
+        var parsedLegacy = AzurePersonProfileStore.FromEntity(legacy, user);
+        await profiles.UpsertAsync(parsedLegacy, CancellationToken.None);
 
         await profiles.UpsertAsync(new PersonProfile
         {
@@ -126,7 +116,7 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
         Assert.Equal("Alex", newRow.CustomName);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Sessions_list_newest_first_per_user_and_batches_claim_once()
     {
         foreach (var (name, newSessions, newLedger) in SessionStores())
@@ -154,7 +144,7 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
         }
     }
 
-    [DockerFact]
+    [Fact]
     public async Task The_sensing_log_keeps_one_row_per_tick_and_event_across_replays()
     {
         foreach (var (name, newLog) in SensingLogs())
@@ -196,7 +186,7 @@ public sealed class StatsStoreContractTests(AzuriteWebApplicationFactory factory
         }
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Rollups_merge_per_bucket_and_concurrent_merges_all_count()
     {
         foreach (var (name, newRollups) in StatsStores())

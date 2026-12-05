@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using Azure.Storage.Blobs;
+using PoWatch.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using PoWatch.Application.Contracts;
@@ -15,8 +15,8 @@ using PoWatch.Shared.Models;
 
 namespace PoWatch.Integration;
 
-/// <summary>Retention, weather, the weekly digest, shared recaps and the day replay, against real storage.</summary>
-public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) : IClassFixture<AzuriteWebApplicationFactory>
+/// <summary>Retention, weather, the weekly digest, shared recaps and the day replay, against in-memory Test storage.</summary>
+public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IClassFixture<TestWebApplicationFactory>
 {
     private static DateOnly TodayUtc => DateOnly.FromDateTime(DateTime.UtcNow);
 
@@ -60,11 +60,11 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         return session;
     }
 
-    [DockerFact]
+    [Fact]
     public async Task The_profile_round_trips_and_refuses_choices_it_does_not_offer()
     {
         using var client = ClientFor($"profile-{Guid.NewGuid():N}");
-        var empty = await client.GetFromJsonAsync<ProfileDto>("/api/profile");
+        var empty = await client.GetFromJsonAsync<ProfileDto>("/api/profile", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Null(empty!.RetentionDays);
         Assert.False(empty.DigestEmailAvailable);
 
@@ -73,24 +73,24 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
             RetentionDays = 90,
             Place = new PlaceDto { Name = "Boston", Latitude = 42.36, Longitude = -71.06, TimeZoneId = "America/New_York" },
             TimeZoneId = "America/New_York"
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        var profile = await client.GetFromJsonAsync<ProfileDto>("/api/profile");
+        var profile = await client.GetFromJsonAsync<ProfileDto>("/api/profile", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(90, profile!.RetentionDays);
         Assert.Equal("Boston", profile.Place!.Name);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { RetentionDays = 12 })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { Place = new PlaceDto { Name = "Nowhere", Latitude = 120 } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { RetentionDays = 12 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { Place = new PlaceDto { Name = "Nowhere", Latitude = 120 } }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         // The Test host has no email sender, so the weekly email cannot be switched on.
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { DigestEmail = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { DigestEmail = true }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
 
         // Without a place there is no weather, and no call goes out to get it.
         using var weatherless = ClientFor($"weatherless-{Guid.NewGuid():N}");
-        var noPlace = await weatherless.GetFromJsonAsync<WeatherYearDto>("/api/weather/year?tz=UTC");
+        var noPlace = await weatherless.GetFromJsonAsync<WeatherYearDto>("/api/weather/year?tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Empty(noPlace!.Days);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Retention_deletes_old_raw_detail_and_keeps_the_rollups()
     {
         var user = $"retention-{Guid.NewGuid():N}";
@@ -107,10 +107,10 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
             await log.AppendAsync(user, day, [tick], [new SceneEvent { SessionId = tick.SessionId, AtUtc = tick.StartUtc, Kind = SceneEventKind.Caption, Text = "hello" }], CancellationToken.None);
             await rollups.MergeAsync(user, RollupGrain.Day, LocalDay.Window(day, TimeZoneInfo.Utc).StartUtc, Rollup.FromTick(tick), CancellationToken.None);
         }
-        var snapshots = new BlobServiceClient(factory.StorageConnectionString).GetBlobContainerClient("snapshots");
+        var blobs = services.GetRequiredService<InMemoryStorageState>().Blobs;
         string Blob(DateOnly day) => $"{Uri.EscapeDataString(user)}/{day.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}/a.jpg";
-        await snapshots.UploadBlobAsync(Blob(oldDay), BinaryData.FromString("old"));
-        await snapshots.UploadBlobAsync(Blob(recentDay), BinaryData.FromString("recent"));
+        blobs[Blob(oldDay)] = "old"u8.ToArray();
+        blobs[Blob(recentDay)] = "recent"u8.ToArray();
 
         var removed = await services.GetRequiredService<RetentionService>()
             .PruneAsync(new UserProfile { UserId = user, RetentionDays = 30, TimeZoneId = "UTC" }, CancellationToken.None);
@@ -118,49 +118,49 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         Assert.Equal(3, removed); // the old day's tick, its event and its snapshot
         Assert.Empty(await log.GetTicksAsync(user, oldDay, CancellationToken.None));
         Assert.Single(await log.GetEventsAsync(user, recentDay, CancellationToken.None));
-        Assert.False((await snapshots.GetBlobClient(Blob(oldDay)).ExistsAsync()).Value);
-        Assert.True((await snapshots.GetBlobClient(Blob(recentDay)).ExistsAsync()).Value);
+        Assert.False(blobs.ContainsKey(Blob(oldDay)));
+        Assert.True(blobs.ContainsKey(Blob(recentDay)));
         // Charts keep their history: both day rollups are still there.
         Assert.Equal(2, (await rollups.GetRangeAsync(user, RollupGrain.Day, LocalDay.Window(oldDay, TimeZoneInfo.Utc).StartUtc, DateTimeOffset.UtcNow.AddDays(1), CancellationToken.None)).Count);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task A_stopped_session_gets_its_chapters_joined_into_one_story_written_once()
     {
         using var client = ClientFor($"storyteller-{Guid.NewGuid():N}");
         var session = await ObserveAsync(client);
 
         // Running and under ten minutes: no chapter has closed, so there is nothing to tell yet.
-        var running = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null)).Content.ReadFromJsonAsync<SessionStoryDto>())!;
+        var running = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<SessionStoryDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Empty(running.Chapters);
         Assert.Null(running.Story);
 
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/sessions/{session.Id}/stop", null)).StatusCode);
-        var told = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null)).Content.ReadFromJsonAsync<SessionStoryDto>())!;
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/sessions/{session.Id}/stop", null, TestContext.Current.CancellationToken)).StatusCode);
+        var told = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<SessionStoryDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         var chapter = Assert.Single(told.Chapters);
         Assert.NotEqual(TemplateRecap.NothingObserved, chapter.Text);
         Assert.Contains(chapter.Text, told.Story, StringComparison.Ordinal);
 
         // Stored, not rewritten on the next read.
-        var again = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null)).Content.ReadFromJsonAsync<SessionStoryDto>())!;
+        var again = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<SessionStoryDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(told.WrittenUtc, again.WrittenUtc);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/sessions/{Guid.NewGuid()}/story", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/sessions/{Guid.NewGuid()}/story", null, TestContext.Current.CancellationToken)).StatusCode);
 
         // The week's story is told from the session stories of its days (Monday to Sunday).
-        var week = (await client.GetFromJsonAsync<PeriodStoryDto>($"/api/stories/week?date={TodayUtc:yyyy-MM-dd}&tz=UTC"))!;
+        var week = (await client.GetFromJsonAsync<PeriodStoryDto>($"/api/stories/week?date={TodayUtc:yyyy-MM-dd}&tz=UTC", cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(DayOfWeek.Monday, week.From.DayOfWeek);
         Assert.Equal(TodayUtc, Assert.Single(week.Days).Date);
         Assert.Contains(chapter.Text[..20], week.Story, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/year")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/year", TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task What_the_microphone_heard_is_a_transcript_and_part_of_the_story()
     {
         using var client = ClientFor($"listener-{Guid.NewGuid():N}");
-        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }))
-            .Content.ReadFromJsonAsync<SessionDto>())!;
+        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<SessionDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         // Within milliseconds of the start, as in ObserveAsync: the session is stopped at once.
         var start = session.StartedUtc;
         var ingest = await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", new IngestBatchDto
@@ -173,25 +173,25 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
                 new() { AtUtc = start.AddMilliseconds(3), Kind = "Sound", Text = "Bark", Score = 0.8 },
                 new() { AtUtc = start.AddMilliseconds(4), Kind = "Speech", Text = "Found them." },
             ]
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, ingest.StatusCode);
 
-        var heard = (await client.GetFromJsonAsync<List<HeardLineDto>>($"/api/sessions/{session.Id}/transcript"))!;
+        var heard = (await client.GetFromJsonAsync<List<HeardLineDto>>($"/api/sessions/{session.Id}/transcript", cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(["Has anyone seen my keys?", "Found them."], heard.Select(l => l.Text));
 
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/sessions/{session.Id}/stop", null)).StatusCode);
-        var story = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null)).Content.ReadFromJsonAsync<SessionStoryDto>())!;
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/sessions/{session.Id}/stop", null, TestContext.Current.CancellationToken)).StatusCode);
+        var story = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<SessionStoryDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Contains("someone said: “Has anyone seen my keys?”", story.Story, StringComparison.Ordinal);
         Assert.Contains("a dog barking", story.Story, StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/sessions/{Guid.NewGuid()}/transcript")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/sessions/{Guid.NewGuid()}/transcript", TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Posture_read_in_the_browser_comes_back_as_person_time_in_the_presence_numbers()
     {
         using var client = ClientFor($"sitter-{Guid.NewGuid():N}");
-        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }))
-            .Content.ReadFromJsonAsync<SessionDto>())!;
+        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<SessionDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         var start = session.StartedUtc.AddSeconds(2);
         var ingest = await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", new IngestBatchDto
         {
@@ -201,10 +201,10 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
                 new() { StartUtc = start, PixelSamples = 40, DetectorSamples = 10, SittingSeconds = 10, StandingSeconds = 0.5 },
                 new() { StartUtc = start.AddSeconds(10), PixelSamples = 40, DetectorSamples = 10, SittingSeconds = 7.5, LyingSeconds = 2 },
             ]
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, ingest.StatusCode);
 
-        var presence = (await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=today&tz=UTC"))!;
+        var presence = (await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=today&tz=UTC", cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(17.5, presence.SittingSeconds, 6);
         Assert.Equal(0.5, presence.StandingSeconds, 6);
         Assert.Equal(2, presence.LyingSeconds, 6);
@@ -215,27 +215,27 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         {
             BatchKey = Guid.NewGuid(),
             Ticks = [new() { StartUtc = start.AddSeconds(20), SittingSeconds = 100_000 }]
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, absurd.StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task A_shared_recap_reads_without_signing_in_until_it_is_taken_down()
     {
         var owner = $"sharer-{Guid.NewGuid():N}";
         using var client = ClientFor(owner);
         await ObserveAsync(client);
 
-        var created = await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, TimeZoneId = "UTC", Days = 7 });
+        var created = await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, TimeZoneId = "UTC", Days = 7 }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var share = (await created.Content.ReadFromJsonAsync<ShareDto>())!;
+        var share = (await created.Content.ReadFromJsonAsync<ShareDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal($"s/{share.Token}", share.Path);
-        Assert.Contains(await client.GetFromJsonAsync<List<ShareDto>>("/api/shares") ?? [], s => s.Token == share.Token);
+        Assert.Contains(await client.GetFromJsonAsync<List<ShareDto>>("/api/shares", cancellationToken: TestContext.Current.CancellationToken) ?? [], s => s.Token == share.Token);
 
         using var anyone = factory.CreateClient();
-        var page = await anyone.GetAsync($"/{share.Path}");
+        var page = await anyone.GetAsync($"/{share.Path}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        var html = await page.Content.ReadAsStringAsync();
+        var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("SHARED DAY RECAP", html, StringComparison.Ordinal);
         Assert.Contains("og:image", html, StringComparison.Ordinal);
         Assert.Contains("default-src 'none'", page.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
@@ -243,7 +243,7 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         Assert.Contains("noindex", page.Headers.GetValues("X-Robots-Tag").Single(), StringComparison.Ordinal);
 
         // QuestPDF ships no win-arm64 native library; there the card is an explained 503, as the PDF is.
-        var card = await anyone.GetAsync($"/{share.Path}/card.png");
+        var card = await anyone.GetAsync($"/{share.Path}/card.png", TestContext.Current.CancellationToken);
         if (card.StatusCode != HttpStatusCode.ServiceUnavailable)
         {
             Assert.Equal(HttpStatusCode.OK, card.StatusCode);
@@ -252,22 +252,22 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
 
         // Only the owner can take it down; then it is gone for everyone.
         using var stranger = ClientFor($"stranger-{Guid.NewGuid():N}");
-        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"/api/shares/{share.Token}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/shares/{share.Token}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/{share.Path}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"/api/shares/{share.Token}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/shares/{share.Token}", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/{share.Path}", TestContext.Current.CancellationToken)).StatusCode);
 
         // Deleting everything takes the owner's links down too.
-        var second = (await (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, TimeZoneId = "UTC", Days = 1 }))
-            .Content.ReadFromJsonAsync<ShareDto>())!;
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/data")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/{second.Path}")).StatusCode);
+        var second = (await (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, TimeZoneId = "UTC", Days = 1 }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<ShareDto>(cancellationToken: TestContext.Current.CancellationToken))!;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/data", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/{second.Path}", TestContext.Current.CancellationToken)).StatusCode);
 
         // A day with nothing in it has no recap to share, and lifetimes are only the offered ones.
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc.AddDays(-3), TimeZoneId = "UTC", Days = 7 })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, Days = 365 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc.AddDays(-3), TimeZoneId = "UTC", Days = 7 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, Days = 365 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task The_replay_has_each_observed_minute_with_its_grid_and_the_days_events()
     {
         var user = $"replay-{Guid.NewGuid():N}";
@@ -281,10 +281,10 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         {
             BatchKey = Guid.NewGuid(),
             Events = [new() { AtUtc = session.StartedUtc.AddSeconds(9), Kind = "TrackExit", TrackId = "T1", Class = "person", Edge = "Right", RegularId = "sam" }]
-        });
+        }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, exit.StatusCode);
 
-        var replay = await client.GetFromJsonAsync<ReplayDayDto>($"/api/stats/replay?date={TodayUtc:yyyy-MM-dd}&tz=UTC");
+        var replay = await client.GetFromJsonAsync<ReplayDayDto>($"/api/stats/replay?date={TodayUtc:yyyy-MM-dd}&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(replay);
         Assert.InRange(replay.Minutes.Count, 1, 2);
         var grids = Convert.FromBase64String(replay.Grids);
@@ -295,28 +295,28 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         Assert.Contains(replay.Events, e => e is { Kind: "enter", Class: "person", Who: "Person 1" });
         Assert.Contains(replay.Events, e => e is { Kind: "exit", Who: "Person 1" });
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stats/replay?date=yesterday")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stats/replay?date=yesterday", TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Without_an_AI_model_the_assistant_endpoints_check_input_then_say_there_is_no_model()
     {
         using var client = ClientFor($"assist-{Guid.NewGuid():N}");
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = " " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = " " }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = new string('a', RuleDraftRequestDto.MaxLength + 1) })).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = "a dog at night" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ask", new { Question = "When is it busiest?" })).StatusCode);
+            (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = new string('a', RuleDraftRequestDto.MaxLength + 1) }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = "a dog at night" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ask", new { Question = "When is it busiest?" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
 
         // The digest still answers, from the template alone.
         await ObserveAsync(client);
-        var week = await client.GetFromJsonAsync<WeekDigestDto>("/api/digest/week?tz=UTC");
+        var week = await client.GetFromJsonAsync<WeekDigestDto>("/api/digest/week?tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(string.IsNullOrEmpty(week!.Summary));
         Assert.Null(week.Headline);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Weather_comes_from_the_chosen_place_and_the_weekly_email_goes_once()
     {
         var user = $"weekly-{Guid.NewGuid():N}";
@@ -349,7 +349,7 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         Assert.Equal(new DateOnly(2026, 10, 12), (await profiles.GetAsync(user, CancellationToken.None))!.LastDigestWeek);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Wrapped_and_opted_in_desk_summary_round_trip()
     {
         using var client = ClientFor($"wrapped-{Guid.NewGuid():N}");
@@ -369,12 +369,12 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
                 FocusMinutes = [0.8, 0.9]
             }
         };
-        var saved = await client.PutAsJsonAsync($"/api/sessions/{session.Id}/summary", summary);
+        var saved = await client.PutAsJsonAsync($"/api/sessions/{session.Id}/summary", summary, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
-        var fetched = await client.GetFromJsonAsync<SessionDto>($"/api/sessions/{session.Id}");
+        var fetched = await client.GetFromJsonAsync<SessionDto>($"/api/sessions/{session.Id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(180, fetched!.Summary!.Desk!.LongestFocusSeconds);
 
-        var wrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=year&tz=UTC");
+        var wrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=year&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(wrapped);
         Assert.Equal("year", wrapped.Kind);
         Assert.True(wrapped.DaysObserved >= 1);
@@ -382,10 +382,10 @@ public sealed class FeatureEndpointTests(AzuriteWebApplicationFactory factory) :
         Assert.Equal(180, wrapped.LongestFocusSeconds);
         Assert.Equal(84, wrapped.MeanPostureScore);
 
-        var monthWrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=month&tz=UTC");
+        var monthWrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=month&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("month", monthWrapped!.Kind);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/wrapped?kind=decade")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/wrapped?kind=decade", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

@@ -38,18 +38,35 @@ public sealed class LocalDiagnosticsProvider(
                 _lastCpuSample = (currentCpuTime, nowUtc);
             }
 
-            var connectionString = storageOptions.Value.ConnectionString ?? string.Empty;
-            var isAzurite = IsAzuriteConnectionString(connectionString);
-            var endpoint = isAzurite
-                ? GetConnectionValue(connectionString, "BlobEndpoint") ?? "http://127.0.0.1:10000/devstoreaccount1"
-                : GetConnectionValue(connectionString, "BlobEndpoint") ?? "managed-identity-vault";
-            var apiKey = isAzurite
-                ? GetConnectionValue(connectionString, "AccountKey") ?? "DEV-LOCAL-KEY-12345"
-                : GetConnectionValue(connectionString, "AccountKey") ?? "managed-identity";
+            var options = storageOptions.Value;
+            var connectionString = options.ConnectionString ?? string.Empty;
+            var serviceUri = options.ServiceUri ?? string.Empty;
+
+            string status;
+            string endpoint;
+            string apiKey;
+
+            if (options.UseInMemory)
+            {
+                status = "InMemory-Test";
+                endpoint = "in-memory-test-storage";
+                apiKey = "in-memory-test-key";
+            }
+            else
+            {
+                var configured = !string.IsNullOrWhiteSpace(serviceUri) || !string.IsNullOrWhiteSpace(connectionString);
+                status = configured ? "Azure-Configured" : "Unconfigured";
+                endpoint = !string.IsNullOrWhiteSpace(serviceUri)
+                    ? serviceUri
+                    : GetConnectionValue(connectionString, "BlobEndpoint")
+                      ?? GetConnectionValue(connectionString, "TableEndpoint")
+                      ?? "managed-identity-vault";
+                apiKey = GetConnectionValue(connectionString, "AccountKey") ?? "managed-identity";
+            }
 
             logger.LogDebug(
-                "Diagnostics storage classification evaluated. IsAzurite={IsAzurite} EndpointHost={EndpointHost}",
-                isAzurite,
+                "Diagnostics storage classification evaluated. StorageConnectionStatus={StorageConnectionStatus} EndpointHost={EndpointHost}",
+                status,
                 endpoint);
 
             var snapshot = new DiagnosticsSnapshotDto
@@ -57,7 +74,7 @@ public sealed class LocalDiagnosticsProvider(
                 CapturedAtUtc = DateTimeOffset.UtcNow,
                 CpuLoadPercent = cpuEstimate,
                 MemoryMb = memoryMb,
-                StorageConnectionStatus = isAzurite ? "Azurite-OK" : "Azure-Configured",
+                StorageConnectionStatus = status,
                 MaskedEndpoint = MaskingUtility.MaskMiddle(endpoint),
                 MaskedApiKey = MaskingUtility.MaskMiddle(apiKey)
             };
@@ -83,40 +100,6 @@ public sealed class LocalDiagnosticsProvider(
                 MaskedApiKey = "***"
             };
         }
-    }
-
-    private static bool IsAzuriteConnectionString(string connectionString)
-    {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            return false;
-        }
-
-        if (string.Equals(connectionString, "UseDevelopmentStorage=true", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var accountName = GetConnectionValue(connectionString, "AccountName");
-        var blobEndpoint = GetConnectionValue(connectionString, "BlobEndpoint");
-        var tableEndpoint = GetConnectionValue(connectionString, "TableEndpoint");
-
-        return string.Equals(accountName, "devstoreaccount1", StringComparison.OrdinalIgnoreCase)
-            || IsLocalAzuriteEndpoint(blobEndpoint)
-            || IsLocalAzuriteEndpoint(tableEndpoint);
-    }
-
-    private static bool IsLocalAzuriteEndpoint(string? endpoint)
-    {
-        if (string.IsNullOrWhiteSpace(endpoint))
-        {
-            return false;
-        }
-
-        return endpoint.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase)
-            || endpoint.Contains("localhost", StringComparison.OrdinalIgnoreCase)
-            || endpoint.Contains("azurite", StringComparison.OrdinalIgnoreCase)
-            || endpoint.Contains("devstoreaccount1", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? GetConnectionValue(string connectionString, string key)

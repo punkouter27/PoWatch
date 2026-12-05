@@ -14,12 +14,15 @@ namespace PoWatch.Api.Hosting;
 /// </summary>
 internal static class HealthEndpoints
 {
-    /// <summary>Azure Storage always; Key Vault when it is enabled.</summary>
-    public static IServiceCollection AddPoWatchHealthChecks(this IServiceCollection services, FeatureFlagsOptions flags)
+    /// <summary>Azure Storage always (or in-memory in Test); Key Vault when it is enabled.</summary>
+    public static IServiceCollection AddPoWatchHealthChecks(this IServiceCollection services, FeatureFlagsOptions flags, bool useInMemoryStorage = false)
     {
         // Each check has its own deadline; the report is run and cached by HealthSnapshot (60 s), never per request.
-        var checks = services.AddHealthChecks()
-            .AddCheck<AzureStorageHealthCheck>("azure-storage", timeout: HealthSnapshot.PerCheckTimeout);
+        var checks = services.AddHealthChecks();
+        if (useInMemoryStorage)
+            checks.AddCheck<InMemoryStorageHealthCheck>("azure-storage", timeout: HealthSnapshot.PerCheckTimeout);
+        else
+            checks.AddCheck<AzureStorageHealthCheck>("azure-storage", timeout: HealthSnapshot.PerCheckTimeout);
         if (flags.EnableKeyVault)
             checks.AddCheck<KeyVaultHealthCheck>("azure-key-vault", timeout: HealthSnapshot.PerCheckTimeout);
         services.AddSingleton<HealthSnapshot>();
@@ -52,7 +55,8 @@ internal static class HealthEndpoints
                     readiness.StorageReady,
                     new DiagBootStorage(
                         !string.IsNullOrWhiteSpace(config["AzureStorage:ConnectionString"])
-                        || !string.IsNullOrWhiteSpace(config["AzureStorage:ServiceUri"]),
+                        || !string.IsNullOrWhiteSpace(config["AzureStorage:ServiceUri"])
+                        || config.GetValue<bool>("AzureStorage:UseInMemory"),
                         readiness.StorageReady,
                         readiness.StorageDetail),
                     new DiagBootKeyVault(flags.Value.EnableKeyVault, !string.IsNullOrWhiteSpace(config["KeyVault:Uri"])));

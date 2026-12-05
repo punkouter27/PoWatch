@@ -7,6 +7,9 @@ public sealed class AzureStorageOptions
     public string ConnectionString { get; set; } = string.Empty;
     public string ServiceUri { get; set; } = string.Empty;
 
+    /// <summary>Test environment only: use in-memory stores instead of Azure Storage (never permitted in Development or Production).</summary>
+    public bool UseInMemory { get; set; }
+
     // Azure table/container names must be 3 to 63 chars. These carry defaults, so
     // validation only trips when an operator overrides them to something invalid — fail-fast at boot.
     [Required, StringLength(63, MinimumLength = 3)]
@@ -52,6 +55,4 @@ public sealed class AzureStorageOptions
     // Blob container holding the persisted Data Protection keyring (BFF cookie encryption keys).
     [Required, StringLength(63, MinimumLength = 3)]
     public string DataProtectionKeysContainer { get; set; } = "dataprotection-keys";
-
-    public string[] DevCorsAllowedOrigins { get; set; } = [];
 }

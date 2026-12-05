@@ -64,9 +64,13 @@ builder.Services.AddHybridCache();
 // OpenTelemetry tracing (passes config so Azure Monitor exporter can be gated on connection string)
 builder.Services.AddPoWatchTelemetry(builder.Configuration);
 
-// Health checks: Azure Storage, plus Key Vault when it is enabled; one cached report (HealthSnapshot, 60 s)
-// feeds /health and /api/diag.
-builder.Services.AddPoWatchHealthChecks(featureFlags);
+// Health checks: Azure Storage (or in-memory in Test), plus Key Vault when it is enabled; one cached report
+// (HealthSnapshot, 60 s) feeds /health and /api/diag.
+var useInMemoryStorage = builder.Configuration.GetValue<bool>("AzureStorage:UseInMemory");
+if (useInMemoryStorage && !builder.Environment.IsEnvironment("Test"))
+    throw new InvalidOperationException("AzureStorage:UseInMemory is only permitted in the Test environment.");
+
+builder.Services.AddPoWatchHealthChecks(featureFlags, useInMemoryStorage);
 // /api/diag's live service probes: one short-timeout client, each probe its own deadline, cached in HealthSnapshot.
 builder.Services.AddHttpClient(PoWatch.Api.Features.Diagnostics.ServiceProbes.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(8))
     .ConfigurePrimaryHttpMessageHandler(() => PoWatch.Infrastructure.Runtime.RetryingConnectHandler.Create());
@@ -74,7 +78,13 @@ builder.Services.AddSingleton<PoWatch.Api.Features.Diagnostics.ServiceProbes>();
 builder.Services.AddPoWatchRateLimiting(builder.Environment);
 
 builder.Services.AddPoWatchApplication();
-builder.Services.AddPoWatchInfrastructure();
+builder.Services.AddPoWatchInfrastructure(useInMemoryStorage);
+if (useInMemoryStorage)
+{
+    builder.Services.AddSingleton<InMemoryBlobHost>();
+    builder.Services.AddSingleton<PoWatch.Infrastructure.Persistence.IInMemoryBlobUriProvider>(sp => sp.GetRequiredService<InMemoryBlobHost>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<InMemoryBlobHost>());
+}
 // ponytail: in-memory recap response cache (200 MB cap), lost on restart; swap in Redis/SQL if that matters.
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddPoWatchRecapAi(builder.Configuration);

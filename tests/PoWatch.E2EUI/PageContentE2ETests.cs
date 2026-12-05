@@ -90,7 +90,7 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
     [E2EFact]
     public async Task New_people_are_recognised_anonymously_and_nobody_is_asked_to_name_them()
     {
-        // A fresh user: storage persists (Azurite), so a reused guest already knows the walker and the cat.
+        // A fresh user: storage persists across requests in the fixture, so a reused guest already knows the walker and the cat.
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser, user: $"anon-{Guid.NewGuid():N}");
 
         await page.StartDemoAsync();

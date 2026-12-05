@@ -1,13 +1,14 @@
 # AGENTS.md
 
-Independent Po web app: this repo owns every file; only `PoShared` Azure resources may be shared. See [README.md](README.md), [docs/development.md](docs/development.md), and `docs/adr/`.
+Independent Po web app: this repo owns every file; only `PoShared` Azure resources may be shared. See [README.md](README.md).
 
 ## Core Standards
 - **Shell:** `.po-header` (title top-left, email/Sign in top-right, no settings gear), `.po-version` (`vYYMMDD`) bottom-right (static after `<main>` on phones ≤ 768 px). Zero overlap or horizontal scroll at 390 px. Colours from `po-tokens.css` (≥ 4.5:1 contrast).
 - **UI:** Radzen (`Radzen.Blazor`) with `pw-plain` styling; native media elements only (`<video>`, canvases, replay scrubber).
+- **Storage:** Use Azure Table/Blob Storage (`powatchsa2` via `DefaultAzureCredential`) both locally and in Azure — never Azurite. Automated tests use Test-only in-memory storage.
 - **Diagnostics:** `/health/live` (`X-Commit`), `/health`, `/api/diag`, UI `/diag`. Live, cheap, cached probes; off services show `Off` and never affect the banner.
 - **Privacy & People:** Observe-only (no Ask box). Face/body landmarks run on-device; session summaries save for Journal/PDF/JSON, and unique people (`PersonProfile`) save in Azure Table Storage (name, merge, delete on `/people`).
-- **Never inferred (ADR 0004):** No guess at race/ethnicity, trustworthiness, criminality, intelligence, sexual orientation, or health (illness, pregnancy, disability, drinking) from faces anywhere.
+- **Never inferred:** No guess at race/ethnicity, trustworthiness, criminality, intelligence, sexual orientation, or health (illness, pregnancy, disability, drinking) from faces anywhere.
 - **CI/CD:** Single workflow `.github/workflows/deploy.yml` (format, Release build, tests, publish, deploy, confirm `X-Commit`). Never test against live `app-powatch-win2` or shared `PoShared` resources.
 
 ## Workflow & Verification

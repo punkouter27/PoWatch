@@ -6,8 +6,8 @@
     Everything runs LOCALLY; the live site is never touched.
 
     1. Each side is published like scripts/run-browser-tests.ps1 does it (the trimmed Release build that deploys) and
-       started as ASPNETCORE_ENVIRONMENT=Test (developer sign-in on, Key Vault off, template AI, nothing billed) on
-       http://localhost:<Port>, with its own Azurite container on 21130-21132.
+       started as ASPNETCORE_ENVIRONMENT=Test (in-memory storage, developer sign-in on, Key Vault off, template AI, nothing billed) on
+       http://localhost:<Port>.
        -Before is a git ref (default HEAD~1), checked out in a temporary detached worktree. -After is a ref too, or
        the working tree when left empty. -BeforeDir / -AfterDir skip the build and read PNGs instead
        (`<screen>_<width>.png`, or the v4 audit's `*-<width>_<route-slug>.png`).
@@ -18,7 +18,7 @@
        SCREENSHOTS/<yyMMdd>-<Feature>.png (the most-changed screens side by side with the notes, kept under ~300 KB).
 
     SCREENSHOTS/ is git-ignored (.gitignore): the page and PNG are local review aids; give their paths.
-    Needs Docker (Azurite) and Playwright Chromium (`pwsh tests/PoWatch.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
+    Needs Playwright Chromium (`pwsh tests/PoWatch.E2EUI/bin/Release/net10.0/playwright.ps1 install`).
 
 .PARAMETER Screens
     name=in:/route (signed in as the guest) or name=out:/route (signed out).
@@ -74,16 +74,6 @@ New-Item -ItemType Directory -Force $work | Out-Null
 $worktrees = [Collections.Generic.List[string]]::new()
 $playwright = $null; $browser = $null
 try {
-    # Its own Azurite on 21130-21132, so it never shares storage with the test runners or a dev Azurite.
-    $container = "powatch-shots-azurite-$PID"
-    if (-not ($BeforeDir -and $AfterDir)) {
-        docker info *> $null
-        if ($LASTEXITCODE) { throw 'Docker is not running (Azurite needs it).' }
-        docker run -d --rm --name $container -p 21130:10000 -p 21131:10001 -p 21132:10002 `
-            mcr.microsoft.com/azure-storage/azurite:latest azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 `
-            --tableHost 0.0.0.0 --skipApiVersionCheck --loose | Out-Null
-        if ($LASTEXITCODE) { throw 'Azurite did not start' }
-    }
     $playwright = Await ([Microsoft.Playwright.Playwright]::CreateAsync())
     $browser = Await ($playwright.Chromium.LaunchAsync([Microsoft.Playwright.BrowserTypeLaunchOptions]@{ Headless = $true }))
 
@@ -103,7 +93,8 @@ try {
         if ($LASTEXITCODE) { throw "[$side] publish failed" }
         $env:ASPNETCORE_ENVIRONMENT = 'Test'
         $env:ASPNETCORE_URLS = $baseUrl
-        $env:AzureStorage__ConnectionString = 'DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:21130/devstoreaccount1;QueueEndpoint=http://127.0.0.1:21131/devstoreaccount1;TableEndpoint=http://127.0.0.1:21132/devstoreaccount1;'
+        $env:AzureStorage__UseInMemory = 'true'
+        $env:AzureStorage__ConnectionString = ''
         $env:AzureStorage__ServiceUri = ''
         $env:FeatureFlags__DeveloperBypassAuth = 'true'
         $env:FeatureFlags__EnableKeyVault = 'false'
@@ -150,7 +141,7 @@ try {
         }
         finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
-            foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'AzureStorage__ConnectionString', 'AzureStorage__ServiceUri',
+            foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'ASPNETCORE_URLS', 'AzureStorage__UseInMemory', 'AzureStorage__ConnectionString', 'AzureStorage__ServiceUri',
                 'FeatureFlags__DeveloperBypassAuth', 'FeatureFlags__EnableKeyVault', 'AiProvider__Provider', 'AzureOpenAi__Endpoint',
                 'ApplicationInsights__ConnectionString') {
                 Remove-Item "Env:$name" -ErrorAction SilentlyContinue
@@ -294,6 +285,5 @@ finally {
     if ($browser) { Await ($browser.CloseAsync()) | Out-Null }
     if ($playwright) { $playwright.Dispose() }
     foreach ($w in $worktrees) { git -C $root worktree remove --force $w 2>&1 | Out-Null }
-    docker rm -f $container *> $null
     if (-not $KeepWork) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
 }

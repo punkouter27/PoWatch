@@ -18,11 +18,11 @@ public sealed class AuthFlowE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
             HandleCookies = true
         });
 
-    [DockerFact]
+    [Fact]
     public async Task Config_reports_guest_only_in_test_environment()
     {
         var client = HttpsClient();
-        var config = await client.GetFromJsonAsync<ConfigResponse>("/auth/config");
+        var config = await client.GetFromJsonAsync<ConfigResponse>("/auth/config", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(config);
         Assert.True(config!.GuestEnabled);
@@ -30,23 +30,23 @@ public sealed class AuthFlowE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         Assert.Equal("Test", config.Environment);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Guest_login_issues_a_session_cookie_that_authenticates_me()
     {
         var client = HttpsClient(followRedirects: false); // capture the 302 + its Set-Cookie
 
-        var before = await client.GetFromJsonAsync<MeResponse>("/auth/me");
+        var before = await client.GetFromJsonAsync<MeResponse>("/auth/me", cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(before!.IsAuthenticated);
 
-        var login = await client.GetAsync("/auth/login/fake?returnUrl=/");
+        var login = await client.GetAsync("/auth/login/fake?returnUrl=/", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode); // 302 → returnUrl, session cookie set
 
-        var after = await client.GetFromJsonAsync<MeResponse>("/auth/me");
+        var after = await client.GetFromJsonAsync<MeResponse>("/auth/me", cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(after!.IsAuthenticated);
         Assert.Equal("Guest", after.Name);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task The_developer_sign_in_returns_only_to_local_paths_and_is_a_404_in_production()
     {
         var client = HttpsClient(followRedirects: false);
@@ -59,16 +59,15 @@ public sealed class AuthFlowE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
             ("/x\r\nSet-Cookie:a=b", "/"),
         })
         {
-            var login = await client.GetAsync($"/auth/login/fake?returnUrl={Uri.EscapeDataString(returnUrl)}");
+            var login = await client.GetAsync($"/auth/login/fake?returnUrl={Uri.EscapeDataString(returnUrl)}", TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
             Assert.Equal(expected, login.Headers.Location?.OriginalString);
         }
 
         // Production has no developer sign-in at all, whatever the configuration says.
         await using var production = new ApiE2EFactory { EnvironmentName = "Production" };
-        await ((IAsyncLifetime)production).InitializeAsync();
         using var live = production.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
-        Assert.Equal(HttpStatusCode.NotFound, (await live.GetAsync("/auth/login/fake?returnUrl=/")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await live.GetAsync("/auth/login/fake?returnUrl=/", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private sealed record ConfigResponse(bool MicrosoftEnabled, bool GuestEnabled, string Environment);

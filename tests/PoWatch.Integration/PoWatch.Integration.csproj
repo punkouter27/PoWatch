@@ -10,12 +10,11 @@
     <TestCaseLimit>50</TestCaseLimit>
   </PropertyGroup>
 
-  <!-- Integration suite: infrastructure testing against ephemeral Azurite via Testcontainers. -->
+  <!-- Integration suite: API and store integration testing against in-memory Test storage. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="Testcontainers.Azurite" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>

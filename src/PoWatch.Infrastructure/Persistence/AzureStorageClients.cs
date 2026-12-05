@@ -1,7 +1,6 @@
 using Azure.Data.Tables;
 using Azure.Identity;
 using Azure.Storage.Blobs;
-using Azure.Storage.Blobs.Models;
 using Microsoft.Extensions.Options;
 using PoWatch.Application.Options;
 
@@ -13,17 +12,15 @@ namespace PoWatch.Infrastructure.Persistence;
 /// </summary>
 public sealed class AzureStorageClients
 {
-    private readonly string? _connectionString;
-
     public TableServiceClient TableService { get; }
     public BlobServiceClient BlobService { get; }
 
     public AzureStorageClients(IOptions<AzureStorageOptions> options)
     {
-        _connectionString = options.Value.ConnectionString;
+        var connectionString = options.Value.ConnectionString;
         var serviceUri = options.Value.ServiceUri;
 
-        // Prefer Managed Identity when a ServiceUri is configured; fall back to connection string.
+        // Prefer DefaultAzureCredential (Managed Identity in Azure, Azure CLI locally) when ServiceUri is set.
         if (!string.IsNullOrWhiteSpace(serviceUri) &&
             Uri.TryCreate(serviceUri, UriKind.Absolute, out var tableUri))
         {
@@ -35,35 +32,8 @@ public sealed class AzureStorageClients
         }
         else
         {
-            TableService = new TableServiceClient(_connectionString);
-            BlobService = new BlobServiceClient(_connectionString);
+            TableService = new TableServiceClient(connectionString);
+            BlobService = new BlobServiceClient(connectionString);
         }
-    }
-
-    /// <summary>
-    /// Azurite only: lets the browser PUT and GET snapshots straight to blob storage from the allowed
-    /// origins. Run once at startup by <see cref="AzureStorageInitializer"/>.
-    /// </summary>
-    public async Task ConfigureDevelopmentCorsAsync(string[] allowedOrigins, CancellationToken cancellationToken)
-    {
-        if (allowedOrigins.Length == 0
-            || !string.Equals(_connectionString, "UseDevelopmentStorage=true", StringComparison.OrdinalIgnoreCase))
-            return;
-
-        var properties = (await BlobService.GetPropertiesAsync(cancellationToken)).Value;
-        var hasMatchingRule = properties.Cors.Any(rule =>
-            allowedOrigins.All(origin => rule.AllowedOrigins?.Contains(origin, StringComparison.OrdinalIgnoreCase) == true)
-            && string.Equals(rule.AllowedMethods, "GET,PUT,HEAD,OPTIONS", StringComparison.OrdinalIgnoreCase));
-        if (hasMatchingRule) return;
-
-        properties.Cors.Add(new BlobCorsRule
-        {
-            AllowedOrigins = string.Join(",", allowedOrigins),
-            AllowedMethods = "GET,PUT,HEAD,OPTIONS",
-            AllowedHeaders = "*",
-            ExposedHeaders = "*",
-            MaxAgeInSeconds = 3600
-        });
-        await BlobService.SetPropertiesAsync(properties, cancellationToken);
     }
 }

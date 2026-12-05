@@ -16,11 +16,11 @@ public sealed class StatsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE2EF
         return client;
     }
 
-    [DockerFact]
+    [Fact]
     public async Task A_year_of_history_answers_within_the_time_budget()
     {
         using var client = ClientFor($"year-{Guid.NewGuid():N}");
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/dev/seed?days=365&tz=UTC", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/dev/seed?days=365&tz=UTC", null, TestContext.Current.CancellationToken)).StatusCode);
 
         var (today, todayMs) = await TimedAsync<PresenceStatsDto>(client, "/api/stats/presence?range=today&tz=UTC");
         var (all, allMs) = await TimedAsync<PresenceStatsDto>(client, "/api/stats/presence?range=all&tz=UTC");
@@ -42,32 +42,32 @@ public sealed class StatsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE2EF
         Assert.All(patterns.HourByWeekday, day => Assert.Equal(24, day.Count));
         Assert.Equal(24, patterns.UsualProfile.Count);
 
-        var month = await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=30d&tz=UTC");
+        var month = await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=30d&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Hour", month!.Window.Grain);
-        var pipeline = await client.GetFromJsonAsync<PipelineStatsDto>("/api/stats/pipeline?range=all&tz=UTC");
+        var pipeline = await client.GetFromJsonAsync<PipelineStatsDto>("/api/stats/pipeline?range=all&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(pipeline!.AllTimeFrames > 0);
         Assert.InRange(pipeline.PixelHz, 3.9, 4.1);
 
         // The one-file export carries every family.
-        var everything = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/stats/all?range=30d&tz=UTC");
+        var everything = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/stats/all?range=30d&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["presence", "space", "objects", "patterns", "environment", "pipeline", "sessionSummary", "ticks", "events"], everything.EnumerateObject().Select(p => p.Name));
         Assert.Equal(month.Visits, everything.GetProperty("presence").GetProperty("visits").GetInt64());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, everything.GetProperty("ticks").ValueKind);
 
         // A short window also carries the raw record.
-        var day = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/stats/all?range=today&tz=UTC");
+        var day = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/stats/all?range=today&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(System.Text.Json.JsonValueKind.Array, day.GetProperty("ticks").ValueKind);
         Assert.Equal(System.Text.Json.JsonValueKind.Array, day.GetProperty("events").ValueKind);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Fresh_batches_show_up_in_every_stat_family_straight_away()
     {
         using var client = ClientFor($"live-{Guid.NewGuid():N}");
-        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }))
-            .Content.ReadFromJsonAsync<SessionDto>())!;
+        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<SessionDto>(cancellationToken: TestContext.Current.CancellationToken))!;
 
-        var before = await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=today&tz=UTC");
+        var before = await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=today&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, before!.Visits);
 
         var at = session.StartedUtc.AddSeconds(1);
@@ -88,25 +88,25 @@ public sealed class StatsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE2EF
         });
 
         // The earlier (cached) answer must not survive the ingest.
-        var presence = await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=today&tz=UTC");
+        var presence = await client.GetFromJsonAsync<PresenceStatsDto>("/api/stats/presence?range=today&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(1, presence!.Visits);
         // A person and a dog: animals count toward presence.
         Assert.Equal(2, presence.PeakConcurrency);
 
-        var space = await client.GetFromJsonAsync<SpaceStatsDto>("/api/stats/space?range=today&tz=UTC");
+        var space = await client.GetFromJsonAsync<SpaceStatsDto>("/api/stats/space?range=today&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(40, space!.HottestCell);
         Assert.Equal(1, space.Entries["Left"]);
 
-        var objects = await client.GetFromJsonAsync<ObjectStatsDto>($"/api/stats/objects?range=session&sessionId={session.Id}");
+        var objects = await client.GetFromJsonAsync<ObjectStatsDto>($"/api/stats/objects?range=session&sessionId={session.Id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["dog", "person"], objects!.Classes.Select(c => c.Name).Order());
 
-        var environment = await client.GetFromJsonAsync<EnvironmentStatsDto>("/api/stats/environment?range=today&tz=UTC");
+        var environment = await client.GetFromJsonAsync<EnvironmentStatsDto>("/api/stats/environment?range=today&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(3, environment!.CaptionCount);
         Assert.Contains("dog", environment.WeirdestCaption!, StringComparison.Ordinal);
         Assert.Contains(environment.Words, w => w is { Word: "sofa", Count: 3 });
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stats/presence?range=forever")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/stats/presence?range=session&sessionId={Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stats/presence?range=forever", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/stats/presence?range=session&sessionId={Guid.NewGuid()}", TestContext.Current.CancellationToken)).StatusCode);
     }
 
     private static async Task PostBatchAsync(HttpClient client, Guid sessionId, IngestBatchDto batch)

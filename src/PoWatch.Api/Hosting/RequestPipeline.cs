@@ -83,8 +83,8 @@ internal static class RequestPipeline
     /// Model weights come from Hugging Face's and Google's CDNs and snapshots from Azure Blob SAS URLs, so
     /// fetches and images may use any https origin; captions may ask the local Ollama server. Nothing
     /// may frame the app, and plugins, base-URL tricks and cross-site form posts are off. Outside
-    /// Production, storage is Azurite over plain http (a random port under Testcontainers), so images and
-    /// fetches may also use http there.
+    /// Production, local test hosts serve in-memory blobs over loopback http, so images and fetches
+    /// may also use http there.
     /// </summary>
     internal static string ContentSecurityPolicy(bool production, bool allowLocalOllama = false)
     {

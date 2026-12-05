@@ -8,13 +8,14 @@ storage, telemetry, diagnostics, and vertical feature endpoints.
 
 The browser runs the sensing locally (pixel metrics, an object detector, and a small vision-language
 model) against the device camera. Frames never leave the device except chosen highlight snapshots.
-Compact 10-second ticks are posted through the BFF boundary, stored in Azure Table Storage (Azurite
-locally), and rolled up into minute/hour/day/all-time stats.
+Compact 10-second ticks are posted through the BFF boundary, stored in Azure Table Storage (`powatchsa2`
+both locally via `az login` / `DefaultAzureCredential` and in Azure via Managed Identity — never Azurite),
+and rolled up into minute/hour/day/all-time stats.
 
 PoWatch observes; it does not converse. Recurring people, pets and objects are recognised by look
 ("Person 3", "Cat 1"). On `/people` you can name a face-matched person, and each one gets a profile
 page (`/people/{id}`) with daily trends, days off their own usual, when they are around, what they do,
-and who they are with (docs/adr/0005-person-history.md).
+and who they are with.
 Face readings stop at what the camera can see. The app never guesses ethnicity or race,
 trustworthiness, criminality or intelligence, sexual orientation, or health (illness, pregnancy,
 disability, drinking) from a face, on the device or anywhere else.
@@ -61,7 +62,7 @@ Run the setup script from the repository root:
 .\scripts\setup.ps1
 ```
 
-The script prepares local tooling, starts Azurite through Docker Compose, and walks the Azure login path when needed. The development API listens on `http://localhost` (port 80, set by `PoWatch:Ports:Http` in
+The script prepares local tooling, walks the Azure login path (so local dev connects directly to real Azure Table Storage `powatchsa2` via `DefaultAzureCredential`, with no Azurite), and installs git hooks. The development API listens on `http://localhost` (port 80, set by `PoWatch:Ports:Http` in
 `appsettings.Development.json`) and `https://localhost:5001`. If either port is taken, the dev host
 steps to the next free one and logs it; an explicit `--urls` (or `ASPNETCORE_URLS`) is used as given
 instead. Sign in at `/auth/login/fake?returnUrl=/` (guest, Dev/Test only).
@@ -78,10 +79,10 @@ dotnet run --project src/PoWatch.Api/PoWatch.Api.csproj
 Test suites have maximums of 100 unit, 50 integration, 25 API E2E, and 25 UI E2E cases.
 After building, run `./scripts/check-test-caps.ps1` and `./scripts/check-hygiene.ps1`.
 For UI verification, install Chromium using the suite's generated `playwright.ps1` and run
-`pwsh scripts/run-browser-tests.ps1 -Repeat 3`: it publishes the trimmed Release build (what deploys), starts Azurite
-and the published app, and runs the browser tier against it three times in a row. `dotnet test
+`pwsh scripts/run-browser-tests.ps1 -Repeat 3`: it publishes the trimmed Release build (what deploys), starts the
+published app with in-memory Test storage, and runs the browser tier against it three times in a row. `dotnet test
 tests/PoWatch.E2EUI -c Release` is the quicker untrimmed run (the app hosted in-process, or `E2E_BASE_URL`);
-without Docker or Chromium it skips with the reason.
+without Chromium it skips with the reason.
 
 Shell (the Po web standard): one header on every page, signed in or out, with `PoWatch` upper-left and
 the signed-in email, whose menu holds Settings, System status and Sign out (signed out: Sign in), upper-right; a `v{YYMMDD}` version badge
@@ -113,7 +114,6 @@ variables `AZURE_WEBAPP_NAME` and `AZURE_RESOURCE_GROUP`. A subscription owner s
 ## Documentation
 
 - `AGENTS.md` — the Po web app standard this repo follows, and the rules for any agent (or human) working in it.
-- `docs/development.md` — where the pipeline lives (sensing, ingest, reads, storage, API) and what is easy to get wrong.
 - `SCREENSHOTS/` — before/after pages of UI changes (`{YYMMDD}-{feature}.html` + one annotated `.png`), made by
   `pwsh scripts/screenshots.ps1 -Feature <name>`. Git-ignored: local review aids, not committed.
 

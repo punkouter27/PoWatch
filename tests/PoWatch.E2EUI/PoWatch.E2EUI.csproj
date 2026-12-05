@@ -10,13 +10,12 @@
     <TestCaseLimit>25</TestCaseLimit>
   </PropertyGroup>
 
-  <!-- E2EUI: C# Playwright automated UI tests. Hosts the app in-process against an Azurite Testcontainer
-       (Docker) by default, or drives a running instance named by E2E_BASE_URL. Never skips silently. -->
+  <!-- E2EUI: C# Playwright automated UI tests. Hosts the app in-process with in-memory Test storage
+       by default, or drives a running instance named by E2E_BASE_URL. Never skips silently. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <PackageReference Include="Testcontainers.Azurite" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>

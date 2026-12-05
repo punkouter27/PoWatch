@@ -1,5 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Xunit;
@@ -8,9 +6,8 @@ namespace PoWatch.E2EUI;
 
 /// <summary>
 /// [Fact] for the E2E UI tier, which drives a real browser against the app: skips with one clear
-/// reason, instead of failing every test, when Playwright's Chromium is not installed, when
-/// <c>E2E_BASE_URL</c> is set but nothing answers there, or (no <c>E2E_BASE_URL</c>, so the fixture
-/// hosts the app itself against an Azurite Testcontainer) when Docker is not running. Not part of CI.
+/// reason, instead of failing every test, when Playwright's Chromium is not installed, or when
+/// <c>E2E_BASE_URL</c> is set but nothing answers there. Not part of CI.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
 public sealed class E2EFactAttribute : FactAttribute
@@ -47,10 +44,7 @@ public static class E2EAvailability
 
         if (ExternalUrl is null)
         {
-            return DockerRuns()
-                ? null
-                : "Docker is not running, so the E2E UI tier is skipped (without E2E_BASE_URL it hosts the app " +
-                  "against an Azurite Testcontainer). Start Docker Desktop, or set E2E_BASE_URL to a running copy.";
+            return null;
         }
 
         try
@@ -67,32 +61,7 @@ public static class E2EAvailability
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException)
         {
             return "No app answers at " + ExternalUrl + ", so the E2E UI tier is skipped. " +
-                   "Start the app there, or unset E2E_BASE_URL to let the tier host it (needs Docker).";
-        }
-    }
-
-    private static bool DockerRuns()
-    {
-        try
-        {
-            using var process = Process.Start(new ProcessStartInfo("docker", "info --format {{.ServerVersion}}")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
-            if (process is null || !process.WaitForExit(TimeSpan.FromSeconds(20)))
-            {
-                process?.Kill(entireProcessTree: true);
-                return false;
-            }
-
-            return process.ExitCode == 0;
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
-        {
-            return false;
+                   "Start the app there, or unset E2E_BASE_URL to let the tier host it in-process.";
         }
     }
 

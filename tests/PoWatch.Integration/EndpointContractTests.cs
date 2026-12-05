@@ -11,17 +11,17 @@ namespace PoWatch.Integration;
 /// break silently: a route that starts 404-ing, a payload that stops round-tripping, a validation
 /// gap that lets a malformed body through.
 /// </summary>
-public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
-    : IClassFixture<AzuriteWebApplicationFactory>
+public sealed class EndpointContractTests(TestWebApplicationFactory factory)
+    : IClassFixture<TestWebApplicationFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
 
-    [DockerFact]
+    [Fact]
     public async Task Read_endpoints_answer_successfully_and_the_api_ones_with_json()
     {
         foreach (var route in new[] { "/api/sessions", "/api/regulars", "/api/people", "/api/people/suggestions", "/api/stats/presence?range=today", "/api/diag/runtime", "/auth/me", "/auth/config", "/health", "/api/diag/boot", "/api/diag" })
         {
-            var response = await _client.GetAsync(route);
+            var response = await _client.GetAsync(route, TestContext.Current.CancellationToken);
 
             Assert.True(response.IsSuccessStatusCode, $"GET {route} returned {(int)response.StatusCode} {response.StatusCode}");
             if (route.StartsWith("/api/", StringComparison.Ordinal))
@@ -29,18 +29,18 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
         }
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Unknown_and_retired_api_routes_are_404s_not_the_spa_fallback()
     {
         foreach (var route in new[] { "/api/definitely-not-a-route", "/api/observer/state", "/api/archives/2026-01-01", "/api/identity/subjects", "/api/blobs/read?blobPath=x.jpg" })
-            Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(route)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(route, TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task The_health_document_keeps_its_deploy_gating_shape_and_never_names_the_key_vault()
     {
         // The JSON contract gates every production deploy: status, checks[], and durations.
-        var body = await _client.GetStringAsync("/health");
+        var body = await _client.GetStringAsync("/health", TestContext.Current.CancellationToken);
         using var document = JsonDocument.Parse(body);
         var root = document.RootElement;
 
@@ -50,13 +50,13 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
         Assert.DoesNotContain(".vault.azure.net", body, StringComparison.OrdinalIgnoreCase);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Health_and_diag_read_one_report_cached_for_a_minute()
     {
         // Two loads inside a minute show the same check time: the dependencies were called once, not twice.
-        var first = await _client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web);
-        using var health = JsonDocument.Parse(await _client.GetStringAsync("/health"));
-        var second = await _client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web);
+        var first = await _client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web, cancellationToken: TestContext.Current.CancellationToken);
+        using var health = JsonDocument.Parse(await _client.GetStringAsync("/health", TestContext.Current.CancellationToken));
+        var second = await _client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(first!.CheckedAt, second!.CheckedAt);
         Assert.Equal(first.Checks.Select(c => (c.Name, c.Status, c.LatencyMs)), second.Checks.Select(c => (c.Name, c.Status, c.LatencyMs)));
@@ -64,22 +64,21 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
         Assert.Equal(first.Checks.Single(c => c.Name == "azure-storage").Status, storage.GetProperty("status").GetString());
     }
 
-    [DockerFact]
+    [Fact]
     public async Task A_browser_can_report_an_unhandled_error_to_the_server_log()
     {
-        var response = await _client.PostAsJsonAsync("/api/diag/client-error",
-            new { message = "Unhandled exception rendering component", stack = new string('x', 20_000), url = "http://localhost/", userAgent = "test" });
+        var response = await _client.PostAsJsonAsync("/api/diag/client-error", new { message = "Unhandled exception rendering component", stack = new string('x', 20_000), url = "http://localhost/", userAgent = "test" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Diagnostics_report_storage_and_mask_every_secret()
     {
-        var snapshot = await _client.GetFromJsonAsync<DiagnosticsSnapshotDto>("/api/diag/runtime");
+        var snapshot = await _client.GetFromJsonAsync<DiagnosticsSnapshotDto>("/api/diag/runtime", cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotNull(snapshot);
-        Assert.Equal("Azurite-OK", snapshot!.StorageConnectionStatus);
+        Assert.Equal("InMemory-Test", snapshot!.StorageConnectionStatus);
         Assert.Contains("...", snapshot.MaskedEndpoint);
         Assert.Contains("...", snapshot.MaskedApiKey);
         Assert.DoesNotContain("DEV-LOCAL-KEY-12345", snapshot.MaskedApiKey, StringComparison.OrdinalIgnoreCase);
@@ -87,10 +86,10 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
         Assert.DoesNotContain("AccountKey=", snapshot.MaskedApiKey ?? string.Empty, StringComparison.OrdinalIgnoreCase);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task The_diag_document_names_each_store_and_service_without_secrets_or_internals()
     {
-        var body = await _client.GetStringAsync("/api/diag");
+        var body = await _client.GetStringAsync("/api/diag", TestContext.Current.CancellationToken);
         var report = JsonSerializer.Deserialize<DiagReportDto>(body, JsonSerializerOptions.Web);
 
         Assert.NotNull(report);
@@ -115,14 +114,13 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
             Assert.DoesNotContain(secret, body, StringComparison.OrdinalIgnoreCase);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task A_service_that_fails_its_live_probe_degrades_the_diag_report()
     {
-        await using var failing = new AzuriteWebApplicationFactory { WeatherStatus = HttpStatusCode.InternalServerError };
-        await ((IAsyncLifetime)failing).InitializeAsync();
+        await using var failing = new TestWebApplicationFactory { WeatherStatus = HttpStatusCode.InternalServerError };
         using var client = failing.CreateClient();
 
-        var report = await client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web);
+        var report = await client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web, cancellationToken: TestContext.Current.CancellationToken);
 
         var weather = Assert.Single(report!.Checks, c => c.Name == "weather");
         Assert.Equal("Degraded", weather.Status);
@@ -130,7 +128,7 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
         Assert.Equal("Degraded", report.Status);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Forms_that_break_the_shared_rules_get_a_validation_problem_per_field()
     {
         foreach (var (route, payload, field) in new (string, object, string)[]
@@ -138,21 +136,19 @@ public sealed class EndpointContractTests(AzuriteWebApplicationFactory factory)
             ("/api/ask/rule", new RuleDraftRequestDto { Text = new string('a', RuleDraftRequestDto.MaxLength + 1) }, "Text"),
         })
         {
-            var response = await _client.PostAsJsonAsync(route, payload);
+            var response = await _client.PostAsJsonAsync(route, payload, cancellationToken: TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains($"\"{field}\"", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Contains($"\"{field}\"", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
         }
 
         // Regulars are never named: there is no rename or merge route.
-        Assert.Equal(HttpStatusCode.NotFound, (await _client.PatchAsJsonAsync("/api/regulars/anyone", new { Name = "Bob" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.PatchAsJsonAsync("/api/regulars/anyone", new { Name = "Bob" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task A_malformed_json_body_is_rejected_rather_than_crashing_the_host()
     {
-        var response = await _client.PostAsync(
-            "/api/sessions",
-            new StringContent("{ this is not json", Encoding.UTF8, "application/json"));
+        var response = await _client.PostAsync("/api/sessions", new StringContent("{ this is not json", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

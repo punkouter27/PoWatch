@@ -24,7 +24,7 @@ public sealed class RegularsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         (await (await client.PostAsJsonAsync("/api/regulars/observe", new ObserveRegularRequestDto { Class = cls, Signature = look }))
             .Content.ReadFromJsonAsync<ObserveRegularResultDto>())!;
 
-    [DockerFact]
+    [Fact]
     public async Task A_new_person_is_recognised_and_counted_but_never_named()
     {
         using var client = ClientFor($"regulars-{Guid.NewGuid():N}");
@@ -41,8 +41,8 @@ public sealed class RegularsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         Assert.Equal(first.Regular.Id, again.Regular.Id);
 
         // A finished visit with the regular's id counts once, even when the batch is replayed.
-        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }))
-            .Content.ReadFromJsonAsync<SessionDto>())!;
+        var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }, cancellationToken: TestContext.Current.CancellationToken))
+            .Content.ReadFromJsonAsync<SessionDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         var batch = new IngestBatchDto
         {
             BatchKey = Guid.NewGuid(),
@@ -51,13 +51,13 @@ public sealed class RegularsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
             Events = [new() { AtUtc = session.StartedUtc.AddSeconds(5), Kind = "TrackExit", TrackId = "T1", Class = "person", Edge = "Left", DwellSeconds = 42, RegularId = first.Regular.Id }]
         };
         for (var i = 0; i < 2; i++)
-            (await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", batch)).EnsureSuccessStatusCode();
+            (await client.PostAsJsonAsync($"/api/sessions/{session.Id}/batches", batch, cancellationToken: TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
 
-        var person = (await client.GetFromJsonAsync<List<RegularDto>>("/api/regulars"))!.Single(r => r.Id == first.Regular.Id);
+        var person = (await client.GetFromJsonAsync<List<RegularDto>>("/api/regulars", cancellationToken: TestContext.Current.CancellationToken))!.Single(r => r.Id == first.Regular.Id);
         Assert.Equal(1, person.Visits);
         Assert.Equal(42, person.DwellSeconds);
 
-        var objects = await client.GetFromJsonAsync<ObjectStatsDto>($"/api/stats/objects?range=session&sessionId={session.Id}");
+        var objects = await client.GetFromJsonAsync<ObjectStatsDto>($"/api/stats/objects?range=session&sessionId={session.Id}", cancellationToken: TestContext.Current.CancellationToken);
         var entry = Assert.Single(objects!.Regulars);
         Assert.Equal("Person 1", entry.DisplayName);
         Assert.Equal(1, entry.Visits);
@@ -66,11 +66,11 @@ public sealed class RegularsE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         var other = await ObserveAsync(client, "person", Look(3, 7, 11));
         Assert.True(other.IsNew);
         Assert.Equal("Person 2", other.Regular.DisplayName);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PatchAsJsonAsync($"/api/regulars/{first.Regular.Id}", new { Name = "Bob" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/regulars/merge", new { PrimaryId = first.Regular.Id, DuplicateId = other.Regular.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PatchAsJsonAsync($"/api/regulars/{first.Regular.Id}", new { Name = "Bob" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/regulars/merge", new { PrimaryId = first.Regular.Id, DuplicateId = other.Regular.Id }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
 
         // Private and validated.
-        Assert.Empty((await stranger.GetFromJsonAsync<List<RegularDto>>("/api/regulars"))!);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/regulars/observe", new ObserveRegularRequestDto { Class = "person", Signature = [1, 2] })).StatusCode);
+        Assert.Empty((await stranger.GetFromJsonAsync<List<RegularDto>>("/api/regulars", cancellationToken: TestContext.Current.CancellationToken))!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/regulars/observe", new ObserveRegularRequestDto { Class = "person", Signature = [1, 2] }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 }

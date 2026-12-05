@@ -2,7 +2,6 @@ using Microsoft.Playwright;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
-using Testcontainers.Azurite;
 
 namespace PoWatch.E2EUI;
 
@@ -15,15 +14,14 @@ public sealed class PlaywrightFixture : IAsyncLifetime
 {
     /// <summary>
     /// The app under test. <c>E2E_BASE_URL</c> points the suite at an already-running instance; otherwise
-    /// (the default since 2026-11-17) the fixture hosts the app itself in-process against an Azurite
-    /// Testcontainer. When that cannot work (no Docker, no app at E2E_BASE_URL, no Chromium) every test
-    /// is reported as skipped with the reason (<see cref="E2EFactAttribute"/>), never as a pass.
+    /// the fixture hosts the app itself in-process with in-memory Test storage. When that cannot work
+    /// (no app at E2E_BASE_URL, no Chromium) every test is reported as skipped with the reason
+    /// (<see cref="E2EFactAttribute"/>), never as a pass.
     /// </summary>
     public static string BaseUrl => Environment.GetEnvironmentVariable("E2E_BASE_URL") is { Length: > 0 } url
         ? url.TrimEnd('/')
         : _localBaseUrl ?? throw new InvalidOperationException("The E2EUI fixture has not started the app.");
     private static string? _localBaseUrl;
-    private AzuriteContainer? _azurite;
     private LocalUiApplicationFactory? _localFactory;
 
     // Local dev cert is untrusted by Chromium — ignore for E2E runs.
@@ -46,18 +44,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime
 
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("E2E_BASE_URL")))
         {
-            try
-            {
-                _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:latest").WithCommand("--skipApiVersionCheck").Build();
-                await _azurite.StartAsync();
-            }
-            catch (Exception ex)
-            {
-                throw new InvalidOperationException(
-                    "E2EUI hosts the app against an Azurite Testcontainer, so Docker must be running " +
-                    "(or set E2E_BASE_URL to test a running instance).", ex);
-            }
-            _localFactory = new LocalUiApplicationFactory(_azurite.GetConnectionString());
+            _localFactory = new LocalUiApplicationFactory();
             _localFactory.UseKestrel(0);
             using var client = _localFactory.CreateClient();
             _localBaseUrl = client.BaseAddress!.ToString().TrimEnd('/');
@@ -87,13 +74,12 @@ public sealed class PlaywrightFixture : IAsyncLifetime
         if (_browser is not null) await _browser.DisposeAsync();
         _playwright?.Dispose();
         if (_localFactory is not null) await _localFactory.DisposeAsync();
-        if (_azurite is not null) await _azurite.DisposeAsync();
         _localBaseUrl = null;
     }
 
 }
 
-internal sealed class LocalUiApplicationFactory(string connectionString) : WebApplicationFactory<Program>
+internal sealed class LocalUiApplicationFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -101,7 +87,8 @@ internal sealed class LocalUiApplicationFactory(string connectionString) : WebAp
         builder.UseStaticWebAssets();
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["AzureStorage:ConnectionString"] = connectionString,
+            ["AzureStorage:UseInMemory"] = "true",
+            ["AzureStorage:ConnectionString"] = "",
             ["AzureStorage:ServiceUri"] = "",
             ["FeatureFlags:DeveloperBypassAuth"] = "true",
             ["FeatureFlags:EnableKeyVault"] = "false",

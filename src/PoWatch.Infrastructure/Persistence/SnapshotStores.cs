@@ -44,8 +44,8 @@ public sealed class AzureSnapshotStore(AzureStorageClients clients, IOptions<Azu
         IsOwnedBy(userId, path) ? await SignAsync(_container.GetBlobClient(path), BlobSasPermissions.Read, ReadWindow, cancellationToken) : null;
 
     /// <summary>
-    /// A SAS link to one blob. With the account key (Azurite, a connection string) the client signs it
-    /// itself. Under a managed identity there is no key, so the link is signed with a user delegation
+    /// A SAS link to one blob. With an account key (a connection string) the client signs it itself.
+    /// Under Managed Identity / Entra ID there is no key, so the link is signed with a user delegation
     /// key instead, which any identity holding a Storage Blob Data role may request.
     /// </summary>
     private async Task<Uri> SignAsync(BlobClient blob, BlobSasPermissions permissions, TimeSpan lifetime, CancellationToken cancellationToken)

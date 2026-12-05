@@ -32,16 +32,6 @@ public sealed class AzureStorageInitializer(
                 .Select(container => (Task)clients.BlobService.GetBlobContainerClient(container).CreateIfNotExistsAsync(cancellationToken: cancellationToken));
             await Task.WhenAll(tables.Concat(containers));
 
-            try
-            {
-                await clients.ConfigureDevelopmentCorsAsync(options.Value.DevCorsAllowedOrigins, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                // A development convenience only: never let it fail startup.
-                logger.LogWarning(ex, "Could not set the Azurite blob CORS rule; browser snapshot uploads may fail.");
-            }
-
             logger.LogInformation("Azure Storage initialization complete.");
             readiness.MarkStorageReady("Azure Storage reachable; tables and containers ready.");
         }
@@ -49,7 +39,7 @@ public sealed class AzureStorageInitializer(
         {
             logger.LogCritical(ex,
                 "Azure Storage initialization failed; reads/writes will fail until the dependency recovers. " +
-                "Verify Azurite/Docker is running, or that the Managed Identity holds Storage Table/Blob Data Contributor. " +
+                "Verify Azure CLI sign-in ('az login') locally, or that the Managed Identity holds Storage Table/Blob Data Contributor. " +
                 "ServiceUri={ServiceUri} ErrorType={ErrorType} Detail={Detail}",
                 options.Value.ServiceUri,
                 ex.GetType().Name,
@@ -57,7 +47,7 @@ public sealed class AzureStorageInitializer(
 
             readiness.MarkStorageFailed($"Storage init failed ({ex.GetType().Name}).");
 
-            // In Development, fail fast and loud so a local misconfiguration (Azurite not running) is
+            // In Development, fail fast and loud so a local misconfiguration (missing Azure sign-in or RBAC) is
             // impossible to miss. In hosted environments, DO NOT abort host construction: a throw here
             // surfaces on App Service as an opaque HTTP 500.30 that also takes /health, /api/diag/boot and the log
             // endpoints offline. Instead let the app boot and report NOT-READY (see /health + /api/diag/boot),

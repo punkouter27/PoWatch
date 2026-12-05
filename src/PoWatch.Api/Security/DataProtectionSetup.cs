@@ -16,7 +16,7 @@ namespace PoWatch.Api.Security;
 ///   <item>Hosted environments with Azure Storage → persist the keyring to a blob (managed identity
 ///   when a ServiceUri is configured, else the storage connection string).</item>
 ///   <item>Local/dev/test → a stable filesystem folder under the content root, so sign-in works with
-///   no Azurite dependency and still survives a process restart.</item>
+///   no external blob dependency and still survives a process restart.</item>
 /// </list>
 /// Keys are protected at rest by storage RBAC. Envelope-encrypting them with a Key Vault key
 /// (<c>ProtectKeysWithAzureKeyVault</c>) is a reasonable future hardening step.

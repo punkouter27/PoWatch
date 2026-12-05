@@ -34,7 +34,7 @@ public sealed class PlatformE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
 
     private readonly HttpClient _client = factory.CreateClient();
 
-    [DockerFact]
+    [Fact]
     public void Anonymous_surface_is_exactly_the_allow_list()
     {
         var anonymous = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -48,7 +48,7 @@ public sealed class PlatformE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         Assert.Equal(AnonymousAllowList, anonymous);
     }
 
-    [DockerFact]
+    [Fact]
     public void Every_other_endpoint_requires_a_signed_in_user()
     {
         var policy = factory.Services.GetRequiredService<IOptions<AuthorizationOptions>>().Value.FallbackPolicy;
@@ -57,22 +57,22 @@ public sealed class PlatformE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         Assert.Contains(policy.Requirements, r => r is DenyAnonymousAuthorizationRequirement);
     }
 
-    [DockerFact]
+    [Fact]
     public async Task Operations_endpoints_report_health_boot_and_storage()
     {
         var request = new HttpRequestMessage(HttpMethod.Get, "/health");
         request.Headers.Accept.ParseAdd("application/json");
-        var health = await _client.SendAsync(request);
+        var health = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
         // The deploy reads X-Commit to confirm the new build is the one answering.
         Assert.True(health.Headers.Contains("X-Commit"));
-        Assert.Contains("status", await health.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("status", await health.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.OrdinalIgnoreCase);
 
-        var boot = await _client.GetAsync("/api/diag/boot");
+        var boot = await _client.GetAsync("/api/diag/boot", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, boot.StatusCode);
-        Assert.False(string.IsNullOrWhiteSpace(await boot.Content.ReadAsStringAsync()));
+        Assert.False(string.IsNullOrWhiteSpace(await boot.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)));
 
-        var snapshot = await _client.GetFromJsonAsync<DiagnosticsSnapshotDto>("/api/diag/runtime");
+        var snapshot = await _client.GetFromJsonAsync<DiagnosticsSnapshotDto>("/api/diag/runtime", cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(snapshot);
         Assert.False(string.IsNullOrWhiteSpace(snapshot!.StorageConnectionStatus));
     }
