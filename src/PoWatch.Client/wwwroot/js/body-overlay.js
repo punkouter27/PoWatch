@@ -160,7 +160,11 @@
     if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
     window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
-      .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'body' }, [bitmap]))
+      .then((bitmap) => {
+        // Stopped while the frame was taken: nothing will close it but us.
+        if (!_worker) { bitmap.close(); _busy = false; return; }
+        _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'body' }, [bitmap]);
+      })
       .catch(() => { _busy = false; });
   }
 

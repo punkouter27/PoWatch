@@ -371,7 +371,14 @@
       const bitmap = await crop(face.points);
       if (!bitmap) return;
       const thumb = face.reads === 0 ? faceThumbnail(bitmap) : '';
-      const r = await _reader({ type: 'READ', bitmap }, [bitmap]);
+      let r;
+      try {
+        r = await _reader({ type: 'READ', bitmap }, [bitmap]);
+      } catch (err) {
+        // A transferred crop is the worker's to close; one that never left (the worker could not start) is ours.
+        bitmap.close();
+        throw err;
+      }
       // follow() rebuilds the slots every frame, so the count goes on the face as it is now.
       const now = _slots.find((s) => s.slot === face.slot);
       if (now) now.reads++;
@@ -392,7 +399,11 @@
     if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
     window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
-      .then((bitmap) => _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'face' }, [bitmap]))
+      .then((bitmap) => {
+        // Stopped while the frame was taken: nothing will close it but us.
+        if (!_worker) { bitmap.close(); _busy = false; return; }
+        _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'face' }, [bitmap]);
+      })
       .catch(() => { _busy = false; });
   }
 

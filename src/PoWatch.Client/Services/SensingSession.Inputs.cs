@@ -116,6 +116,8 @@ public sealed partial class SensingSession
         }
 
         Live.DetectorLatencyMs = latencyMs;
+        // A detector error is over once a frame is detected again; it does not stay in the tray all session.
+        if (Live.LastError?.StartsWith("Detector:", StringComparison.Ordinal) == true) Live.LastError = null;
         AddDetections(atUtc, detections);
     }
 

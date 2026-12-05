@@ -26,6 +26,10 @@
   // the tracker keeps what it last read in between (CentroidTracker.Settle).
   const POSE_EVERY = 3;
 
+  // Frames in a row the browser may refuse to hand over before it is shown as a detector error.
+  const GRAB_FAILURES_REPORTED = 10;
+  let _grabFailures = 0;
+
   /** The client assembly's [JSExport] methods (the .NET runtime's own API, as Blazor's docs use it). */
   function dotnetExports() {
     _exports ??= Promise.resolve(globalThis.getDotnetRuntime(0))
@@ -88,7 +92,17 @@
   /** Detects on the current frame; resolves to { latencyMs, detections: [{ label, score, x0, y0, x1, y1 }] }. */
   async function detect(video, threshold) {
     if (!window.powatchFrame.hasFrame(video)) return null;
-    const bitmap = await window.powatchFrame.bitmap(video, CAPTURE_WIDTH);
+    let bitmap;
+    try {
+      bitmap = await window.powatchFrame.bitmap(video, CAPTURE_WIDTH);
+      _grabFailures = 0;
+    } catch (err) {
+      // The browser can briefly refuse a frame ("The ImageBitmap could not be allocated") under memory
+      // or GPU pressure, or while the tab is hidden: that tick is skipped, and only a run of them is reported.
+      if (++_grabFailures < GRAB_FAILURES_REPORTED) return null;
+      _grabFailures = 0;
+      throw err;
+    }
     // A fresh worker (after a GPU reset) loads the model on its first frame: on wasm once the GPU has failed twice.
     const pose = _pose && _passes++ % POSE_EVERY === 0;
     let result;
