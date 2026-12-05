@@ -39,7 +39,6 @@ public sealed class SettingsPage : ContentPage
     private async Task RenderAsync()
     {
         _body.Clear();
-        _body.Add(Ui.H1("Settings"));
         bool signedIn = await _session.RefreshAsync();
 
         VerticalStackLayout account = Ui.Stack(6, Ui.H2("Account"));

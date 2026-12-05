@@ -64,7 +64,9 @@ public static class MauiProgram
         builder.Services.AddTransient<DiagPage>();
 
         MauiApp app = builder.Build();
-        app.Services.GetRequiredService<CookieJar>().RestoreAsync().GetAwaiter().GetResult();
+        // Off the UI thread: SecureStorage's continuation would otherwise wait for the blocked main thread (startup ANR).
+        CookieJar jar = app.Services.GetRequiredService<CookieJar>();
+        Task.Run(jar.RestoreAsync).GetAwaiter().GetResult();
 
         // Queued batches go as soon as the network is back, whatever page is open.
         Outbox outbox = app.Services.GetRequiredService<Outbox>();

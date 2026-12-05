@@ -10,6 +10,30 @@ public static class Ui
     public static readonly Color Warn = Color.FromArgb("#B45309");
     public static readonly Color Bad = Color.FromArgb("#B91C1C");
 
+    /// <summary>Theme-aware accent for text and outlines: the web's #8B85FF on dark pages (#4F46E5 is too dim there).</summary>
+    public static Color AccentText => Application.Current?.RequestedTheme == AppTheme.Dark ? Color.FromArgb("#8B85FF") : Accent;
+
+    /// <summary>The app's icon tile colour (the launcher icon background).</summary>
+    public static readonly Color Tile = Color.FromArgb("#1E1B4B");
+
+    /// <summary>Sign-in header: the brand mark on its tile, the app name and a one-line pitch, centred.</summary>
+    public static View Hero(string name, string pitch)
+    {
+        Border mark = new()
+        {
+            WidthRequest = 88,
+            HeightRequest = 88,
+            StrokeThickness = 0,
+            BackgroundColor = Tile,
+            StrokeShape = new RoundRectangle { CornerRadius = 22 },
+            HorizontalOptions = LayoutOptions.Center,
+            Content = new Image { Source = "brandmark.png", Aspect = Aspect.AspectFit },
+        };
+        Label title = new() { Text = name, FontSize = 30, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center };
+        Label line = new() { Text = pitch, FontSize = 16, Opacity = 0.75, HorizontalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap };
+        return new VerticalStackLayout { Spacing = 12, Margin = new Thickness(0, 0, 0, 12), Children = { mark, title, line } };
+    }
+
     public static Label H1(string text) => new() { Text = text, FontSize = 24, FontAttributes = FontAttributes.Bold };
 
     public static Label H2(string text) => new() { Text = text, FontSize = 18, FontAttributes = FontAttributes.Bold, Margin = new Thickness(0, 8, 0, 0) };
@@ -33,7 +57,7 @@ public static class Ui
 
     public static Button Secondary(string text, Func<Task> onClick)
     {
-        Button button = new() { Text = text, BackgroundColor = Colors.Transparent, BorderColor = Accent, BorderWidth = 1, TextColor = Accent };
+        Button button = new() { Text = text, BackgroundColor = Colors.Transparent, BorderColor = AccentText, BorderWidth = 1, TextColor = AccentText };
         button.Clicked += async (_, _) => await Guard(button, onClick);
         return button;
     }
@@ -151,8 +175,8 @@ public static class Ui
                 Text = name,
                 Padding = new Thickness(12, 4),
                 BackgroundColor = on ? Accent : Colors.Transparent,
-                TextColor = on ? Colors.White : Accent,
-                BorderColor = Accent,
+                TextColor = on ? Colors.White : AccentText,
+                BorderColor = AccentText,
                 BorderWidth = 1,
                 CornerRadius = 16,
             };

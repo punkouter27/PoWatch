@@ -21,14 +21,14 @@ public sealed class LoginPage : ContentPage
         _cookies = cookies;
         Title = "Sign in";
         Shell.SetTabBarIsVisible(this, false);
+        Shell.SetNavBarIsVisible(this, false);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         VerticalStackLayout body = Ui.Stack(14,
-            Ui.H1("PoWatch"),
-            Ui.Text("Point a camera at anything, press Start, walk away — and come back to a nerdy statistical picture of what happened."),
+            Ui.Hero("PoWatch", "Point a camera at anything, press Start, walk away — and come back to a nerdy statistical picture of what happened."),
             Ui.Primary("Continue with Microsoft", MicrosoftAsync));
 
         if (MobileConfig.GuestAllowed && await _api.GetAuthConfigAsync() is { GuestEnabled: true })
@@ -41,7 +41,7 @@ public sealed class LoginPage : ContentPage
         }
 
         body.Add(_status);
-        Content = new ScrollView { Content = body, Padding = 20 };
+        Content = new ScrollView { Content = body, Padding = new Thickness(24, 120, 24, 24) };
     }
 
     private async Task MicrosoftAsync()
