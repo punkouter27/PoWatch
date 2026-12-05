@@ -20,7 +20,7 @@
     @if (Recording && _summary is { } summary)
     {
         <p class="live-census narration-summary" data-test="narration-summary" role="status"
-           title="@(_summaryByAi ? "Written by the browser's own language model, on this device" : "Put together from the lines below")">
+           title="@(_summaryByAi ? "Written by a language model in this browser, on this device" : "Put together from the lines below")">
             <span class="live-heat-label">LAST @SummaryMinutes MIN</span>@summary
             @if (_summaryByAi)
             {
@@ -195,7 +195,7 @@
 
     /// <summary>
     /// The last quarter hour in one line. The facts are counted here; when the browser has its own
-    /// language model (Chrome's Prompt API, powatchLocalAi) it rewords them into a sentence on this
+    /// language model ("This browser" under WRITES, powatchLocalAi) it rewords them into a sentence on this
     /// device, otherwise the facts are joined as they are. Nothing is sent anywhere.
     /// </summary>
     private async Task SummarizeAsync()

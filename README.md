@@ -97,7 +97,10 @@ probe (it was `/diag/boot` until 2026-11-17). On a phone, the sections are a bot
 Session and day recaps (and their PDFs) are written by a template by default. Set
 `AiProvider:Provider` to `AzureOpenAi` to let a model rewrite the
 paragraph; the numbers always come from the stats, and the template takes over on any timeout, error
-or invented number.
+or invented number. With no server model, **WRITES → This browser** (AI menu) rewords the day recap and the
+Live summary on the device instead (`js/local-ai.js`): the browser's built-in model (Prompt API) when it
+has one, else Qwen2.5-0.5B-Instruct in `js/writer-worker.js` (~0.5 GB once, WebGPU or CPU). The choice
+is remembered per browser; Template keeps plain template text.
 Pushing to `master` deploys to production through `.github/workflows/deploy.yml` (the only workflow):
 format check, build, repo checks (hygiene, test caps, the standalone JS tests), Unit and Integration tests,
 publish, deploy, then wait for `/health/live` to serve the pushed commit; a `mobile` job builds the Android

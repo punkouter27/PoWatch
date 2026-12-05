@@ -42,6 +42,13 @@ public sealed record InferenceStatusPayload(string? ModelKey, string LoadState, 
 public sealed record ModelLoadPayload(string Name, string Phase, string? Model = null, string? Device = null, string? Dtype = null,
     double Loaded = 0, double Total = 0, double? LoadMs = null, string? Error = null, double At = 0, string? Reason = null);
 
+/// <summary>
+/// The in-browser writing model (local-ai.js, "This browser" under WRITES): the browser's built-in model
+/// or PoWatch's own, and how far it has loaded. Loaded/Total are bytes, or a 0–1 fraction for the built-in one.
+/// </summary>
+public sealed record LocalWriterPayload(bool Enabled, string? Engine = null, string Phase = "idle",
+    double Loaded = 0, double Total = 0, string? Device = null, string? Error = null);
+
 /// <summary>One batch waiting in the outbox (outbox.js), as its JSON text.</summary>
 public sealed class OutboxEntryPayload
 {
