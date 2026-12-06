@@ -19,6 +19,7 @@ public sealed class AzureStorageClients
     {
         var connectionString = options.Value.ConnectionString;
         var serviceUri = options.Value.ServiceUri;
+        AzureStorageOptions.EnsureNotEmulator(connectionString, serviceUri);
 
         // Prefer DefaultAzureCredential (Managed Identity in Azure, Azure CLI locally) when ServiceUri is set.
         if (!string.IsNullOrWhiteSpace(serviceUri) &&

@@ -47,7 +47,8 @@
 
             <div class="replay-track-wrap">
                 <canvas class="replay-track" data-replay="track" aria-hidden="true"></canvas>
-                <input type="range" class="replay-scrub" data-replay="scrub" aria-label="Time of day" data-test="replay-scrub" />
+                <RadzenSlider TValue="int" Min="0" Max="@ScrubMax" Step="1" Value="@_scrubMinute" Change="OnScrubChanged"
+                              class="replay-scrub" data-replay="scrub" aria-label="Time of day" data-test="replay-scrub" />
             </div>
 
             <div class="replay-actions">
@@ -124,12 +125,35 @@
     private string _filter = "all";
     private bool _loaded;
     private bool _mounted;
+    private int _scrubMinute;
     private int _frames;
     private bool _canRecord;
     private bool _saving;
     private bool _cutting;
 
     private string DayKey => DisplayText.DayKey(Day);
+
+    private int ScrubMax => _data is null
+        ? 0
+        : Math.Max(0, (int)Math.Round((_data.Window.ToUtc - _data.Window.FromUtc).TotalMinutes) - 1);
+
+    private async Task OnScrubChanged(int minute)
+    {
+        _scrubMinute = minute;
+        await JS.TryInvokeVoidAsync("powatchReplay.seekMinute", _root, minute);
+    }
+
+    private static int InitialScrubMinute(ReplayDayDto? data, long? startAt)
+    {
+        if (data is null) return 0;
+        var fromMs = data.Window.FromUtc.ToUnixTimeMilliseconds();
+        var toMs = data.Window.ToUtc.ToUnixTimeMilliseconds();
+        var max = Math.Max(0, (int)Math.Round((toMs - fromMs) / 60000d) - 1);
+        var at = startAt is { } s && s >= fromMs && s < toMs ? s
+            : data.Minutes.Count > 0 ? data.Minutes[0].AtUtc.ToUnixTimeMilliseconds()
+            : fromMs;
+        return Math.Clamp((int)Math.Round((at - fromMs) / 60000d), 0, max);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -156,6 +180,7 @@
         // Distinct: the same line twice at the same second (two "Person 8 left" ticks) says nothing more, and
         // as a duplicate @key it crashed the render ("More than one sibling ... has the same key value").
         _lines = _data?.Events.Select(TimelineEntry.From).OfType<TimelineEntry>().Distinct().OrderBy(e => e.AtUtc).ToList() ?? [];
+        _scrubMinute = InitialScrubMinute(_data, StartAt ?? From?.ToUnixTimeMilliseconds());
         (_frames, _canRecord, _loaded) = (frames, canRecord, true);
     }
 

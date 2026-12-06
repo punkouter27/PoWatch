@@ -68,12 +68,28 @@
         const maxMotion = Math.max(0.0001, ...minutes.map((m) => m.motion));
         const empty = new Array(GRID).fill(0);
 
-        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, line: null, heat, trackW: 0, trackH: 0 };
+        const isInput = scrub.tagName === 'INPUT';
+        const maxMinute = Math.max(0, Math.round((to - from) / 60000) - 1);
+        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, seekMinute: null, line: null, heat, trackW: 0, trackH: 0 };
         mounted.set(root, state);
 
-        scrub.min = '0';
-        scrub.max = String(Math.max(0, Math.round((to - from) / 60000) - 1));
-        scrub.step = '1';
+        if (isInput) {
+            scrub.min = '0';
+            scrub.max = String(maxMinute);
+            scrub.step = '1';
+        }
+
+        function syncScrub(minute) {
+            if (isInput) { scrub.value = String(minute); return; }
+            const pct = maxMinute > 0 ? (minute / maxMinute) * 100 : 0;
+            const handle = scrub.querySelector('.rz-slider-handle');
+            if (handle) {
+                handle.style.left = `${pct}%`;
+                handle.setAttribute('aria-valuenow', String(minute));
+            }
+            const range = scrub.querySelector('.rz-slider-range');
+            if (range) range.style.width = `${pct}%`;
+        }
 
         const readColors = () => {
             state.colors = {
@@ -191,7 +207,7 @@
         function seek(at, fromSlider) {
             const previous = state.at;
             state.at = Math.min(Math.max(at, from), to - 60000);
-            if (!fromSlider) scrub.value = String(Math.round((state.at - from) / 60000));
+            if (!fromSlider) syncScrub(Math.round((state.at - from) / 60000));
             render();
             if (state.at !== previous && !state.timer) {
                 window.powatchVisual?.animate(heat, [
@@ -228,16 +244,22 @@
         }
 
         // Remembered so unmount can take them off again: the root element outlives a change of day.
-        const onScrub = () => { stop(); seek(from + Number(scrub.value) * 60000, true); };
+        state.seekMinute = (minute) => { stop(); seek(from + Number(minute) * 60000, true); };
+        const onScrub = () => state.seekMinute(scrub.value);
         const onJump = (e) => {
             const jump = e.target.closest?.('[data-replay-jump]');
-            if (jump) { stop(); seek(Number(jump.dataset.replayJump), false); scrub.focus({ preventScroll: true }); }
+            if (jump) {
+                stop();
+                seek(Number(jump.dataset.replayJump), false);
+                const focusTarget = isInput ? scrub : (scrub.querySelector('.rz-slider-handle, [tabindex]') || scrub);
+                focusTarget.focus?.({ preventScroll: true });
+            }
         };
-        scrub.addEventListener('input', onScrub);
+        if (isInput) scrub.addEventListener('input', onScrub);
         playButton?.addEventListener('click', play);
         root.addEventListener('click', onJump);
         state.detach = () => {
-            scrub.removeEventListener('input', onScrub);
+            if (isInput) scrub.removeEventListener('input', onScrub);
             playButton?.removeEventListener('click', play);
             root.removeEventListener('click', onJump);
         };
@@ -279,5 +301,10 @@
         mounted.delete(root);
     }
 
-    window.powatchReplay = { mount, unmount, stage };
+    function seekMinute(root, minute) {
+        const state = root && mounted.get(root);
+        state?.seekMinute?.(minute);
+    }
+
+    window.powatchReplay = { mount, unmount, stage, seekMinute };
 })();

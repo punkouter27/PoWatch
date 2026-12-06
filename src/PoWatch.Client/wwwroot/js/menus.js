@@ -159,7 +159,7 @@
         // The day arrows work straight after clicking ◀ ▶ (focus is on the button), but a tab strip
         // keeps its own arrow keys.
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-            if (!target.closest?.('[role="tab"], [role="tablist"], .rz-selectbar')) {
+            if (!target.closest?.('[role="tab"], [role="tablist"], [role="slider"], .rz-selectbar, .rz-slider')) {
                 click(e.key === 'ArrowLeft' ? 'history-prev' : 'history-next')
                     || click(e.key === 'ArrowLeft' ? 'period-prev' : 'period-next');
             }

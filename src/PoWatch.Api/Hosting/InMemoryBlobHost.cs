@@ -7,7 +7,7 @@ namespace PoWatch.Api.Hosting;
 /// <summary>
 /// Test-environment-only loopback HTTP server backed by <see cref="InMemoryStorageState.Blobs"/>.
 /// Gives snapshot upload/read SAS links a real HTTP origin (with CORS) so E2E API and browser tests
-/// exercise full PUT/GET snapshot flows without Docker or Azurite.
+/// exercise full PUT/GET snapshot flows without external containers or emulators.
 /// </summary>
 internal sealed class InMemoryBlobHost(InMemoryStorageState state) : IHostedService, IInMemoryBlobUriProvider, IAsyncDisposable, IDisposable
 {

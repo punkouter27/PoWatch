@@ -115,7 +115,7 @@
 .replay-caption { margin: 4px 0 0; min-height: 2.6em; font-size: var(--fs-md); line-height: 1.4; color: var(--term-text); font-style: italic; }
 .replay-track-wrap { position: relative; margin-top: 10px; height: 64px; }
 .replay-track { position: absolute; inset: 0 0 18px; width: 100%; height: calc(100% - 18px); }
-.replay-scrub { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; margin: 0; accent-color: var(--term-accent); }
+.replay-scrub { position: absolute; left: 0; right: 0; bottom: 4px; width: 100%; margin: 0; }
 .replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 @media (min-width: 900px) {
     .replay-stage { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(180px, 0.8fr); }

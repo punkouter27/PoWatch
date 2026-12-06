@@ -30,6 +30,7 @@ public static class DataProtectionSetup
     {
         var storage = builder.Configuration.GetSection("AzureStorage").Get<AzureStorageOptions>()
                       ?? new AzureStorageOptions();
+        AzureStorageOptions.EnsureNotEmulator(storage.ConnectionString, storage.ServiceUri);
 
         var dp = builder.Services.AddDataProtection()
             // Keys are only shared/decryptable across instances that agree on the application name.
