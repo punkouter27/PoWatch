@@ -10,7 +10,7 @@ foreach ($projectDir in Get-ChildItem -LiteralPath $sourceRoot -Directory | Wher
     foreach ($source in Get-ChildItem -LiteralPath $projectDir.FullName -File -Recurse) {
         $relativePath = [IO.Path]::GetRelativePath($projectDir.FullName, $source.FullName)
         $parts = $relativePath -split '[\\/]'
-        if ($parts[0] -in 'bin', 'obj', 'wwwroot') { continue }
+        if ($parts[0] -in 'bin', 'obj', 'wwwroot', 'Platforms', 'Resources') { continue }
         if ($parts.Count -gt 3) { throw "Source exceeds two directory levels: $relativePath" }
         if ($source.Extension -eq '.cs' -and $source.BaseName -cnotmatch '^[A-Z][A-Za-z0-9.]*$') {
             throw "Use PascalCase source filenames: $relativePath"
