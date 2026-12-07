@@ -51,9 +51,6 @@
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "true" : "false")" Disabled="@(!Sensing.ReadPosture)" Click="() => Sensing.SetFullBodyCaptureAsync(!Sensing.FullBodyCapture)" data-test="mocap-toggle">
                 <span>Full-body capture <i>stand back so shoulders to feet are in view: the skeleton is kept in this browser for 7 days, to export from the Journal as BVH or GLB (needs Posture; uses more GPU)</i></span><b>@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "ON" : "OFF")</b>
             </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.SaveDeskHistory ? "true" : "false")" Click="() => Sensing.SetSaveDeskHistoryAsync(!Sensing.SaveDeskHistory)" data-test="desk-history-toggle">
-                <span>Save desk-habits history <i>opt in to store numeric focus, screen-distance and talk totals with each session for Journal trends</i></span><b>@(Sensing.SaveDeskHistory ? "ON" : "OFF")</b>
-            </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="CycleSoundAsync" data-test="sound-toggle">
                 <span>Sound cues <i>off · low · mid · high</i></span><b>@_sound.ToUpperInvariant()</b>
             </RadzenButton>

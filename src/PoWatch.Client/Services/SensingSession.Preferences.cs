@@ -11,7 +11,6 @@ public sealed partial class SensingSession
     public const string PostureKey = "powatch:posture";
     public const string FacesKey = "powatch:faces";
     public const string SitNudgeKey = "powatch:sit-nudge";
-    public const string SaveDeskHistoryKey = "powatch:save-desk-history";
     public const string MocapKey = "powatch:mocap";
 
     /// <summary>The observation preset matching the current switches, or <see cref="ObservationPresets.CustomId"/>.</summary>
@@ -24,17 +23,15 @@ public sealed partial class SensingSession
         var listening = Stored(ListeningKey);
         var posture = Stored(PostureKey);
         var faces = Stored(FacesKey);
-        var deskHistory = Stored(SaveDeskHistoryKey);
         var sitNudge = Stored(SitNudgeKey);
         var mocap = Stored(MocapKey);
         var captionModel = Stored(CaptionModels.Key);
-        await Task.WhenAll(captions, listening, posture, faces, deskHistory, sitNudge, mocap, captionModel);
+        await Task.WhenAll(captions, listening, posture, faces, sitNudge, mocap, captionModel);
 
         if (await captions == "off") Captions = false;
         if (await listening == "off") Listening = false;
         if (await posture == "off") ReadPosture = false;
         if (await faces == "off") ReadFaces = false;
-        if (await deskHistory == "on") SaveDeskHistory = true;
         if (await mocap == "on") FullBodyCapture = true;
         if (int.TryParse(await sitNudge, CultureInfo.InvariantCulture, out var nudge)) SitNudgeMinutes = nudge;
         CaptionModel = CaptionModels.Normalize(await captionModel);
@@ -66,13 +63,6 @@ public sealed partial class SensingSession
     {
         ReadFaces = on;
         return Store(FacesKey, on ? "on" : "off");
-    }
-
-    /// <summary>Opts in or out of saving compact numeric desk-habit aggregates with each session.</summary>
-    public Task SetSaveDeskHistoryAsync(bool on)
-    {
-        SaveDeskHistory = on;
-        return Store(SaveDeskHistoryKey, on ? "on" : "off");
     }
 
     /// <summary>Turns full-body capture on or off for this browser.</summary>

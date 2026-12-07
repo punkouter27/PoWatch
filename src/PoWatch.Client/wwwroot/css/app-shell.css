@@ -931,15 +931,6 @@ details > :not(summary) { animation: fx-pop 160ms var(--spring-soft); }
 .tray-kicker { font: 600 11px var(--term-mono); letter-spacing: 0.08em; color: var(--term-accent); }
 .tray-item--alert .tray-kicker { color: var(--term-cyan); }
 
-.rule-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--term-text); }
-.rule-row .term-icon-button { min-width: 28px; min-height: 28px; }
-.rule-form { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-.rule-form .rz-dropdown, .rule-form input { min-height: 32px; background: var(--term-bg); border: 1px solid var(--term-line); border-radius: var(--term-radius); color: var(--term-text); font: 12px var(--term-mono); padding: 0 6px; }
-.rule-form input { width: 5ch; }
-.rule-form .term-button { min-height: 32px; margin-left: auto; }
-.rule-form--words input { flex: 1; width: auto; min-width: 0; font-family: var(--term-font); }
-.rule-row--draft { margin-top: 6px; padding: 4px 6px; border: 1px dashed var(--term-accent); border-radius: var(--term-radius); }
-.rule-row--draft > span:last-child { display: flex; align-items: center; gap: 6px; }
 
 /* ── Command palette (menus.js) ───────────────────────────────────────── */
 

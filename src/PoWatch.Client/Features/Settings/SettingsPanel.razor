@@ -1,5 +1,4 @@
-@* Every optional choice in three tabs: Recording (presets, sensors, AI models), Alerts (watch rules),
-   and Advanced (browser reset, retention, export, sign out, delete everything). People are managed on /people. *@
+@* Settings in two tabs: Recording (presets, sensors, AI models) and Advanced (browser reset, retention, export, sign out, delete everything). *@
 <div class="settings-stack" data-test="settings-page">
     <nav class="term-tabbar settings-tabs" aria-label="Settings sections">
         @foreach (var (key, label) in Sections)
@@ -15,9 +14,6 @@
             {
                 case "recording":
                     <RecordingSettings />
-                    break;
-                case "alerts":
-                    <AlertSettings />
                     break;
                 default:
                     <AccountSettings />
@@ -36,12 +32,12 @@
 @code {
     private static readonly (string Key, string Label)[] Sections =
     [
-        ("recording", "Recording"), ("alerts", "Alerts"), ("advanced", "Advanced"),
+        ("recording", "Recording"), ("advanced", "Advanced"),
     ];
 
     private static readonly Dictionary<string, string> Moved = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["sharing"] = "alerts", ["account"] = "advanced", ["look"] = "advanced", ["people"] = "recording",
+        ["sharing"] = "advanced", ["account"] = "advanced", ["look"] = "advanced", ["people"] = "recording", ["alerts"] = "recording",
     };
 
     [Parameter] public string? Section { get; set; }

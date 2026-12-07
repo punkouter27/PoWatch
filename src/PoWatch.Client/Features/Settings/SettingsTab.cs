@@ -21,7 +21,7 @@ public abstract class SettingsTab : ComponentBase, IDisposable
     }
 
     /// <summary>What the tabs draw from the session. It changes several times a second while recording; these rarely do.</summary>
-    private object Shown => (Sensing.IsRunning, Sensing.Captions, Sensing.Listening, Sensing.ReadPosture, Sensing.ReadFaces, Sensing.SaveDeskHistory, Sensing.FullBodyCapture, Sensing.SitNudgeMinutes, Sensing.CaptionModel, Sensing.ActivePreset);
+    private object Shown => (Sensing.IsRunning, Sensing.Captions, Sensing.Listening, Sensing.ReadPosture, Sensing.ReadFaces, Sensing.FullBodyCapture, Sensing.SitNudgeMinutes, Sensing.CaptionModel, Sensing.ActivePreset);
 
     private void OnChanged()
     {

@@ -826,8 +826,6 @@
 /* /diag (System status) is drawn by po-tokens.css (.po-diag); the signed-in operator tabs reuse the terminal panels. */
 
 /* Inline form errors (FormValidator + ValidationMessage) sit on their own line under the field. */
-.form-error { flex-basis: 100%; color: var(--term-red); font: 12px var(--term-mono); margin: 2px 0 0; }
-.rule-form { flex-wrap: wrap; }
 
 /* ── People naming & profile management page (/people) ── */
 
@@ -970,7 +968,6 @@
 
 .settings-list { display: grid; padding: 4px; }
 .settings-list i { font-style: normal; color: var(--term-dim); margin-left: 8px; }
-.rule-row, .rule-form { max-width: 420px; font: 12px var(--term-mono); }
 
 .settings-note { margin: 0; padding: 4px 10px 10px; }
 
@@ -999,11 +996,9 @@
 @media (pointer: coarse) {
     .term-button, .term-header .term-button, .term-icon-button, .term-key, .term-menu-item,
     .history-nav .term-button,
-    .rule-row .term-icon-button, .rule-form .term-button, .away-bar .term-icon-button,
     .moment-filters .term-button{ min-height: 44px; }
-    .term-icon-button, .rule-row .term-icon-button, .away-bar .term-icon-button { min-width: 44px; }
+    .term-icon-button.term-icon-button, .away-bar .term-icon-button { min-width: 44px; }
     .term-key { font-size: 12px; }
-    .rule-form .rz-dropdown, .rule-form inputinput{ min-height: 44px; }
 }
 
 /* ── Safety nets, build stamp ───────────────────────────────── */

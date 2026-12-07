@@ -166,21 +166,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         }
     }
 
-    /// <summary>
-    /// Explicit opt-in to include compact numeric desk-habit aggregates (focus, screen distance,
-    /// head pitch, talking durations) in <see cref="SessionSummaryDto"/> for Journal trends. Off by default.
-    /// </summary>
-    public bool SaveDeskHistory
-    {
-        get;
-        set
-        {
-            if (field == value) return;
-            field = value;
-            Notify();
-        }
-    }
-
     /// <summary>The nudge times offered in Settings, in minutes; 0 is never.</summary>
     public static readonly int[] SitNudgeChoices = [0, 30, 45, 60, 90];
     public const int DefaultSitNudgeMinutes = 45;
@@ -347,7 +332,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
     {
         var hasFaces = FaceTrends.SessionBeauty is not null || FaceTrends.SessionAge is not null || FaceTrends.FacesHistory.Count > 0 || FacesLabelled > 0;
         var hasBodies = Bodies.ObservedSeconds >= 1 || Bodies.PostureScore is not null || Bodies.MeanEnergy is not null;
-        var desk = SaveDeskHistory ? Desk.ToSummary() : null;
+        var desk = Desk.ToSummary();
         if (!hasFaces && !hasBodies && desk is null) return null;
 
         FaceSummaryDto? faces = hasFaces ? new FaceSummaryDto

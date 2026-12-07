@@ -5,25 +5,18 @@
 <TerminalPanel Title="Your data, browser and account" Test="your-data" Flush="true">
     <Aside>@_email</Aside>
     <ChildContent>
-        <SettingsBody Profile="@Profile" Missing="@ProfileMissing" Message="@ProfileMessage" Context="profile">
-            <div class="settings-list">
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="NextRetention" Disabled="@Saving" data-test="retention-toggle">
-                    <span>Raw detail kept <i>replays, captions, moments; charts and totals stay forever</i></span><b>@RetentionLabel(profile.RetentionDays)</b>
-                </RadzenButton>
-            </div>
-        </SettingsBody>
         <div class="settings-list">
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="@(() => JS.TryInvokeVoidAsync("powatchMenus.openPalette"))" data-test="open-palette">
                 <span>Commands and shortcuts</span><b>CTRL K</b>
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="ResetBrowserDefaultsAsync" data-test="settings-reset">
-                <span>Reset browser defaults <i>low sound, captions, listening and posture on, sitting nudge at 45 minutes; rules and account settings stay</i></span><b>↺</b>
+                <span>Reset browser defaults <i>low sound, captions, listening and posture on, sitting nudge at 45 minutes</i></span><b>↺</b>
             </RadzenButton>
             <a class="term-menu-item" href="diag" data-test="nav-system"><span>System status <i>connections, runtime, inference, pipeline</i></span><b>→</b></a>
             <a class="term-menu-item" href="@PoWatchApiClient.ExportUrl(TimeZoneInfo.Local.Id)" download="PoWatch-days.csv" data-test="export-csv"><span>Export days <i>one row per observed day</i></span><b>CSV ↓</b></a>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="SignOutAsync" Disabled="@_signingOut" data-test="sign-out"><span>Sign out</span><b>@(_signingOut ? "…" : "→")</b></RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item term-menu-item--danger" Click="DeleteAllAsync" Disabled="@_deleting" data-test="delete-data">
-                <span>Delete everything <i>sessions, stats, regulars, voices, snapshots, links</i></span><b>@(_deleting ? "DELETING…" : "DELETE…")</b>
+                <span>Delete everything <i>sessions, stats, regulars, voices, snapshots</i></span><b>@(_deleting ? "DELETING…" : "DELETE…")</b>
             </RadzenButton>
         </div>
         @if (_dataMessage is not null)
@@ -39,47 +32,19 @@
     private bool _deleting;
     private string? _dataMessage;
 
-
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
-        var profile = LoadProfileAsync();
         if (AuthState is not null)
         {
             _email = PoHeader.EmailOf((await AuthState).User);
         }
-        await profile;
-    }
-
-    private static string RetentionLabel(int? days) => days switch
-    {
-        null => "FOREVER",
-        365 => "1 YEAR",
-        _ => $"{days} DAYS"
-    };
-
-    /// <summary>Forever, 1 year, 90 days, 30 days, then forever again. Keeping less deletes, so it asks first.</summary>
-    private async Task NextRetention()
-    {
-        if (Profile is null) return;
-        var choices = Profile.RetentionChoices.OrderByDescending(d => d).Select(d => (int?)d).Prepend(null).ToList();
-        var next = choices[(choices.IndexOf(Profile.RetentionDays) + 1) % choices.Count];
-        if (next is { } shorter && (Profile.RetentionDays is null || shorter < Profile.RetentionDays))
-        {
-            var keep = RetentionLabel(shorter).ToLowerInvariant();
-            var sure = await Dialogs.Confirm($"Raw detail older than {keep} will be deleted within a few hours. It cannot be brought back.",
-                "Keep less?", new ConfirmOptions { OkButtonText = $"Keep {keep}", CancelButtonText = "Cancel" });
-            if (sure != true) return;
-        }
-
-        await SaveProfileAsync(_ => new() { RetentionDays = next },
-            next is null ? "Everything is kept." : $"Raw detail older than {RetentionLabel(next).ToLowerInvariant()} goes within a few hours.");
     }
 
     private async Task DeleteAllAsync()
     {
-        var sure = await Dialogs.Confirm("Sessions, stats, regulars, snapshots and shared links go for good.", "Delete everything?",
+        var sure = await Dialogs.Confirm("Sessions, stats, regulars, and snapshots go for good.", "Delete everything?",
             new ConfirmOptions { OkButtonText = "Yes, delete it all", CancelButtonText = "Keep it" });
         if (sure != true) return;
 
@@ -89,11 +54,8 @@
             if (Sensing.IsRunning) await Sensing.StopAsync();
             if (await Api.DeleteMyDataAsync())
             {
-                // Every page, card, prompt and list in this tab still holds the old data: start the app afresh.
                 _dataMessage = "Everything was deleted. Starting afresh…";
-                // Voiceprints never reached the server; they go from this browser here.
                 await JS.TryInvokeVoidAsync("localStorage.removeItem", SensingSession.VoicesKey);
-                // So does full-body capture.
                 await JS.TryInvokeAsync<bool>("powatchMocap.clear");
                 StateHasChanged();
                 await Task.Delay(1200);
@@ -118,7 +80,7 @@
         if (!Sensing.Listening) await Sensing.SetListeningAsync(true);
         if (!Sensing.ReadFaces) await Sensing.SetFacesAsync(true);
         if (!Sensing.ReadPosture) await Sensing.SetPostureAsync(true);
-        if (Sensing.SaveDeskHistory) await Sensing.SetSaveDeskHistoryAsync(false);
+        if (Sensing.FullBodyCapture) await Sensing.SetFullBodyCaptureAsync(false);
         if (Sensing.SitNudgeMinutes != SensingSession.DefaultSitNudgeMinutes) await Sensing.SetSitNudgeAsync(SensingSession.DefaultSitNudgeMinutes);
         if (Sensing.CaptionModel != CaptionModels.Default) await Sensing.SetCaptionModelAsync(CaptionModels.Default);
     }

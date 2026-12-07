@@ -35,12 +35,12 @@
 </TerminalPanel>
 
 <TerminalPanel Title="Desk & posture history" Class="cell-desk-history" Test="desk-history-panel">
-    <Aside>@(_deskHistory is { Days.Count: > 0 } dh ? $"{dh.Days.Count} {(dh.Days.Count == 1 ? "DAY" : "DAYS")}" : "OPT-IN")</Aside>
+    <Aside>@(_deskHistory is { Days.Count: > 0 } dh ? $"{dh.Days.Count} {(dh.Days.Count == 1 ? "DAY" : "DAYS")}" : "NONE YET")</Aside>
     <ChildContent>
         @if (_deskHistory is null || _deskHistory.Days.Count == 0)
         {
             <p class="term-empty" data-test="desk-history-empty">
-                No desk or posture history saved yet. Turn on <b>Save desk-habits history</b> in Settings → Recording to track daily focus stretches and upright posture trends here.
+                No desk or posture history saved yet. Start a session on Live to track daily focus stretches and upright posture trends here.
             </p>
         }
         else
