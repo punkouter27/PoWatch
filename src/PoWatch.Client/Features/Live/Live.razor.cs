@@ -22,6 +22,7 @@ public sealed partial class Live
     private bool _privacyBlur;
     private bool _cameraExpanded;
     private string _narrationSearch = string.Empty;
+    private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
     private DotNetObjectReference<Live>? _self;
     private bool _starting;
@@ -139,6 +140,20 @@ public sealed partial class Live
     }
 
     private void OnNarrationSearchChanged(string query) => _narrationSearch = query;
+
+    private void SelectRegular(RegularDto? regular)
+    {
+        if (regular is null || _selectedRegularId == regular.Id)
+        {
+            _selectedRegularId = null;
+            _narrationSearch = string.Empty;
+        }
+        else
+        {
+            _selectedRegularId = regular.Id;
+            _narrationSearch = regular.DisplayName;
+        }
+    }
 
     private async Task StartAsync(bool demo)
     {

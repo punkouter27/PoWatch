@@ -20,6 +20,8 @@ public static class LivePanels
         ("space", "Movement map"),
         (Camera, "Camera"),
         ("narration", "What happened"),
+        ("regulars", "Known people"),
+        ("activity", "Activity & posture"),
     ];
 
     public static IReadOnlyList<string> DefaultOrder { get; } = [.. All.Select(p => p.Id)];

@@ -1,0 +1,120 @@
+@using PoWatch.Shared.Services
+@* Who PoWatch knows and has seen this session: anonymous regulars recognised by look, sorted with active
+   visitors pinned at the top, showing an anonymous appearance colour swatch, last-seen freshness, session
+   dwell, all-time pattern hints, and click-to-highlight across Camera and Narration. *@
+@inject SensingSession Sensing
+
+<TerminalPanel Title="@LivePanels.Title("regulars")" Class="cell-regulars" Test="live-regulars" Flush="true">
+    <Aside>@(L.Regulars.Count == 0 ? "NONE YET" : $"{L.Regulars.Count} KNOWN")</Aside>
+    <ChildContent>
+        @if (Sensing.IsRunning)
+        {
+            <FactRow Test="regulars-facts" Facts="@([
+                new("Known here", L.Regulars.Count(r => Here(r.Id)).ToString(CultureInfo.InvariantCulture), "Regulars in the frame right now"),
+                new("New faces", NewFaces() is > 0 and var fresh ? fresh.ToString(CultureInfo.InvariantCulture) : null, "People in the frame right now who are not a regular"),
+            ])" />
+        }
+        @{ var ordered = OrderedRegulars(); }
+        @if (ordered.Count == 0)
+        {
+            <p class="term-empty" data-test="regulars-list-empty">Nobody known has been seen this session.</p>
+        }
+        else
+        {
+            @* One card per regular; click to highlight, right-click (or the ⋯ button) for the rest. *@
+            <RadzenDataList TItem="RegularDto" Data="@ordered" WrapItems="false" class="live-who regulars-list" aria-label="Regulars seen this session" data-test="regulars-list">
+                <Template Context="r">
+                    @{
+                        var here = Here(r.Id);
+                        var selected = SelectedRegularId == r.Id;
+                        var swatch = L.RegularColor(r.Id);
+                        var sessionSec = L.RegularSessionSeconds(r.Id);
+                    }
+                    <div class="regular-row @(selected ? "is-selected" : null)" @oncontextmenu="e => OpenMenu(e, r)" @oncontextmenu:preventDefault="true">
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain regular-pick"
+                                      Click="() => OnSelectRegular.InvokeAsync(r)"
+                                      title="Click to highlight on Camera and filter Narration; right-click for more">
+                            <span class="regular-id">
+                                @if (swatch is not null)
+                                {
+                                    <i class="regular-swatch" style="background: @swatch" aria-hidden="true"></i>
+                                }
+                                @if (here)
+                                {
+                                    <span class="regular-live-dot" aria-hidden="true"></span>
+                                }
+                                <b>@r.DisplayName</b>
+                            </span>
+                            <span class="regular-meta" title="@StatusNote(r, here, sessionSec)">
+                                <span>@StatusNote(r, here, sessionSec)</span>
+                                @if (r.Visits > 0)
+                                {
+                                    <small class="regular-history">@r.Visits visits · @DisplayText.Duration(r.DwellSeconds) all-time</small>
+                                }
+                            </span>
+                        </RadzenButton>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain regular-more" Click="e => OpenMenu(e, r)"
+                                      title="@($"More for {r.DisplayName}")" aria-label="@($"More for {r.DisplayName}")" data-test="regular-more">⋯</RadzenButton>
+                    </div>
+                </Template>
+            </RadzenDataList>
+        }
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    [Parameter] public string? SelectedRegularId { get; set; }
+    [Parameter] public EventCallback<RegularDto?> OnSelectRegular { get; set; }
+
+    [Inject] private ContextMenuService Menu { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private LiveSensingState L => Sensing.Live;
+
+    /// <summary>What can be done with a regular from Live: highlight it and filter the narration to it (as a click does), or open People.</summary>
+    private void OpenMenu(MouseEventArgs e, RegularDto regular) =>
+        Menu.Open(e,
+            [
+                new ContextMenuItem { Text = SelectedRegularId == regular.Id ? "Stop highlighting" : "Highlight on camera and show their lines", Value = "highlight" },
+                new ContextMenuItem { Text = "Open People (name, merge, delete)", Value = "people" },
+            ],
+            async args =>
+            {
+                Menu.Close();
+                switch (args.Value as string)
+                {
+                    case "highlight":
+                        await OnSelectRegular.InvokeAsync(regular);
+                        break;
+                    case "people":
+                        Navigation.NavigateTo("people");
+                        break;
+                }
+            });
+
+    private List<RegularDto> OrderedRegulars() =>
+        L.Regulars
+            .OrderByDescending(r => Here(r.Id))
+            .ThenByDescending(r => L.RegularLastSeen(r.Id) ?? r.LastSeenUtc)
+            .ToList();
+
+    /// <summary>People in frame not recognised as a regular; the fact is left out at zero, so it takes no room.</summary>
+    private int NewFaces() => L.Tracks.Count(t => t.Label == "person" && L.RegularFor(t.TrackId) is null);
+
+    private bool Here(string regularId) =>
+        L.Tracks.Any(t => L.RegularFor(t.TrackId)?.Id == regularId);
+
+    private string StatusNote(RegularDto regular, bool here, double sessionSeconds)
+    {
+        if (here)
+        {
+            var track = L.Tracks.FirstOrDefault(t => L.RegularFor(t.TrackId)?.Id == regular.Id);
+            var stay = track is not null ? DisplayText.Duration((DateTimeOffset.UtcNow - track.FirstSeenUtc).TotalSeconds) : null;
+            return stay is not null ? $"HERE NOW · {stay}" : "HERE NOW";
+        }
+        var last = L.RegularLastSeen(regular.Id) ?? regular.LastSeenUtc;
+        var ago = Math.Max(0, (DateTimeOffset.UtcNow - last).TotalSeconds);
+        var agoText = ago < 10 ? "just left" : $"last seen {DisplayText.Duration(ago)} ago";
+        return sessionSeconds >= 1 ? $"{agoText} · {DisplayText.Duration(sessionSeconds)} this session" : agoText;
+    }
+}

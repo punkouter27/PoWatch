@@ -1159,3 +1159,32 @@
     .wrapped-card { border-color: #cbd5e1; break-inside: avoid; }
     .barcode-stripe { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* === Restored Activity & posture + Known people panels === */
+.cell-activity .metric-card.rz-card { padding: 3px 6px; }
+.cell-activity .metric-card .term-spark { height: 10px; margin-top: 2px; }
+.cell-activity .metric-card .term-stat-hint { line-height: 1.15; }
+.cell-activity .fact-row { padding: 3px 8px; }
+.cell-activity .fact dd { font-size: 12px; }
+.cell-activity .metric-card .term-stat-value { font-size: 16px; }
+.partial-body-hint { margin: 2px 10px 4px; }
+.balance-block { display: grid; gap: 4px; padding: 6px 10px; }
+.balance-row { display: grid; grid-template-columns: 68px auto minmax(40px, 1fr) auto auto; align-items: center; gap: 6px; font: 11px var(--term-mono); min-width: 0; }
+.balance-side { color: var(--term-dim); font-size: 10px; }
+.balance-track { position: relative; height: 6px; border-radius: 999px; background: var(--term-panel-2); border: 1px solid var(--term-line); }
+.balance-track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--term-dim); }
+.balance-dot { position: absolute; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--term-accent); transform: translate(-50%, -50%); }
+.tilt-icon { display: inline-block; color: var(--term-cyan); font-weight: 700; text-align: center; }
+
+.cell-regulars .live-who li:nth-child(n+4) { display: none; }
+.regular-row.is-selected { background: color-mix(in srgb, var(--term-amber) 14%, transparent); border-radius: 4px; }
+.regular-pick { display: block !important; width: 100%; min-width: 0; height: auto; padding: 5px 8px; text-align: left; white-space: normal; }
+.regular-pick .rz-button-box { display: grid !important; gap: 1px; justify-items: start; width: 100%; min-width: 0; }
+.regular-id { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.regular-id b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.regular-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--term-line); flex: none; }
+.regular-live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--term-green); flex: none; }
+.regular-meta { display: grid; min-width: 0; max-width: 100%; text-align: left; font: 11px var(--term-mono); color: var(--term-muted); }
+.regular-meta > *, .regular-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.regular-more { min-width: 22px; padding: 0 4px; color: var(--term-dim); font: 14px/1 var(--term-mono); }
+.regular-more:hover { color: var(--term-text); }

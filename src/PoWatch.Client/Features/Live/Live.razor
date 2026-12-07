@@ -37,7 +37,7 @@
                 {
                     case LivePanels.Camera:
                         <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
-                                    @bind-PrivacyBlur="_privacyBlur" />
+                                    SelectedRegularId="@_selectedRegularId" @bind-PrivacyBlur="_privacyBlur" />
                         break;
                     case "metrics":
                         <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
@@ -58,6 +58,12 @@
                         break;
                     case "space":
                         <LiveSpace Space="@_space" Backdrop="@SpaceBackdrop" />
+                        break;
+                    case "regulars":
+                        <LiveRegulars SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
+                        break;
+                    case "activity":
+                        <LiveActivity Patterns="@_patterns" Presence="@_presence" />
                         break;
                 }
             </div>
