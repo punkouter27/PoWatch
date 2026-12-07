@@ -414,6 +414,7 @@
     _worker = new Worker(window.powatchWorkerRpc.url(WORKER_PATH), { type: 'module' });
     _worker.onmessage = (event) => {
       _busy = false;
+      if (event.data?.error) console.warn('Face landmarker error:', event.data.error);
       const faces = event.data?.faces;
       if (!faces) return;
       if (event.data.aspect) _aspect = event.data.aspect;

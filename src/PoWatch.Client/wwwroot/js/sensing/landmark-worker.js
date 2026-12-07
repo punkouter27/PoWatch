@@ -6,8 +6,8 @@
 //         visibility, plus the same 33 in metres around the hips ("world" points), which keep their depth
 //         so a slump towards the camera can be seen. The lite model by default; the message's
 //         `model: 'full'` (full-body capture) loads the larger, steadier one, one person only.
-// The runtime is loaded on demand from jsDelivr CDN so the 14 MB MediaPipe WASM is not bundled in git.
-import { FaceLandmarker, PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs';
+// The runtime is self-hosted under wwwroot/lib/mediapipe-1.2.3/ (same-origin for COEP module workers).
+import { FaceLandmarker, PoseLandmarker, FilesetResolver } from '../../lib/mediapipe-1.2.3/vision_bundle.mjs';
 
 // MediaPipe's wasm prints its INFO-level lines ("INFO: Created TensorFlow Lite XNNPACK delegate for CPU.")
 // on stderr, which the browser shows as console.error, and it has no setting to stop them. This worker
@@ -18,7 +18,7 @@ console.error = (...args) => {
   consoleError(...args);
 };
 
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
+const WASM = new URL('../../lib/mediapipe-1.2.3/wasm', import.meta.url).href;
 const MODELS = 'https://storage.googleapis.com/mediapipe-models';
 
 const TASKS = {

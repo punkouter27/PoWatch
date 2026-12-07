@@ -1,9 +1,9 @@
 // Shared set-up for the workers that run transformers.js (sensing/inference-worker.js, sensing/detector-worker.js, sensing/audio-worker.js, sensing/face-reader-worker.js).
 //
-// Pinned transformers.js + ONNX Runtime WASM loaded on demand from jsDelivr CDN so the 22 MB runtime
-// is not bundled in git or every App Service deploy.
+// Pinned, self-hosted transformers.js + ONNX Runtime WASM (same-origin so threaded WASM workers
+// run cleanly under COEP: credentialless without cross-origin Worker SecurityErrors).
 const TRANSFORMERS_VERSION = '3.8.1';
-const TRANSFORMERS_BASE = new URL(`https://cdn.jsdelivr.net/npm/@huggingface/transformers@${TRANSFORMERS_VERSION}/dist/`);
+const TRANSFORMERS_BASE = new URL(`../lib/transformers-${TRANSFORMERS_VERSION}/`, import.meta.url);
 const TRANSFORMERS_URL = new URL('transformers.min.js', TRANSFORMERS_BASE).href;
 
 // Transient-network retry. On some networks connections to the HF hub are reset mid-request, and a

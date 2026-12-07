@@ -91,7 +91,7 @@ internal static class RequestPipeline
         var remote = production ? "https:" : "https: http:";
         var ollama = !production || allowLocalOllama ? " http://localhost:11434" : string.Empty;
         return "default-src 'self'; " +
-            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; " +
+            "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; " +
             "worker-src 'self' blob:; " +
             "style-src 'self' 'unsafe-inline'; " +
             $"img-src 'self' data: blob: {remote}; " +
