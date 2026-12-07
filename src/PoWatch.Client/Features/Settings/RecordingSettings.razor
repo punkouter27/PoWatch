@@ -21,6 +21,14 @@
     </ChildContent>
 </TerminalPanel>
 
+<TerminalPanel Title="AI models" Test="settings-ai" Flush="true">
+    <ChildContent>
+        <div class="settings-list">
+            <AiSelectors />
+        </div>
+    </ChildContent>
+</TerminalPanel>
+
 <TerminalPanel Title="Recording" Test="settings-recording" Flush="true">
     <Aside>REMEMBERED IN THIS BROWSER</Aside>
     <ChildContent>
@@ -39,6 +47,9 @@
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Disabled="@(!Sensing.ReadPosture)" Click="CycleSitNudgeAsync" data-test="sit-nudge-toggle">
                 <span>Sitting nudge <i>"time to stand up" after this long sitting without a break: off · 30 · 45 · 60 · 90 minutes</i></span><b>@(Sensing.SitNudgeMinutes == 0 ? "OFF" : $"{Sensing.SitNudgeMinutes} MIN")</b>
+            </RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "true" : "false")" Disabled="@(!Sensing.ReadPosture)" Click="() => Sensing.SetFullBodyCaptureAsync(!Sensing.FullBodyCapture)" data-test="mocap-toggle">
+                <span>Full-body capture <i>stand back so shoulders to feet are in view: the skeleton is kept in this browser for 7 days, to export from the Journal as BVH or GLB (needs Posture; uses more GPU)</i></span><b>@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "ON" : "OFF")</b>
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.SaveDeskHistory ? "true" : "false")" Click="() => Sensing.SetSaveDeskHistoryAsync(!Sensing.SaveDeskHistory)" data-test="desk-history-toggle">
                 <span>Save desk-habits history <i>opt in to store numeric focus, screen-distance and talk totals with each session for Journal trends</i></span><b>@(Sensing.SaveDeskHistory ? "ON" : "OFF")</b>

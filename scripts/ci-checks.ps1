@@ -17,18 +17,12 @@ Invoke-Native 'dotnet format' { dotnet format PoWatch.slnx --verify-no-changes -
 Invoke-Native 'Release build' { dotnet build PoWatch.slnx -c Release }
 ./scripts/check-hygiene.ps1
 ./scripts/check-test-caps.ps1
-Invoke-Native 'Sensory JS tests' {
-    node scripts/sensory-audio.test.cjs
-    node scripts/sensory-visual.test.cjs
+Invoke-Native 'JS tests' {
+    node scripts/mocap.test.cjs
 }
 
 $template = Join-Path ([IO.Path]::GetTempPath()) 'powatch-template.json'
 Invoke-Native 'Compile infrastructure' { az bicep build --file infra/main.bicep --outfile $template }
-
-$trimOut = Join-Path ([IO.Path]::GetTempPath()) 'powatch-trim-gate'
-Invoke-Native 'Trim gate (client publish)' {
-    dotnet publish src/PoWatch.Client/PoWatch.Client.csproj -c Release --no-build -p:PublishTrimmed=true -o $trimOut
-}
 
 $playwright = './tests/PoWatch.E2EUI/bin/Release/net10.0/playwright.ps1'
 Invoke-Native 'Install Playwright Chromium' {

@@ -34,12 +34,3 @@ public sealed class AzureStorageHealthCheck(AzureStorageClients clients, IOption
         }
     }
 }
-
-/// <summary>Health check used exclusively in the Test environment when in-memory storage is active.</summary>
-public sealed class InMemoryStorageHealthCheck : IHealthCheck
-{
-    public Task<HealthCheckResult> CheckHealthAsync(
-        HealthCheckContext context,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(HealthCheckResult.Healthy("In-memory test storage is ready."));
-}

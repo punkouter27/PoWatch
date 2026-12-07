@@ -107,7 +107,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
                 if (value && _video is { } v)
                 {
                     StartBodies();
-                    _ = js.TryInvokeVoidAsync("powatchBodies.start", v);
+                    _ = StartBodiesAsync(v);
                 }
                 else if (!value)
                 {
@@ -148,6 +148,23 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
             Notify();
         }
     } = true;
+
+    /// <summary>
+    /// Full-body capture: while posture reading runs, the larger pose model follows one person as often
+    /// as it keeps up with, and every frame showing them shoulders to feet is kept in this browser only
+    /// (IndexedDB, seven days) for the Journal to export as BVH or GLB. Off by default. Applies at once.
+    /// </summary>
+    public bool FullBodyCapture
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (IsRunning && _scene is null) _ = js.TryInvokeVoidAsync("powatchBodies.setCapture", value);
+            Notify();
+        }
+    }
 
     /// <summary>
     /// Explicit opt-in to include compact numeric desk-habit aggregates (focus, screen distance,
@@ -280,6 +297,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
             if (ReadPosture)
             {
                 StartBodies();
+                await js.TryInvokeVoidAsync("powatchBodies.setCapture", FullBodyCapture);
                 await js.TryInvokeVoidAsync("powatchBodies.start", video);
             }
             // Asked once per session: the browser shows its own microphone prompt the first time.

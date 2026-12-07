@@ -21,7 +21,7 @@ public abstract class SettingsTab : ComponentBase, IDisposable
     }
 
     /// <summary>What the tabs draw from the session. It changes several times a second while recording; these rarely do.</summary>
-    private object Shown => (Sensing.IsRunning, Sensing.Captions, Sensing.Listening, Sensing.ReadPosture, Sensing.ReadFaces, Sensing.SaveDeskHistory, Sensing.SitNudgeMinutes, Sensing.CaptionModel, Sensing.ActivePreset);
+    private object Shown => (Sensing.IsRunning, Sensing.Captions, Sensing.Listening, Sensing.ReadPosture, Sensing.ReadFaces, Sensing.SaveDeskHistory, Sensing.FullBodyCapture, Sensing.SitNudgeMinutes, Sensing.CaptionModel, Sensing.ActivePreset);
 
     private void OnChanged()
     {
@@ -65,8 +65,6 @@ public abstract class SettingsTab : ComponentBase, IDisposable
         var saved = await Api.UpdateProfileAsync(new UpdateProfileDto
         {
             RetentionDays = update.RetentionDays,
-            Place = update.Place,
-            DigestEmail = update.DigestEmail,
             TimeZoneId = TimeZoneInfo.Local.Id
         });
         if (saved is not null) Profile = saved;

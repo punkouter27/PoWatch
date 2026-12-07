@@ -17,7 +17,6 @@
                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showPose ? "true" : "false")" Click="TogglePoseOverlayAsync" title="Toggle pose skeleton" data-test="cam-toggle-pose"><span>Pose</span><b>@OnOff(_showPose)</b></RadzenButton>
                     }
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_voiceAlerts ? "true" : "false")" Click="ToggleVoiceAlertsAsync" title="Speak alerts and sit-break nudges on-device" data-test="cam-toggle-tts"><span>Speak alerts</span><b>@OnOff(_voiceAlerts)</b></RadzenButton>
                 </div>
             </details>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(Sensing.Paused ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="TogglePause" title="Pause or resume sensing without ending the session" data-test="cam-pause">
@@ -108,7 +107,6 @@
     private bool _showBoxes = true;
     private bool _showFaces = true;
     private bool _showPose = true;
-    private bool _voiceAlerts;
 
     private LiveSensingState L => Sensing.Live;
 
@@ -118,12 +116,6 @@
     private void TogglePause() => Sensing.SetPaused(!Sensing.Paused);
 
     private Task TogglePrivacyBlurAsync() => PrivacyBlurChanged.InvokeAsync(!PrivacyBlur);
-
-    private async Task ToggleVoiceAlertsAsync()
-    {
-        _voiceAlerts = !_voiceAlerts;
-        await JS.TryInvokeVoidAsync("powatchTts.setEnabled", _voiceAlerts);
-    }
 
     private async Task ToggleFaceOverlayAsync()
     {

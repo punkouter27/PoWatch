@@ -30,7 +30,7 @@ builder.WebHost.ConfigureKestrel((ctx, opts) =>
     PortNegotiation.Configure(opts, ctx.Configuration, ctx.HostingEnvironment, Log.Logger.ForContext(typeof(PortNegotiation))));
 
 // Two-stage Serilog initialisation — reads config from appsettings after host is built
-builder.Host.UseSerilog(TelemetrySetup.ConfigureSerilog);
+builder.Host.UseSerilog(TelemetrySetup.ConfigureSerilog, writeToProviders: true);
 
 // Feature flags are not secrets, so they are read before Key Vault joins the configuration.
 var featureFlags = builder.Configuration.GetSection("FeatureFlags").Get<FeatureFlagsOptions>() ?? new FeatureFlagsOptions();
@@ -64,13 +64,12 @@ builder.Services.AddHybridCache();
 // OpenTelemetry tracing (passes config so Azure Monitor exporter can be gated on connection string)
 builder.Services.AddPoWatchTelemetry(builder.Configuration);
 
-// Health checks: Azure Storage (or in-memory in Test), plus Key Vault when it is enabled; one cached report
-// (HealthSnapshot, 60 s) feeds /health and /api/diag.
+// Health checks: Azure Storage plus Key Vault when enabled; one cached report (HealthSnapshot, 60 s) feeds /health and /api/diag.
 var useInMemoryStorage = builder.Configuration.GetValue<bool>("AzureStorage:UseInMemory");
 if (useInMemoryStorage && !builder.Environment.IsEnvironment("Test"))
     throw new InvalidOperationException("AzureStorage:UseInMemory is only permitted in the Test environment.");
 
-builder.Services.AddPoWatchHealthChecks(featureFlags, useInMemoryStorage);
+builder.Services.AddPoWatchHealthChecks(featureFlags);
 // /api/diag's live service probes: one short-timeout client, each probe its own deadline, cached in HealthSnapshot.
 builder.Services.AddHttpClient(PoWatch.Api.Features.Diagnostics.ServiceProbes.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(8))
     .ConfigurePrimaryHttpMessageHandler(() => PoWatch.Infrastructure.Runtime.RetryingConnectHandler.Create());
@@ -78,23 +77,15 @@ builder.Services.AddSingleton<PoWatch.Api.Features.Diagnostics.ServiceProbes>();
 builder.Services.AddPoWatchRateLimiting(builder.Environment);
 
 builder.Services.AddPoWatchApplication();
-builder.Services.AddPoWatchInfrastructure(useInMemoryStorage);
-if (useInMemoryStorage)
-{
-    builder.Services.AddSingleton<InMemoryBlobHost>();
-    builder.Services.AddSingleton<PoWatch.Infrastructure.Persistence.IInMemoryBlobUriProvider>(sp => sp.GetRequiredService<InMemoryBlobHost>());
-    builder.Services.AddHostedService(sp => sp.GetRequiredService<InMemoryBlobHost>());
-}
+builder.Services.AddPoWatchInfrastructure();
 // ponytail: in-memory recap response cache (200 MB cap), lost on restart; swap in Redis/SQL if that matters.
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddPoWatchRecapAi(builder.Configuration);
 builder.Services.AddBrowserAiSelection();
-builder.Services.AddPoWatchDigestEmail(builder.Configuration);
-// Retention and the weekly digest run on a timer; the Test host leaves them off so suites stay deterministic.
+// Retention runs on a timer; the Test host leaves it off so suites stay deterministic.
 if (!builder.Environment.IsEnvironment("Test"))
 {
     builder.Services.AddHostedService<RetentionJob>();
-    builder.Services.AddHostedService<DigestJob>();
 }
 // Request validators, registered by type (no assembly scanning) and injected into the endpoints.
 builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();

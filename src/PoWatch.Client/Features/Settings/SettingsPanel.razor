@@ -1,9 +1,5 @@
-@* Every optional choice in four tabs: what is recorded (listening, sound cues, the weather beside each day),
-   who is known, what reaches you or others (watch rules, the weekly email, shared links), and Advanced,
-   where the niche and the dangerous live (this browser's reset, data kept, export, System,
-   sign out, delete everything). Light or dark follows the device; the AI models are a strip on Live. One column: it is the
-   /settings page (and the drawer the header's email menu opens), and opens in a drawer from the bell's links (?section= opens a tab; older section names open where their panels
-   went). Each panel loads what it shows when it opens. *@
+@* Every optional choice in three tabs: Recording (presets, sensors, AI models), Alerts (watch rules),
+   and Advanced (browser reset, retention, export, sign out, delete everything). People are managed on /people. *@
 <div class="settings-stack" data-test="settings-page">
     <nav class="term-tabbar settings-tabs" aria-label="Settings sections">
         @foreach (var (key, label) in Sections)
@@ -13,22 +9,15 @@
         }
     </nav>
 
-    @* A panel that throws shows a retry box in place of itself; the tab bar and the rest of Settings
-       keep working. Keyed on the tab, so moving to another tab clears the failed one. *@
     <ErrorBoundary @ref="_boundary" @key="_section">
         <ChildContent>
             @switch (_section)
             {
                 case "recording":
                     <RecordingSettings />
-                    <WeatherSettings />
-                    break;
-                case "people":
-                    <KnownRegulars />
                     break;
                 case "alerts":
                     <AlertSettings />
-                    <SharingSettings />
                     break;
                 default:
                     <AccountSettings />
@@ -47,23 +36,20 @@
 @code {
     private static readonly (string Key, string Label)[] Sections =
     [
-        ("recording", "Recording"), ("people", "People"), ("alerts", "Alerts"), ("advanced", "Advanced"),
+        ("recording", "Recording"), ("alerts", "Alerts"), ("advanced", "Advanced"),
     ];
 
-    /// <summary>Section names from older links, and the tab their panels sit on now.</summary>
     private static readonly Dictionary<string, string> Moved = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["sharing"] = "alerts", ["account"] = "advanced", ["look"] = "advanced",
+        ["sharing"] = "alerts", ["account"] = "advanced", ["look"] = "advanced", ["people"] = "recording",
     };
 
-    /// <summary>The tab to open on: recording, people, alerts or advanced.</summary>
     [Parameter] public string? Section { get; set; }
 
     private string _section = "recording";
     private string? _applied;
     private ErrorBoundary? _boundary;
 
-    // Only a new Section moves the tab: the drawer re-renders with the same one while you click around.
     protected override void OnParametersSet()
     {
         if (Section == _applied) return;

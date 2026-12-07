@@ -1,3 +1,206 @@
+/* === terminal-tokens.css === */
+/* terminal-tokens.css — the "Terminal" look's own tokens: the --term-* palette, type sizes, motion,
+   and the Radzen bridge. Colours and fonts alias the Po tokens in po-tokens.css (owned by this
+   repo and linked first), so PoWatch uses the indigo accent,
+   Inter + Space Grotesk, and light/dark follow the device (there is no theme switch). The rules that
+   use these are in the terminal-*.css files. The canvases (heat-gl, replay) read --term-* through
+   getComputedStyle, which resolves the var() aliases to the plain hex in po-tokens.css. */
+
+:root {
+    --term-bg: var(--po-bg);
+    --term-surface: var(--po-surface);
+    --term-panel: var(--po-surface);
+    --term-panel-2: var(--po-surface-2);
+    --term-line: var(--po-border);
+    --term-text: var(--po-text);
+    --term-muted: var(--po-text-muted);
+    --term-dim: var(--po-text-muted);
+    --term-accent: var(--po-accent);
+    --term-accent-ink: var(--po-on-accent);
+    --term-amber: var(--po-warning);
+    --term-cyan: var(--po-info);
+    --term-green: var(--po-success);
+    --term-red: var(--po-danger);
+    --term-font: var(--po-font);
+    --term-mono: var(--po-font-mono);
+    /* Four sizes: labels and meta, body mono, prose, the brand. */
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-md: 14px;
+    --fs-lg: 16px;
+    --term-gap: 10px;
+    --term-radius: var(--po-radius-sm);
+    /* The phone tab bar along the bottom (0 elsewhere): floating bars sit above it. */
+    --term-bottom-bar: 0px;
+    /* Spring easings (linear() samples of a damped spring): one with a visible bounce, one that only settles. */
+    --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.077 22.5%, 1.121 26.5%, 1.137 30.6%, 1.129 34.7%, 1.021 49.6%, 0.99 57.9%, 0.995 73.6%, 1);
+    --spring-soft: linear(0, 0.06 4%, 0.42 13%, 0.75 23%, 0.92 33%, 1.0 44%, 1.02 55%, 1.01 70%, 1);
+    /* Floating surfaces (menus, the tray, the palette) are frosted so the camera and charts read through. */
+    --term-glass: color-mix(in srgb, var(--term-surface) 84%, transparent);
+    --term-glass-blur: blur(16px) saturate(1.55);
+    --term-glass-rim: color-mix(in srgb, var(--term-text) 12%, transparent);
+    --term-glass-spec: color-mix(in srgb, var(--term-accent) 18%, transparent);
+
+    /* Radzen (po-tokens.css already points the accent, status and text colours at the estate). */
+    --rz-primary-lighter: color-mix(in srgb, var(--po-accent) 14%, transparent);
+    --rz-secondary: var(--term-cyan);
+    --rz-secondary-lighter: color-mix(in srgb, var(--po-info) 14%, transparent);
+    --rz-selectbar-selected-background-color: var(--term-accent);
+    --rz-selectbar-selected-color: var(--term-accent-ink);
+    --rz-selectbar-selected-border: 1px solid var(--term-accent);
+    --rz-text-secondary-color: var(--term-muted);
+    --rz-text-tertiary-color: var(--term-dim);
+    --rz-text-title-color: var(--term-text);
+    --rz-text-disabled-color: var(--term-dim);
+    --rz-panel-background-color: var(--term-surface);
+    --rz-card-background-color: var(--term-surface);
+    --rz-dialog-background-color: var(--term-surface);
+    --rz-input-background-color: var(--term-bg);
+    --rz-grid-background-color: transparent;
+    --rz-grid-header-background-color: var(--term-panel-2);
+    --rz-grid-header-color: var(--term-muted);
+    --rz-grid-cell-color: var(--term-text);
+    --rz-grid-stripe-background-color: color-mix(in srgb, var(--po-text) 3%, transparent);
+    --rz-border-color: var(--term-line);
+    --rz-link-color: var(--term-accent);
+    --rz-tabs-tab-color: var(--term-muted);
+    --rz-tabs-tab-selected-color: var(--term-accent);
+    --rz-chart-axis-color: var(--term-line);
+    --rz-chart-axis-label-color: var(--term-dim);
+    --rz-series-1: var(--term-accent);
+    --rz-series-2: var(--term-cyan);
+    --rz-series-3: var(--term-green);
+    --rz-series-4: #c084fc;
+    --rz-border-radius: var(--term-radius);
+}
+
+/* === po-motion.css === */
+/* Motion keyframes & reduced-motion guard (strictly GPU-composited: transform & opacity only). */
+@keyframes po-shimmer-slide {
+    from { transform: translate3d(-100%, 0, 0); }
+    to { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes po-opacity-pulse {
+    from { opacity: 0.28; }
+    to { opacity: 0.92; }
+}
+
+@keyframes po-ring-flash {
+    from { opacity: 0.95; transform: scale(0.96); }
+    to { opacity: 0; transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* === terminal-base.css === */
+/* Base: page, focus, scrollbars, the boot spinner, Radzen popup and input overrides. */
+
+html, body {
+    margin: 0;
+    background: var(--term-bg);
+    color: var(--term-text);
+    font-family: var(--term-font);
+}
+
+/* Behind the glass, when the device is dark: a deep field with faint rings, tinted by the accent. */
+@media (prefers-color-scheme: dark) {
+    :root .term-shell {
+        background:
+            repeating-radial-gradient(circle at 25% 38%, color-mix(in srgb, var(--po-accent) 6%, transparent) 0 1px, transparent 1px 84px),
+            radial-gradient(120% 90% at 25% 30%, color-mix(in srgb, var(--po-accent) 14%, var(--po-bg)) 0%, var(--po-bg) 62%) fixed;
+    }
+}
+
+/* `plain`: a Radzen control that keeps this app's own look carries class "pw-plain". The Radzen theme
+   sits in @layer vendor (index.html); this layer reverts what the theme set on such a control to the
+   browser's native control, so the app's unlayered classes (.term-button, .term-menu-item, …) style it
+   exactly as they styled the native element. The button's inner box steps out of the layout, so flex
+   gaps still see the children. */
+@layer plain {
+    :where(.rz-button.pw-plain, .rz-textbox.pw-plain, .rz-dropdown.pw-plain, .rz-numeric.pw-plain),
+    :where(.rz-button.pw-plain)::before,
+    :where(.rz-button.pw-plain)::after {
+        all: revert;
+    }
+
+    :where(.rz-button.pw-plain > .rz-button-box) {
+        all: revert;
+        display: contents;
+    }
+}
+
+a { color: var(--term-text); }
+pre, code { font-family: var(--term-mono); }
+:focus-visible { outline: 2px solid var(--term-cyan); outline-offset: 2px; }
+main:focus { outline: none; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--term-line); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--term-dim); }
+
+/* Boot spinner and Blazor's unhandled-error bar (index.html). The spinner floats (fixed): in flow, its
+   margin collapsed through <body>, and the app shell replacing it shifted the whole page. */
+.loading-progress { position: fixed; inset: 0; display: block; width: 8rem; height: 8rem; margin: auto; }
+.loading-progress circle { fill: none; stroke: var(--term-line); stroke-width: 0.6rem; transform-origin: 50% 50%; transform: rotate(-90deg); }
+.loading-progress circle:last-child { stroke: var(--term-accent); stroke-dasharray: calc(3.141 * var(--blazor-load-percentage, 0%) * 0.8), 500%; transition: stroke-dasharray 0.05s ease-in-out; }
+.loading-progress-text { position: fixed; left: 0; right: 0; top: calc(50% + 4.5rem); text-align: center; font: 600 12px var(--term-mono); color: var(--term-muted); }
+.loading-progress-text::after { content: var(--blazor-load-percentage-text, "Loading"); }
+#blazor-error-ui { display: none; position: fixed; left: 0; bottom: 0; width: 100%; z-index: 1000; padding: 0.8rem; background: #2f0014; color: #fff; }
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }
+.auth-checking { padding: 16px; font: 12px var(--term-mono); color: var(--term-muted); }
+.po-error-panel { padding: 16px; }
+
+/* Radzen popups and inputs (the theme variables above cover the rest). */
+/* Dropdowns and text boxes keep the compact terminal size the native controls had: the page's own
+.rz-dropdown { display: inline-flex; flex-direction: row; align-items: center; height: auto; box-sizing: border-box; }
+.rz-dropdown .rz-dropdown-label { flex: 1 1 auto; min-width: 0; padding: 0 4px 0 0; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-dropdown .rz-dropdown-trigger { position: static; height: auto; }
+.rz-textbox { height: auto; }
+/* The base theme has no rule for Radzen's screen-reader-only helper (the dropdown's hidden input). */
+.rz-helper-hidden-accessible { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; margin: -1px; }
+.rz-dropdown-panel, .rz-multiselect-panel, .rz-datepicker-popup-container .rz-datepicker { background: var(--term-surface) !important; border: 1px solid var(--term-line) !important; }
+.rz-selectbar .rz-button { font: 600 var(--fs-sm) var(--term-mono); letter-spacing: 0.04em; }
+.rz-dropdown-panel li { color: var(--term-text) !important; }
+.rz-dropdown-panel li:hover { background: var(--term-panel-2) !important; }
+.rz-dropdown-panel li.rz-state-highlight { background: var(--term-accent) !important; color: var(--term-accent-ink) !important; }
+.rz-dropdown, .rz-textbox { background: var(--term-bg) !important; color: var(--term-text) !important; border: 1px solid var(--term-line) !important; }
+.rz-dropdown.rz-state-focused, .rz-textbox:focus { border-color: var(--term-accent) !important; }
+.rz-button:not(.pw-plain) { min-height: 36px; border-radius: var(--term-radius); font-family: var(--term-font); }
+.rz-button:not(.pw-plain):disabled, .rz-button.rz-state-disabled:not(.pw-plain) { opacity: 0.55; }
+.term-button:disabled { cursor: not-allowed; }
+.term-button:focus-visible, .term-key:focus-visible, .term-icon-button:focus-visible, .rz-button:focus-visible, summary:focus-visible, .journal-session:focus-visible {
+    outline: 2px solid var(--term-accent);
+    outline-offset: 2px;
+}
+@media (pointer: coarse) {
+    .rz-button:not(.pw-plain) { min-height: 44px; }
+}
+/* Radzen hovers an unselected range to near-white, which hid its light label. */
+.rz-selectbar .rz-button[aria-pressed="false"]:hover { background: var(--term-panel-2) !important; color: var(--term-text) !important; }
+.rz-chart, .rz-chart text, .rz-legend { font-family: var(--term-mono); font-size: 11px; }
+.rz-data-grid, .rz-grid-table td, .rz-grid-table th, .rz-grid-table tr { border-color: var(--term-line) !important; }
+
+.num {
+    font-family: var(--term-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+/* View transitions: strictly GPU-composited opacity & transform. */
+::view-transition-old(root) { animation: polish-out 100ms ease-in both; }
+::view-transition-new(root) { animation: polish-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes polish-out { to { opacity: 0; } }
+@keyframes polish-in { from { opacity: 0; transform: translate3d(0, 4px, 0); } }
+
+/* === terminal-shell.css === */
 /* The shell and its building blocks: header, key bar, panels, the grid, stat primitives. */
 
 /* ── Shell ─────────────────────────────────────────────────────────────── */
@@ -234,8 +437,6 @@
 .term-header-spacer { flex: 1 1 auto; min-width: 0; }
 .term-header .po-header__actions { gap: 6px; }
 .term-header .po-header__email > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.term-header .session-health { font-size: 11px; white-space: nowrap; }
-.term-header .panels-menu > summary { white-space: nowrap; }
 .term-header .rz-button:not(.pw-plain) { min-height: 30px; padding: 0 10px; font-size: 11px; flex: none; }
 
 .term-button {
@@ -254,7 +455,6 @@ a.term-menu-item { text-decoration: none; }
 a.term-button { display: inline-flex; align-items: center; text-decoration: none; box-sizing: border-box; }
 .term-button:hover { border-color: var(--term-muted); }
 .term-button--primary { background: var(--term-accent); border-color: var(--term-accent); color: var(--term-accent-ink); }
-.term-button--danger { border-color: var(--term-red); color: var(--term-red); }
 .term-button[disabled] { opacity: 0.5; cursor: not-allowed; }
 .term-header .term-button { flex: none; min-height: 30px; padding: 0 9px; font-size: 11px; }
 
@@ -498,12 +698,10 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
 }
 
 @media (max-width: 1023.98px) {
-    .term-header .session-health { display: none; }
     .term-header .po-header__email { max-width: 12ch; }
 }
 
 @media (max-width: 899.98px) {
-    .panels-menu-label { display: none; }
 }
 
 @media (max-width: 719.98px) {
@@ -583,3 +781,185 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
     clip: rect(0 0 0 0);
     white-space: nowrap;
 }
+
+/* === terminal-overlays.css === */
+/* Motion, then what floats over a page: drawers, the notification tray, the command palette. */
+
+/* ── Motion: springs, ticks, skeletons, the dial ──────────────────────── */
+
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.95) translate3d(0, -5px, 0); } to { opacity: 1; transform: none; } }
+@keyframes fx-rise { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+
+/* A panel settles into place; a pressed button gives a little (transform & opacity only). */
+.term-panel {
+    background: linear-gradient(155deg, color-mix(in srgb, var(--term-accent) 5%, var(--term-surface)), var(--term-surface) 62%);
+    box-shadow: inset 0 1px 0 var(--term-glass-rim), 0 4px 16px rgb(0 0 0 / 8%);
+    animation: fx-rise 0.38s var(--spring-soft) both;
+    transition: transform 200ms var(--spring-soft), opacity 180ms ease-out;
+}
+.term-button, .term-key, .term-icon-button, .rz-button, .preset-card, .journal-session, .person-same-chip {
+    transition: transform 160ms var(--spring-soft), opacity 140ms ease-out;
+}
+.term-button:active:not(:disabled), .term-key:active, .term-icon-button:active, .rz-button:active:not(:disabled), .preset-card:active {
+    transform: translate3d(0, 1px, 0) scale(0.98);
+    transition-duration: 55ms;
+}
+.fx-rise { animation: fx-rise 0.42s var(--spring-soft) both; }
+details > :not(summary) { animation: fx-pop 160ms var(--spring-soft); }
+.export-menu[open] > .export-menu-items { animation: fx-pop 160ms var(--spring-soft) both; transform-origin: top right; }
+
+/* Loading placeholders: GPU-composited sheen via translate3d on ::after (no background-position repaint). */
+.term-skeleton {
+    position: relative;
+    overflow: hidden;
+    border-color: transparent;
+    background: var(--term-panel-2);
+}
+.term-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 22%, color-mix(in srgb, var(--term-text) 8%, transparent) 50%, transparent 78%);
+    animation: po-shimmer-slide 1.35s linear infinite;
+    will-change: transform;
+}
+
+/* A stat panel whose numbers have not arrived yet. */
+.stats-pending { min-height: 120px; border-radius: var(--term-radius); }
+
+/* ── Drawers (the bell, Settings) and the notification tray ───────────── */
+
+/* Static, so a drawer inside it hangs from the header (the nearest positioned box), as Settings' does. */
+.term-tray { position: static; flex: none; }
+.term-icon-button--on { color: var(--term-accent); border-color: var(--term-accent); }
+
+.term-tray-count {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 15px;
+    padding: 0 3px;
+    border-radius: 8px;
+    background: var(--term-accent);
+    color: var(--term-accent-ink);
+    font: 700 var(--fs-xs)/15px var(--term-mono);
+    text-align: center;
+    box-sizing: border-box;
+    animation: fx-pop 0.4s var(--spring);
+}
+
+/* Hangs from the header's bottom edge down to the bottom of the screen, so the header (and the section
+   keys) stay in reach; the page beside it stays usable. Full width on a phone. */
+.term-drawer {
+    position: absolute;
+    z-index: 50;
+    top: 100%;
+    right: 0;
+    width: min(420px, 100vw);
+    height: calc(100dvh - 100%);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border-left: 1px solid var(--term-line);
+    font-size: var(--fs-sm);
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition: opacity 180ms ease-out, transform 240ms var(--spring-soft), display 240ms allow-discrete;
+}
+.term-drawer[hidden] { display: none; opacity: 0; transform: translate3d(28px, 0, 0); pointer-events: none; }
+@starting-style {
+    .term-drawer:not([hidden]) { opacity: 0; transform: translate3d(28px, 0, 0); }
+}
+
+.term-drawer,
+.term-palette,
+.export-menu-items,
+.term-toast {
+    background: var(--term-glass);
+    -webkit-backdrop-filter: var(--term-glass-blur);
+    backdrop-filter: var(--term-glass-blur);
+    box-shadow:
+        inset 0 1px 0 var(--term-glass-rim),
+        inset 0 -1px 0 var(--term-glass-spec),
+        0 12px 32px rgb(0 0 0 / 26%);
+}
+.term-toast { border-radius: 10px; }
+
+.term-drawer:focus { outline: none; }
+
+.term-drawer-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px 4px 12px;
+    border-bottom: 1px solid var(--term-line);
+    font: 700 var(--fs-xs) var(--term-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.term-drawer-head h2 { font: inherit; margin: 0; }
+.term-drawer-head .term-panel-meta { margin-left: auto; color: var(--term-dim); font-weight: 400; letter-spacing: 0.04em; }
+.term-drawer-head .term-icon-button { margin-left: auto; }
+.term-drawer-head .term-panel-meta + .term-icon-button { margin-left: 0; }
+.term-drawer-body { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 6px; padding: 10px; }
+.term-drawer-body > .term-empty { padding: 6px 4px; margin: 0; }
+
+/* Settings: one column, in the drawer and on its own page. */
+.settings-stack { display: grid; gap: var(--term-gap); align-content: start; }
+.settings-page { max-width: 640px; margin: 0 auto; }
+.term-menu-item--danger, .term-menu-item--danger b { color: var(--term-red); }
+
+.tray-item {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--term-line);
+    border-left: 3px solid var(--term-accent);
+    border-radius: var(--term-radius);
+    background: var(--term-panel);
+    color: var(--term-muted);
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.tray-item b { font: 600 var(--fs-md) var(--term-font); color: var(--term-text); }
+.tray-item--bad { border-left-color: var(--term-red); color: var(--term-red); font-family: var(--term-mono); }
+.tray-item--alert { border-left-color: var(--term-cyan); }
+.tray-kicker { font: 600 11px var(--term-mono); letter-spacing: 0.08em; color: var(--term-accent); }
+.tray-item--alert .tray-kicker { color: var(--term-cyan); }
+
+.rule-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--term-text); }
+.rule-row .term-icon-button { min-width: 28px; min-height: 28px; }
+.rule-form { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.rule-form .rz-dropdown, .rule-form input { min-height: 32px; background: var(--term-bg); border: 1px solid var(--term-line); border-radius: var(--term-radius); color: var(--term-text); font: 12px var(--term-mono); padding: 0 6px; }
+.rule-form input { width: 5ch; }
+.rule-form .term-button { min-height: 32px; margin-left: auto; }
+.rule-form--words input { flex: 1; width: auto; min-width: 0; font-family: var(--term-font); }
+.rule-row--draft { margin-top: 6px; padding: 4px 6px; border: 1px dashed var(--term-accent); border-radius: var(--term-radius); }
+.rule-row--draft > span:last-child { display: flex; align-items: center; gap: 6px; }
+
+/* ── Command palette (menus.js) ───────────────────────────────────────── */
+
+.term-palette {
+    width: min(480px, calc(100vw - 24px));
+    margin-top: 14vh;
+    padding: 6px;
+    background: var(--term-glass);
+    -webkit-backdrop-filter: var(--term-glass-blur);
+    backdrop-filter: var(--term-glass-blur);
+    color: var(--term-text);
+    border: 1px solid var(--term-line);
+    border-radius: var(--term-radius);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    animation: fx-pop 0.4s var(--spring);
+}
+
+.term-palette::backdrop { background: rgba(5, 7, 10, 0.5); }
+.term-palette input { width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 10px; background: var(--term-bg); border: 1px solid var(--term-line); border-radius: var(--term-radius); color: var(--term-text); font: 14px var(--term-font); }
+.term-palette ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
+.term-palette li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 36px; padding: 0 10px; border-radius: 2px; font: var(--fs-md) var(--term-font); cursor: pointer; }
+.term-palette li[aria-selected="true"], .term-palette li:hover { background: var(--term-accent); color: var(--term-accent-ink); }
+.term-palette kbd { font: 11px var(--term-mono); opacity: 0.75; }

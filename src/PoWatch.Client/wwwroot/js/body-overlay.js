@@ -2,8 +2,14 @@
 // about five times a second, follows each body from frame to frame (a slot number per body) and every
 // half second hands .NET each body's 33 points: x, y (units of the frame's width), visibility, then the
 // world point in metres (x, y, z). .NET turns them into activity, posture, energy, left/right balance
-// and body language for this session only (SensingSession.Bodies, docs/adr/0003-*). Nothing is stored
-// or posted to the server.
+// and body language for this session only (SensingSession.Bodies, docs/adr/0003-*). Nothing is posted
+// to the server.
+//
+// Full-body capture (setCapture, a Settings switch that is off by default) swaps in the larger pose model
+// for one person, reads as often as the model keeps up with (up to ~30 a second), and keeps every frame
+// in which the whole body (shoulders to ankles) is in view in this browser (mocap-store.js) for the
+// Journal to export as BVH or GLB. A label over the picture says whether it is capturing or what is
+// out of view. Frames never leave the device.
 //
 // The canvas copies the docked video's box and clip, as face-overlay.js does.
 (function () {
@@ -13,6 +19,15 @@
   const CAPTURE_WIDTH = 480;
   const EVERY_MS = 200;
   const SEND_EVERY_MS = 500;
+  // Full-body capture: as often as the model keeps up with, from a sharper frame.
+  const CAPTURE_EVERY_MS = 33;
+  const CAPTURE_FRAME_WIDTH = 640;
+  // What must be seen for a frame to be kept: shoulders, hips, knees, ankles.
+  const WHOLE_BODY = [11, 12, 23, 24, 25, 26, 27, 28];
+  // Pairs whose length in metres over their length in the picture gives the scale (trunk sides, legs).
+  const SCALE_PAIRS = [[11, 23], [12, 24], [23, 25], [24, 26], [25, 27], [26, 28]];
+  const CAPTURE_ON = 'rgba(74, 222, 128, 0.95)';
+  const CAPTURE_WAIT = 'rgba(251, 191, 36, 0.95)';
   // A body whose hips are this close (share of frame width) to where a slot was last frame is the same body.
   const FOLLOW_DISTANCE = 0.15;
   // A joint the model is less sure of than this is not drawn.
@@ -42,6 +57,9 @@
   let _slots = [];
   let _aspect = 9 / 16;
   let _visible = true;
+  let _capture = false;
+  /** What the capture label says, or '' when capture is off. */
+  let _captureState = '';
 
   function dotnetExports() {
     _exports ??= Promise.resolve(globalThis.getDotnetRuntime(0))
@@ -88,10 +106,12 @@
     const { w, h } = size(canvas);
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
+
+    if (_captureState) label(ctx, w, _captureState);
     if (!bodies?.length) return;
 
     const place = placer(w, h);
-    ctx.strokeStyle = LINE_COLOR;
+    ctx.strokeStyle = _captureState === 'capturing' ? CAPTURE_ON : LINE_COLOR;
     ctx.lineWidth = LINE_WIDTH;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -105,6 +125,55 @@
       }
     }
     ctx.stroke();
+  }
+
+  /** The capture label, top left: recording, or what to do to be recorded. */
+  function label(ctx, w, state) {
+    const text = state === 'capturing' ? '● MOCAP · capturing' : state === 'nobody' ? 'MOCAP · step into view' : 'MOCAP · step back: shoulders to feet must be in view';
+    const size = Math.max(11, Math.round(w / 60));
+    ctx.font = `600 ${size}px system-ui, sans-serif`;
+    const pad = Math.round(size / 2);
+    const width = ctx.measureText(text).width + (pad * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(pad, pad, width, size + pad * 2);
+    ctx.fillStyle = state === 'capturing' ? CAPTURE_ON : CAPTURE_WAIT;
+    ctx.textBaseline = 'top';
+    ctx.fillText(text, pad * 2, pad * 2);
+  }
+
+  /** Whether the whole body is in view: every WHOLE_BODY point seen and inside the picture. */
+  function wholeBody(points) {
+    return WHOLE_BODY.every((i) => points[i] && points[i][2] >= MIN_VISIBILITY && points[i][1] >= 0 && points[i][1] <= 1 && points[i][0] >= 0 && points[i][0] <= 1);
+  }
+
+  /**
+   * Keeps the frame for full-body capture: hips in the picture (frame-width units), metres per frame
+   * width (world over picture lengths), then the 33 world points with visibility (mocap-store.js).
+   */
+  function capture(bodies) {
+    if (!_capture) return;
+    const body = bodies.find((b) => wholeBody(b.points));
+    _captureState = body ? 'capturing' : bodies.length ? 'partial' : 'nobody';
+    if (!body || body.world.length < POINTS) return;
+    const { points, world } = body;
+    let metres = 0, picture = 0;
+    for (const [a, b] of SCALE_PAIRS) {
+      metres += Math.hypot(world[a][0] - world[b][0], world[a][1] - world[b][1], world[a][2] - world[b][2]);
+      picture += Math.hypot(points[a][0] - points[b][0], (points[a][1] - points[b][1]) * _aspect);
+    }
+    if (picture <= 0) return;
+    const values = new Array(3 + (POINTS * 4));
+    values[0] = (points[23][0] + points[24][0]) / 2;
+    values[1] = ((points[23][1] + points[24][1]) / 2) * _aspect;
+    values[2] = metres / picture;
+    for (let p = 0; p < POINTS; p++) {
+      const o = 3 + (p * 4);
+      values[o] = world[p][0];
+      values[o + 1] = world[p][1];
+      values[o + 2] = world[p][2];
+      values[o + 3] = points[p][2];
+    }
+    window.powatchMocapStore?.push(Date.now(), values);
   }
 
   /** Where a body is: between its hips, or its shoulders when the hips are out of frame. */
@@ -159,11 +228,11 @@
     if (!_video || !_worker || _busy) return;
     if (!window.powatchFrame.hasFrame(_video)) return;
     _busy = true;
-    window.powatchFrame.bitmap(_video, CAPTURE_WIDTH)
+    window.powatchFrame.bitmap(_video, _capture ? CAPTURE_FRAME_WIDTH : CAPTURE_WIDTH)
       .then((bitmap) => {
         // Stopped while the frame was taken: nothing will close it but us.
         if (!_worker) { bitmap.close(); _busy = false; return; }
-        _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'body' }, [bitmap]);
+        _worker.postMessage({ bitmap, at: Math.round(performance.now()), task: 'body', model: _capture ? 'full' : 'lite' }, [bitmap]);
       })
       .catch(() => { _busy = false; });
   }
@@ -180,12 +249,14 @@
       // Said once per session: a model that cannot load fails every frame.
       if (event.data.error && !_warned) { _warned = true; console.warn('Body landmarks failed:', event.data.error); }
       if (event.data.aspect) _aspect = event.data.aspect;
+      capture(bodies);
       draw(bodies);
       follow(bodies);
       send();
     };
     _worker.onerror = () => { _busy = false; };
-    _timer = setInterval(tick, EVERY_MS);
+    _captureState = _capture ? 'nobody' : '';
+    _timer = setInterval(tick, _capture ? CAPTURE_EVERY_MS : EVERY_MS);
     tick();
   }
 
@@ -195,6 +266,8 @@
     _busy = false;
     _warned = false;
     _video = null;
+    _captureState = '';
+    window.powatchMocapStore?.flush();
     _slots = [];
     if (_canvas) {
       _canvas.getContext('2d')?.clearRect(0, 0, _canvas.width, _canvas.height);
@@ -209,5 +282,16 @@
     }
   }
 
-  window.powatchBodies = { start, stop, setVisible };
+  /**
+   * Turns full-body capture on or off. While a session runs the worker is started again, since the
+   * model differs; otherwise it applies to the next start.
+   */
+  function setCapture(on) {
+    const next = Boolean(on);
+    if (next === _capture) return;
+    _capture = next;
+    if (_video) start(_video);
+  }
+
+  window.powatchBodies = { start, stop, setVisible, setCapture };
 })();

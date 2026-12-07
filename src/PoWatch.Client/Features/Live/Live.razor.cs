@@ -17,16 +17,11 @@ public sealed partial class Live
     private LiveCamera? _camera;
     private ElementReference _grid;
 
-    /// <summary>The account's panel order and hidden panels; every panel in the default order until loaded.</summary>
-    private List<string> _order = [.. LivePanels.DefaultOrder];
-    private List<string> _hidden = [];
-
-    /// <summary>Set when the grid changed shape, so the camera is docked again over its (moved or new) slot.</summary>
+    /// <summary>Set when the grid changed shape, so the camera is docked again over its slot.</summary>
     private bool _layoutChanged;
     private bool _privacyBlur;
     private bool _cameraExpanded;
     private string _narrationSearch = string.Empty;
-    private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
     private DotNetObjectReference<Live>? _self;
     private bool _starting;
@@ -81,21 +76,11 @@ public sealed partial class Live
         _ = Feed.EnsureConnectedAsync();
         _refresh = new CancellationTokenSource();
         _ = RefreshLoopAsync(_refresh.Token);
-        _ = LoadLayoutAsync();
     }
 
     private void OnLiveHeaderChanged() => InvokeAsync(StateHasChanged);
 
-    private void SyncHeader() => LiveHeader.Update(
-        WindowLabel,
-        _order,
-        _hidden,
-        IsDefaultLayout,
-        ShowAllAsync,
-        HideAllAsync,
-        SetHiddenAsync,
-        StepAsync,
-        ResetLayoutAsync);
+    private void SyncHeader() => LiveHeader.Update(WindowLabel);
 
     /// <summary>A Journal link (?session=) opens that session; otherwise the page follows the recording one.</summary>
     protected override async Task OnParametersSetAsync()
@@ -130,7 +115,6 @@ public sealed partial class Live
         {
             _self = DotNetObjectReference.Create(this);
             await JS.TryInvokeVoidAsync("powatchFeed.watchReturn", _self, 300);
-            await JS.TryInvokeVoidAsync("powatchLayout.attach", _grid, _self);
             // Each panel hides its least important pieces until it fits its cell: no panel scrolls (live-fit.js).
             await JS.TryInvokeVoidAsync("powatchLiveFit.attach", _grid);
             await DockFeedAsync();
@@ -155,23 +139,6 @@ public sealed partial class Live
     }
 
     private void OnNarrationSearchChanged(string query) => _narrationSearch = query;
-
-    private void PickWord(string word) =>
-        _narrationSearch = string.Equals(_narrationSearch, word, StringComparison.OrdinalIgnoreCase) ? string.Empty : word;
-
-    private void SelectRegular(RegularDto? regular)
-    {
-        if (regular is null || _selectedRegularId == regular.Id)
-        {
-            _selectedRegularId = null;
-            _narrationSearch = string.Empty;
-        }
-        else
-        {
-            _selectedRegularId = regular.Id;
-            _narrationSearch = regular.DisplayName;
-        }
-    }
 
     private async Task StartAsync(bool demo)
     {
@@ -338,57 +305,11 @@ public sealed partial class Live
         Sensing.Recap = new SessionRecap(refreshed.FirstOrDefault(s => s.Id == session.Id) ?? session, TimeSpan.FromSeconds(secondsAway));
     }
 
-    /// <summary>The camera panel can be hidden; the camera keeps sensing, only the picture goes away.</summary>
     private async Task DockFeedAsync()
     {
-        if (_hidden.Contains(LivePanels.Camera) || _camera is null) await JS.TryInvokeVoidAsync("powatchFeed.undock");
+        if (_camera is null) await JS.TryInvokeVoidAsync("powatchFeed.undock");
         else await Sensing.DockFeedAsync(_camera.Slot);
     }
-
-    private List<string> VisiblePanels => [.. _order.Where(id => !_hidden.Contains(id))];
-
-    private bool IsDefaultLayout => _hidden.Count == 0 && _order.SequenceEqual(LivePanels.DefaultOrder);
-
-    private async Task LoadLayoutAsync()
-    {
-        if (await Api.GetLiveLayoutAsync() is not { } layout) return;
-        ApplyLayout(layout);
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private void ApplyLayout(LiveLayoutDto layout)
-    {
-        _order = LivePanels.Normalize(layout.Order);
-        _hidden = LivePanels.CleanHidden(layout.Hidden);
-        _layoutChanged = true;
-        SyncHeader();
-    }
-
-    /// <summary>Shows the change at once, then saves it to the account; a failed save says so and keeps the change on screen.</summary>
-    private async Task SaveLayoutAsync(IEnumerable<string> order, IEnumerable<string> hidden)
-    {
-        var layout = new LiveLayoutDto { Order = LivePanels.Normalize(order), Hidden = LivePanels.CleanHidden(hidden) };
-        ApplyLayout(layout);
-        StateHasChanged();
-        if (await Api.SaveLiveLayoutAsync(layout) is null)
-            _error = "The panel layout could not be saved; it will reset when the page reloads.";
-    }
-
-    private Task SetHiddenAsync(string id, bool hide) =>
-        SaveLayoutAsync(_order, hide ? [.. _hidden, id] : _hidden.Where(h => h != id));
-
-    private Task ShowAllAsync() => SaveLayoutAsync(_order, []);
-
-    private Task HideAllAsync() => SaveLayoutAsync(_order, LivePanels.DefaultOrder);
-
-    private Task ResetLayoutAsync() => SaveLayoutAsync(LivePanels.DefaultOrder, []);
-
-    private Task StepAsync(string id, int by) => SaveLayoutAsync(LivePanels.Step(_order, id, by), _hidden);
-
-    /// <summary>A panel dropped on another (live-layout.js): it takes that panel's place, the ones between shift along.</summary>
-    [JSInvokable]
-    public Task MovePanel(string id, string target) =>
-        InvokeAsync(() => SaveLayoutAsync(LivePanels.Move(_order, id, target), _hidden));
 
     public async ValueTask DisposeAsync()
     {
@@ -398,7 +319,6 @@ public sealed partial class Live
         LiveHeader.Clear();
         await JS.TryInvokeVoidAsync("powatchFeed.undock");
         await JS.TryInvokeVoidAsync("powatchFeed.unwatchReturn");
-        await JS.TryInvokeVoidAsync("powatchLayout.detach");
         await JS.TryInvokeVoidAsync("powatchLiveFit.detach");
         _self?.Dispose();
         if (_refresh is not null)

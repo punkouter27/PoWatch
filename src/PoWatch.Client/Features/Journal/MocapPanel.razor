@@ -1,0 +1,208 @@
+@* Full-body capture in the replay: the takes this browser kept in the replay's window (green on the
+   track above), a start and end within one take (a range slider, or the playhead's minute), a turning
+   stick-figure preview of the stretch, and its export as BVH, a GLB mannequin, or onto the user's own
+   character .glb (mocap.js). With no take kept here, one line says why and how to get one. *@
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject SensingSession Sensing
+
+@if (_takes.Count == 0 && _loaded is not null && Sensing.FullBodyCapture && Sensing.ReadPosture)
+{
+    <section class="mocap" data-test="mocap-panel-empty">
+        <h3 class="history-sub">Motion capture · this device</h3>
+        <p class="term-stat-hint" data-test="mocap-empty">
+            <span>No frame in this stretch showed a whole body (shoulders to ankles) on this browser. Stand back until the camera says <b>● MOCAP · capturing</b>; captured stretches show green on the track above.</span>
+        </p>
+    </section>
+}
+else if (_takes.Count > 0)
+{
+    <section class="mocap" data-test="mocap-panel">
+        <h3 class="history-sub">Motion capture · this device · @_takes.Count @(_takes.Count == 1 ? "take" : "takes")</h3>
+        <div class="mocap-takes" role="group" aria-label="Full-body takes">
+            @for (var i = 0; i < _takes.Count; i++)
+            {
+                var index = i;
+                var take = _takes[i];
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                              class="@($"pw-plain term-button mocap-take {(index == _take ? "mocap-take--on" : null)}")"
+                              aria-pressed="@(index == _take ? "true" : "false")"
+                              Click="() => ChooseAsync(index)" data-test="mocap-take">
+                    @Clock(take.From) · @Length(take.To - take.From)
+                </RadzenButton>
+            }
+        </div>
+
+        <div class="mocap-body">
+            <canvas class="mocap-preview" @ref="_canvas" aria-label="Preview of the chosen stretch as a stick figure"></canvas>
+            <div class="mocap-controls">
+                <RadzenSlider TValue="IEnumerable<int>" Range="true" Min="0" Max="@TenthsMax" Step="1" Value="@_range" Change="OnRangeAsync"
+                              class="mocap-trim" aria-label="Start and end of the export" data-test="mocap-trim" />
+                <p class="mocap-readout" data-test="mocap-range">
+                    <b>@Clock(Start, true)</b> → <b>@Clock(End, true)</b> · @Length(End - Start)
+                </p>
+                <div class="mocap-actions">
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="StartAtPlayheadAsync" data-test="mocap-start-here">Start at playhead</RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="EndAtPlayheadAsync" data-test="mocap-end-here">End at playhead</RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="WholeTakeAsync" data-test="mocap-whole">Whole take</RadzenButton>
+                </div>
+                <div class="mocap-actions">
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button term-button--primary" Disabled="@_busy" Click="@(() => ExportAsync("bvh"))" data-test="mocap-bvh">Export BVH</RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Disabled="@_busy" Click="@(() => ExportAsync("glb"))" data-test="mocap-glb">Export GLB mannequin</RadzenButton>
+                    <label class="pw-plain term-button mocap-character" title="Pick a rigged character .glb (Mixamo, Unreal, VRM bone names): the take is added to it as an animation">
+                        On my character (.glb)…
+                        <input type="file" accept=".glb,model/gltf-binary" class="mocap-file" disabled="@_busy" @ref="_file" @onchange="CharacterChosenAsync" data-test="mocap-character" />
+                    </label>
+                </div>
+                @if (_message is not null)
+                {
+                    <p class="term-stat-hint" role="status" data-test="mocap-status">@_message</p>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly PoWatchJsonContext Json = PoWatchJsonContext.Default;
+
+    /// <summary>The replay's root element, whose track shows the takes.</summary>
+    [Parameter, EditorRequired] public ElementReference ReplayRoot { get; set; }
+
+    /// <summary>The replay's window: takes are looked for between these.</summary>
+    [Parameter, EditorRequired] public DateTimeOffset From { get; set; }
+    [Parameter, EditorRequired] public DateTimeOffset To { get; set; }
+
+    /// <summary>Moves the replay's playhead to a moment (Unix ms).</summary>
+    [Parameter] public EventCallback<long> Seek { get; set; }
+
+    private readonly record struct Take(long From, long To);
+
+    private List<Take> _takes = [];
+    private int _take;
+    private IEnumerable<int> _range = [0, 0];
+    private ElementReference _canvas;
+    private ElementReference _file;
+    private (DateTimeOffset, DateTimeOffset)? _loaded;
+    private bool _previewDue;
+    private bool _busy;
+    private string? _message;
+
+    private Take Current => _takes.Count == 0 ? default : _takes[Math.Clamp(_take, 0, _takes.Count - 1)];
+    private int TenthsMax => (int)Math.Max(1, (Current.To - Current.From) / 100);
+    private long Start => Current.From + (_range.First() * 100L);
+    private long End => Math.Min(Current.To, Current.From + (_range.Last() * 100L));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (From, To)) return;
+        _loaded = (From, To);
+        var raw = await JS.TryInvokeAsync<string>("powatchMocap.takes", From.ToUnixTimeMilliseconds(), To.ToUnixTimeMilliseconds());
+        List<double> flat;
+        try
+        {
+            flat = JsonSerializer.Deserialize(raw ?? "[]", Json.ListDouble) ?? [];
+        }
+        catch (JsonException)
+        {
+            flat = [];
+        }
+        _takes = [.. flat.Chunk(2).Where(p => p.Length == 2 && p[1] > p[0]).Select(p => new Take((long)p[0], (long)p[1]))];
+        _take = Math.Max(0, _takes.Count - 1);
+        _range = [0, TenthsMax];
+        _message = null;
+        _previewDue = _takes.Count > 0;
+        await MarkAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_previewDue) return;
+        _previewDue = false;
+        await JS.TryInvokeAsync<int>("powatchMocap.preview", _canvas, Start, End);
+    }
+
+    private async Task ChooseAsync(int index)
+    {
+        _take = index;
+        _range = [0, TenthsMax];
+        await SelectionChangedAsync();
+        await Seek.InvokeAsync(Start);
+    }
+
+    private Task OnRangeAsync(IEnumerable<int> range)
+    {
+        _range = [.. range];
+        return SelectionChangedAsync();
+    }
+
+    private async Task StartAtPlayheadAsync()
+    {
+        var at = (long)await JS.TryInvokeAsync<double>("powatchReplay.at", ReplayRoot);
+        SetRange(Math.Clamp(at, Current.From, End - 100), End);
+        await SelectionChangedAsync();
+    }
+
+    private async Task EndAtPlayheadAsync()
+    {
+        // The playhead stands at the start of a minute: the end is that minute's end.
+        var at = (long)await JS.TryInvokeAsync<double>("powatchReplay.at", ReplayRoot) + 60_000;
+        SetRange(Start, Math.Clamp(at, Start + 100, Current.To));
+        await SelectionChangedAsync();
+    }
+
+    private Task WholeTakeAsync()
+    {
+        _range = [0, TenthsMax];
+        return SelectionChangedAsync();
+    }
+
+    private void SetRange(long start, long end) =>
+        _range = [(int)((start - Current.From) / 100), (int)Math.Min(TenthsMax, (end - Current.From + 99) / 100)];
+
+    private async Task SelectionChangedAsync()
+    {
+        _message = null;
+        _previewDue = true;
+        await MarkAsync();
+    }
+
+    /// <summary>The takes and the chosen stretch onto the replay's track.</summary>
+    private Task MarkAsync()
+    {
+        var flat = JsonSerializer.Serialize(_takes.SelectMany(t => new double[] { t.From, t.To }).ToList(), Json.ListDouble);
+        return JS.TryInvokeVoidAsync("powatchReplay.marks", ReplayRoot, flat, _takes.Count > 0 ? Start : 0, _takes.Count > 0 ? End : 0);
+    }
+
+    private string FileName => $"powatch-mocap-{DateTimeOffset.FromUnixTimeMilliseconds(Start).ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
+
+    private async Task ExportAsync(string format)
+    {
+        _busy = true;
+        try
+        {
+            _message = await JS.TryInvokeAsync<string>("powatchMocap.exportTake", format, Start, End, FileName, _file)
+                ?? "Could not export: this browser could not run the exporter.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task CharacterChosenAsync(ChangeEventArgs _) => ExportAsync("character");
+
+    private static string Clock(long ms, bool seconds = false) =>
+        DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString(seconds ? "HH:mm:ss.f" : "HH:mm:ss", CultureInfo.InvariantCulture);
+
+    private static string Length(long ms) =>
+        ms >= 60_000
+            ? string.Create(CultureInfo.InvariantCulture, $"{ms / 60_000}:{ms / 1000 % 60:00} min")
+            : string.Create(CultureInfo.InvariantCulture, $"{ms / 1000.0:0.0} s");
+
+    public async ValueTask DisposeAsync()
+    {
+        await JS.TryInvokeVoidAsync("powatchMocap.stopPreview", _canvas);
+    }
+}

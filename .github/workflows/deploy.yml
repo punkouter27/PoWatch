@@ -17,7 +17,7 @@ on:
     branches: [master]
     # `*` does not cross `/` in path filters, so `*.md` alone misses every nested Markdown file (docs/,
     # .github/skills/). Local-only dev scripts and skills never change production builds.
-    paths-ignore: ['**/*.md', '.github/skills/**', 'scripts/screenshots.ps1', 'scripts/setup.ps1', 'scripts/mobile-dev.ps1', 'scripts/caption-eval/**']
+    paths-ignore: ['**/*.md', '.github/skills/**', 'scripts/screenshots.ps1', 'scripts/setup.ps1', 'scripts/mobile-dev.ps1']
   workflow_dispatch:
 
 concurrency:
@@ -63,7 +63,8 @@ jobs:
         run: dotnet build *.slnx -c Release
 
       # Cheap static checks the build does not cover: naming, layout, unused CSS/components (hygiene),
-      # each test tier's case cap, Bicep compilation, client trim gate, and standalone sensory JS tests.
+      # each test tier's case cap, Bicep compilation, and standalone JS tests.
+      # Client trimming is verified automatically by the Release publish of PoWatch.Api below.
       - name: Repo checks
         shell: pwsh
         run: |
@@ -71,10 +72,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           ./scripts/check-hygiene.ps1
           ./scripts/check-test-caps.ps1
-          node scripts/sensory-audio.test.cjs
-          node scripts/sensory-visual.test.cjs
+          node scripts/mocap.test.cjs
           az bicep build --file infra/main.bicep --outfile (Join-Path ([IO.Path]::GetTempPath()) 'powatch-template.json')
-          dotnet publish src/PoWatch.Client/PoWatch.Client.csproj -c Release --no-build -p:PublishTrimmed=true -o (Join-Path ([IO.Path]::GetTempPath()) 'powatch-trim-gate')
 
       - name: Unit tests
         run: dotnet test tests/*.Unit/*.csproj -c Release --no-build

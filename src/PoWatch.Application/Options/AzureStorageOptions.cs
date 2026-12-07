@@ -65,13 +65,9 @@ public sealed class AzureStorageOptions
     [Required, StringLength(63, MinimumLength = 3)]
     public string RegularsTable { get; set; } = "PoWatchRegulars";
 
-    /// <summary>Retention, weather place and weekly-email choices, one row per user.</summary>
+    /// <summary>Retention choices, one row per user.</summary>
     [Required, StringLength(63, MinimumLength = 3)]
     public string ProfilesTable { get; set; } = "PoWatchProfiles";
-
-    /// <summary>Shared recap links, keyed by token.</summary>
-    [Required, StringLength(63, MinimumLength = 3)]
-    public string SharesTable { get; set; } = "PoWatchShares";
 
     /// <summary>Each session's ten-minute chapters and its finished story.</summary>
     [Required, StringLength(63, MinimumLength = 3)]
@@ -81,7 +77,7 @@ public sealed class AzureStorageOptions
     /// Every table the app keeps: created at startup, and purged when a user deletes their data (shares
     /// are keyed by token, so the purge also deletes them by owner).
     /// </summary>
-    public string[] AllTables() => [SessionsTable, TicksTable, SceneEventsTable, IngestLedgerTable, RollupsTable, RegularsTable, ProfilesTable, SharesTable, StoriesTable];
+    public string[] AllTables() => [SessionsTable, TicksTable, SceneEventsTable, IngestLedgerTable, RollupsTable, RegularsTable, ProfilesTable, StoriesTable];
 
     /// <summary>Highlight snapshots, at {user}/{yyyyMMdd}/{id}.jpg.</summary>
     [Required, StringLength(63, MinimumLength = 3)]

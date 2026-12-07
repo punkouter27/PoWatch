@@ -197,26 +197,6 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<LiveLayoutDto?> SaveLiveLayoutAsync(LiveLayoutDto layout, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PutAsJsonAsync("api/profile/layout", layout, Json.LiveLayoutDto, ct), Json.LiveLayoutDto, cancellationToken);
 
-    public async Task<IReadOnlyList<PlaceDto>> SearchPlacesAsync(string name, CancellationToken cancellationToken = default) =>
-        await ReadAsync(ct => httpClient.GetAsync($"api/places?q={Uri.EscapeDataString(name)}", ct), Json.ListPlaceDto, cancellationToken) ?? [];
-
-    public Task<WeatherYearDto?> GetWeatherYearAsync(CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/weather/year?tz={Uri.EscapeDataString(TimeZoneInfo.Local.Id)}", ct), Json.WeatherYearDto, cancellationToken);
-
-    /// <summary>The Monday-to-Sunday week holding <paramref name="day"/>, against the week before.</summary>
-    public Task<WeekDigestDto?> GetWeekDigestAsync(DateOnly day, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/digest/week?date={Day(day)}&tz={Uri.EscapeDataString(TimeZoneInfo.Local.Id)}", ct), Json.WeekDigestDto, cancellationToken);
-
-    public Task<ShareDto?> CreateShareAsync(DateOnly day, int days, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.PostAsJsonAsync("api/shares",
-            new CreateShareDto { Day = day, Days = days, TimeZoneId = TimeZoneInfo.Local.Id }, Json.CreateShareDto, ct), Json.ShareDto, cancellationToken);
-
-    public async Task<IReadOnlyList<ShareDto>?> ListSharesAsync(CancellationToken cancellationToken = default) =>
-        await ReadAsync(ct => httpClient.GetAsync("api/shares", ct), Json.ListShareDto, cancellationToken);
-
-    public Task<bool> RevokeShareAsync(string token, CancellationToken cancellationToken = default) =>
-        SendAsync(ct => httpClient.DeleteAsync($"api/shares/{Uri.EscapeDataString(token)}", ct), cancellationToken);
-
     public Task<DiagnosticsSnapshotDto?> GetDiagnosticsAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.GetAsync("api/diag/runtime", ct), Json.DiagnosticsSnapshotDto, cancellationToken);
 

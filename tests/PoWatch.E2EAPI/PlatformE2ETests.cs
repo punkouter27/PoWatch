@@ -27,8 +27,6 @@ public sealed class PlatformE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         "/auth/me",
         "/health",
         "/health/live",
-        "/s/{token}",
-        "/s/{token}/card.png",
         "/{*path:nonfile}",
     ];
 

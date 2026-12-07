@@ -38,15 +38,4 @@ public static class DisplayText
 
     /// <summary>The value in <paramref name="format"/>, or "—" before it has loaded.</summary>
     public static string Number(double? value, string format) => value is { } v ? v.ToString(format, CultureInfo.InvariantCulture) : "—";
-
-    /// <summary>"Rain · 7°–19°C · 7.2 mm · SUN 06:58–18:10": a day's weather on one line.</summary>
-    public static string Weather(PoWatch.Shared.Models.WeatherDayDto day)
-    {
-        ArgumentNullException.ThrowIfNull(day);
-        var line = string.Create(CultureInfo.CurrentCulture, $"{day.Summary} · {day.TempMinC:0}°–{day.TempMaxC:0}°C");
-        if (day.PrecipitationMm >= 0.1) line += string.Create(CultureInfo.CurrentCulture, $" · {day.PrecipitationMm:0.#} mm");
-        if (day.SunriseUtc is { } rise && day.SunsetUtc is { } set)
-            line += $" · SUN {LocalTime(rise)}–{LocalTime(set)}";
-        return line;
-    }
 }

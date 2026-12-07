@@ -57,16 +57,14 @@ public sealed class SettingsPage : ContentPage
         {
             Task<ProfileDto?> profile = _api.GetProfileAsync();
             Task<List<RegularDto>?> regulars = _api.ListRegularsAsync();
-            Task<List<ShareDto>?> shares = _api.ListSharesAsync();
             Task<AiModelsDto?> models = _api.GetAiModelsAsync();
-            await Task.WhenAll(profile, regulars, shares, models);
+            await Task.WhenAll(profile, regulars, models);
             if (await profile is { } p)
             {
                 _body.Add(Ui.Card(Profile(p)));
             }
 
             _body.Add(Ui.Card(Regulars(await regulars ?? [])));
-            _body.Add(Ui.Card(Shares(await shares ?? [])));
             if (await models is { Models.Count: > 0 } ai)
             {
                 Picker picker = new() { Title = "Recap/Ask model", ItemsSource = ai.Models.Select(m => $"{m.Provider} · {m.Model}").ToList(), SelectedIndex = ai.Models.ToList().FindIndex(m => m.Id == ai.SelectedId) };
@@ -90,32 +88,14 @@ public sealed class SettingsPage : ContentPage
     {
         Picker retention = new() { Title = "Keep raw data", ItemsSource = p.RetentionChoices.Select(d => $"{d} days").Prepend("forever").ToList() };
         retention.SelectedIndex = p.RetentionDays is { } days ? p.RetentionChoices.IndexOf(days) + 1 : 0;
-        Switch digest = new() { IsToggled = p.DigestEmail, IsEnabled = p.DigestEmailAvailable };
-        Entry place = new() { Placeholder = p.Place?.Name ?? "Town or city (for sunrise and weather)" };
-        VerticalStackLayout hits = new();
-        PlaceDto? chosen = p.Place;
-        place.Completed += async (_, _) =>
-        {
-            hits.Clear();
-            foreach (PlaceDto hit in (await _api.SearchPlacesAsync(place.Text ?? string.Empty)).Take(5))
-            {
-                Label row = new() { Text = $"{hit.Name}{(hit.Detail is { } d ? $", {d}" : string.Empty)}", TextColor = Ui.Accent, Padding = new Thickness(0, 4) };
-                TapGestureRecognizer tap = new();
-                tap.Tapped += (_, _) => { chosen = hit; place.Text = row.Text; hits.Clear(); };
-                row.GestureRecognizers.Add(tap);
-                hits.Add(row);
-            }
-        };
 
         return Ui.Stack(6,
             Ui.H2("Profile"),
             Ui.Field("Keep raw data", retention),
-            Ui.Field(p.DigestEmailAvailable ? $"Weekly email to {p.Email}" : "Weekly email (not available)", digest),
-            Ui.Text("Place"), place, hits,
             Ui.Primary("Save profile", async () =>
             {
                 int? keep = retention.SelectedIndex > 0 ? p.RetentionChoices[retention.SelectedIndex - 1] : null;
-                ProfileDto? saved = await _api.UpdateProfileAsync(new UpdateProfileDto { RetentionDays = keep, Place = chosen, DigestEmail = digest.IsToggled, TimeZoneId = TimeZoneInfo.Local.Id });
+                ProfileDto? saved = await _api.UpdateProfileAsync(new UpdateProfileDto { RetentionDays = keep, TimeZoneId = TimeZoneInfo.Local.Id });
                 await Ui.Toast(saved is null ? "That didn't save." : "Saved (time zone set to this phone's).");
             }));
     }
@@ -158,22 +138,6 @@ public sealed class SettingsPage : ContentPage
                 SensingEngine.Rules = [.. rules, new WatchRule(RuleClasses[Math.Max(0, what.SelectedIndex)], Math.Max(0, from.SelectedIndex), Math.Max(0, to.SelectedIndex))];
                 await RenderAsync();
             }));
-        }
-
-        return box;
-    }
-
-    private View Shares(List<ShareDto> shares)
-    {
-        VerticalStackLayout box = Ui.Stack(6, Ui.H2("Share links"));
-        if (shares.Count == 0)
-        {
-            box.Add(Ui.Muted("No live links. Share a day from its Journal page."));
-        }
-
-        foreach (ShareDto share in shares)
-        {
-            box.Add(Ui.Field($"{share.Day:MMM d} · expires {share.ExpiresUtc.LocalDateTime:MMM d}", Ui.Danger("Revoke", async () => { await _api.RevokeShareAsync(share.Token); await RenderAsync(); })));
         }
 
         return box;

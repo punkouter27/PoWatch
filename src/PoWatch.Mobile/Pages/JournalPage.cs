@@ -35,19 +35,7 @@ public sealed class JournalPage : ContentPage
         }
 
         DateOnly today = DateOnly.FromDateTime(DateTime.Today);
-        Task<WeekDigestDto?> digestTask = _api.GetWeekDigestAsync(today);
-        Task<IReadOnlyList<SessionDto>> sessionsTask = _api.ListSessionsAsync(100);
-
-        if (await digestTask is { } digest)
-        {
-            WeekNumbersDto w = digest.ThisWeek;
-            _body.Add(Ui.Card(Ui.Stack(4,
-                Ui.H2(digest.Headline ?? "This week"),
-                Ui.Text(digest.Summary),
-                Ui.Muted($"{w.DaysObserved} days · {TimeSpan.FromSeconds(w.SecondsObserved).TotalHours:F1} h observed · {w.Visits} visits · occupied {w.Occupancy:P0}{(digest.NewRegulars.Count > 0 ? $" · new: {string.Join(", ", digest.NewRegulars)}" : string.Empty)}"))));
-        }
-
-        IReadOnlyList<SessionDto> sessions = await sessionsTask;
+        IReadOnlyList<SessionDto> sessions = await _api.ListSessionsAsync(100);
         if (sessions.Count == 0)
         {
             _body.Add(Ui.Muted("Nothing observed yet. Start on the Live tab."));

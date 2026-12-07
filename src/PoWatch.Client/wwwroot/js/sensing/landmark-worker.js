@@ -2,15 +2,12 @@
 // ('face' or 'body', or `?task=` for backwards compatibility):
 //   face  Face Landmarker (face-overlay.js): 478 points per face, normalised to the frame, and five
 //         blendshape scores (smile, brow down, blink, jaw open, eyes wide).
-//   body  Pose Landmarker lite (body-overlay.js): 33 body points per person (shoulders to toes) with a
+//   body  Pose Landmarker (body-overlay.js): 33 body points per person (shoulders to toes) with a
 //         visibility, plus the same 33 in metres around the hips ("world" points), which keep their depth
-//         so a slump towards the camera can be seen.
-// The runtime is vendored under wwwroot/lib/mediapipe-1.2.3/; the only thing downloaded at run time is the
-// .task model (~4 MB face, ~6 MB body), from the same kind of host as the HF models.
-//
-// Nothing here stores or sends the points: each frame replaces the last, and the worker is torn down when
-// the session stops (docs/adr/0003-body-readings-on-device.md).
-import { FaceLandmarker, PoseLandmarker, FilesetResolver } from '../../lib/mediapipe-1.2.3/vision_bundle.mjs';
+//         so a slump towards the camera can be seen. The lite model by default; the message's
+//         `model: 'full'` (full-body capture) loads the larger, steadier one, one person only.
+// The runtime is loaded on demand from jsDelivr CDN so the 14 MB MediaPipe WASM is not bundled in git.
+import { FaceLandmarker, PoseLandmarker, FilesetResolver } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/vision_bundle.mjs';
 
 // MediaPipe's wasm prints its INFO-level lines ("INFO: Created TensorFlow Lite XNNPACK delegate for CPU.")
 // on stderr, which the browser shows as console.error, and it has no setting to stop them. This worker
@@ -21,7 +18,7 @@ console.error = (...args) => {
   consoleError(...args);
 };
 
-const WASM = new URL('../../lib/mediapipe-1.2.3/wasm', import.meta.url).href;
+const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm';
 const MODELS = 'https://storage.googleapis.com/mediapipe-models';
 
 const TASKS = {
@@ -50,10 +47,15 @@ const TASKS = {
     empty: { faces: [] },
   },
   body: {
-    create: (fileset) => PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: `${MODELS}/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`, delegate: 'GPU' },
+    create: (fileset, model) => PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath: model === 'full'
+          ? `${MODELS}/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task`
+          : `${MODELS}/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task`,
+        delegate: 'GPU',
+      },
       runningMode: 'VIDEO',
-      numPoses: 3,
+      numPoses: model === 'full' ? 1 : 3,
     }),
     read: (result) => {
       const world = result.worldLandmarks ?? [];
@@ -69,6 +71,8 @@ const TASKS = {
 };
 
 let task = TASKS[new URL(self.location.href).searchParams.get('task')] ?? null;
+/** The model variant, fixed by the first message that names one (a change of model is a new worker). */
+let model = null;
 let _landmarker = null;
 let _loading = null;
 let _lastAt = 0;
@@ -79,7 +83,7 @@ function load() {
     // the classic loader is import()ed, keeps ModuleFactory to itself, and every frame fails with
     // "ModuleFactory not set." Only the module pair is vendored.
     const fileset = await FilesetResolver.forVisionTasks(WASM, true);
-    return task.create(fileset);
+    return task.create(fileset, model);
   })().catch((err) => {
     // A failed download is not remembered: the next frame tries again, as the detector does.
     _loading = null;
@@ -89,8 +93,9 @@ function load() {
 }
 
 self.onmessage = async (event) => {
-  const { bitmap, at, task: taskName } = event.data ?? {};
+  const { bitmap, at, task: taskName, model: modelName } = event.data ?? {};
   if (!task && taskName && TASKS[taskName]) task = TASKS[taskName];
+  model ??= modelName ?? 'lite';
   if (!bitmap) return;
   try {
     if (!task) throw new Error('Unknown landmark task');

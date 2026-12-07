@@ -22,9 +22,9 @@ public static class SafeJsInterop
     private static readonly Dictionary<string, string[]> LazyBridges = new(StringComparer.Ordinal)
     {
         ["powatchLocalAi"] = ["js/local-ai.js"],
-        ["powatchTts"] = ["js/tts.js"],
+        ["powatchFiles"] = ["js/files.js"],
+        ["powatchLiveFit"] = ["js/live-fit.js"],
         ["powatchCues"] = ["js/cues.js"],
-        ["powatchFx"] = ["js/fx.js"],
         ["powatchTimelapse"] = ["js/timelapse.js"],
         ["powatchBlobUpload"] = ["js/blob-upload.js"],
         ["powatchCaptionIndex"] = ["js/caption-index.js"],
@@ -34,8 +34,9 @@ public static class SafeJsInterop
         ["powatchDetector"] = ["js/sensing/detector-bridge.js"],
         ["powatchInference"] = ["js/sensing/camera.js", "js/caption-index.js", "js/sensing/inference-bridge.js"],
         ["powatchFaces"] = ["js/face-overlay.js"],
-        ["powatchBodies"] = ["js/body-overlay.js"],
-        ["powatchReplay"] = ["js/cues.js", "js/fx.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],
+        ["powatchBodies"] = ["js/mocap-store.js", "js/body-overlay.js"],
+        ["powatchMocap"] = ["js/mocap-store.js", "js/mocap-solve.js", "js/mocap-glb.js", "js/mocap.js"],
+        ["powatchReplay"] = ["js/cues.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],
     };
 
     private static readonly HashSet<string> LoadedBridges = new(StringComparer.Ordinal);

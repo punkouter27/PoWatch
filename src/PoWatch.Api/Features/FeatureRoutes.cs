@@ -4,17 +4,14 @@ using PoWatch.Api.Features.Auth;
 using PoWatch.Api.Features.Data;
 using PoWatch.Api.Features.Dev;
 using PoWatch.Api.Features.Diagnostics;
-using PoWatch.Api.Features.Digest;
 using PoWatch.Api.Features.Ingest;
 using PoWatch.Api.Features.Profile;
 using PoWatch.Api.Features.Recaps;
 using PoWatch.Api.Features.Regulars;
 using PoWatch.Api.Features.Sessions;
-using PoWatch.Api.Features.Shares;
 using PoWatch.Api.Features.Snapshots;
 using PoWatch.Api.Features.Stats;
 using PoWatch.Api.Features.Stories;
-using PoWatch.Api.Features.Weather;
 
 namespace PoWatch.Api.Features;
 
@@ -36,9 +33,6 @@ internal static class FeatureRoutes
         app.MapAiModelsFeature();
         app.MapDataFeature();
         app.MapProfileFeature();
-        app.MapWeatherFeature();
-        app.MapDigestFeature();
-        app.MapSharesFeature();
         app.MapHub<StatsHub>(StatsHub.Path).RequireAuthorization();
         app.MapDevSeedFeature(app.Environment);
         return app;

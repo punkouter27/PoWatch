@@ -103,3 +103,4 @@ SCREENSHOTS/
 
 # MSBuild SDK-resolver leftovers and other scratch files
 *.tmp
+*-report.html

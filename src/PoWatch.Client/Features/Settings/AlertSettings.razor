@@ -58,19 +58,6 @@
         <p class="term-stat-hint">Alerts land in the bell. Hours are local; the same hour twice means any time. @(_notifications ?? "They also show as desktop notifications if you allow them.")</p>
     </ChildContent>
 </TerminalPanel>
-<TerminalPanel Title="Weekly email" Test="settings-email" Flush="true">
-    <ChildContent>
-        <SettingsBody Profile="@Profile" Missing="@ProfileMissing" Message="@ProfileMessage" Context="profile">
-            <div class="settings-list">
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(profile.DigestEmail ? "true" : "false")" Click="ToggleDigestEmailAsync"
-                        Disabled="@(Saving || !profile.DigestEmailAvailable)" data-test="digest-toggle">
-                    <span>Weekly email <i>@(profile.DigestEmailAvailable ? (profile.DigestEmail ? $"Mondays, to {profile.Email}" : "the week in review, Monday mornings") : "this server cannot send email; the week is in the Journal")</i></span>
-                    <b>@(profile.DigestEmail ? "ON" : "OFF")</b>
-                </RadzenButton>
-            </div>
-        </SettingsBody>
-    </ChildContent>
-</TerminalPanel>
 
 @code {
     private List<WatchRule> _rules = [];
@@ -88,14 +75,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var profile = LoadProfileAsync();
         _rules = await WatchRules.LoadAsync(JS);
-        await profile;
     }
-
-    private Task ToggleDigestEmailAsync() =>
-        SaveProfileAsync(p => new() { RetentionDays = p.RetentionDays, Place = p.Place, DigestEmail = !p.DigestEmail },
-            Profile?.DigestEmail == true ? "The weekly email is off." : "The weekly email is on.");
 
     private async Task DraftRuleAsync()
     {

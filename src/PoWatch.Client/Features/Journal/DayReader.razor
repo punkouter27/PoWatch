@@ -30,34 +30,6 @@
                 <PostureCell Presence="@_presence" />
             </div>
         }
-        @if (WeatherOn(Day) is { } weather)
-        {
-            <p class="history-weather" data-test="history-weather" title="Weather at @Weather!.Place?.Name">@DisplayText.Weather(weather)</p>
-        }
-
-        @* The day's week against the week before: one row of numbers and the sentence. *@
-        <details class="reader-more history-week" data-test="history-week">
-            <summary>The week · @WeekStart(Day).ToString("d MMM", CultureInfo.CurrentCulture) – @WeekStart(Day).AddDays(6).ToString("d MMM", CultureInfo.CurrentCulture) vs the week before</summary>
-            @if (_week is null)
-            {
-                <Skeleton Heights="@([0])" Span="term-span-4 history-skel-week" />
-            }
-            else
-            {
-                <div class="term-stats history-week-stats">
-                    <StatCell Label="Occupancy" Value="@_week.ThisWeek.Occupancy.ToString("0%", CultureInfo.InvariantCulture)" Hint="@Change(_week.ThisWeek.Occupancy, _week.LastWeek.Occupancy)" Test="week-occupancy" />
-                    <StatCell Label="Observed" Value="@DisplayText.Duration(_week.ThisWeek.SecondsObserved)" Hint="@($"was {DisplayText.Duration(_week.LastWeek.SecondsObserved)}")" />
-                    <StatCell Label="Visits" Value="@_week.ThisWeek.Visits.ToString(CultureInfo.InvariantCulture)" Hint="@($"was {_week.LastWeek.Visits}")" />
-                    <StatCell Label="Busiest day" Value="@(_week.ThisWeek.BusiestDay?.ToString("ddd", CultureInfo.CurrentCulture) ?? "—")"
-                              Hint="@(_week.ThisWeek.BusiestDay is null ? null : _week.ThisWeek.BusiestOccupancy.ToString("0% occupied", CultureInfo.InvariantCulture))" />
-                </div>
-                @if (_week.Headline is { } headline)
-                {
-                    <p class="history-week-headline" data-test="week-headline" title="Written by the server's AI model from the numbers below">✦ @headline</p>
-                }
-                <p class="history-week-summary" data-test="week-summary">@_week.Summary</p>
-            }
-        </details>
 
         @if (_environment is { Words.Count: > 0 } captions)
         {
@@ -96,8 +68,6 @@
     /// <summary>The minute to open the replay on (Unix ms), from a caption search.</summary>
     [Parameter] public long? At { get; set; }
 
-    [Parameter] public WeatherYearDto? Weather { get; set; }
-
     private DateOnly? _shown;
     private bool _loaded;
     private bool _rewriting;
@@ -105,20 +75,6 @@
     private RecapDto? _recap;
     private EnvironmentStatsDto? _environment;
     private IReadOnlyList<SessionDto> _sessions = [];
-    private WeekDigestDto? _week;
-    private DateOnly? _weekShown;
-
-    private WeatherDayDto? WeatherOn(DateOnly day) => Weather?.Days.FirstOrDefault(d => d.Date == day);
-
-    private static DateOnly WeekStart(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
-
-    /// <summary>"+6 pts on the week before", or "no week before" when there is nothing to compare with.</summary>
-    private string Change(double now, double before)
-    {
-        if (_week is not { LastWeek.SecondsObserved: > 0 }) return "no week before";
-        var points = Math.Round((now - before) * 100);
-        return points == 0 ? "same as the week before" : $"{(points > 0 ? "+" : "−")}{Math.Abs(points)} pts on the week before";
-    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -131,8 +87,6 @@
     {
         var day = Day;
         _loaded = false;
-        if (_weekShown != WeekStart(day)) (_week, _weekShown) = (null, WeekStart(day));
-        var week = _week is null ? Api.GetWeekDigestAsync(day) : Task.FromResult<WeekDigestDto?>(_week);
         var start = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue));
         var query = StatsQuery.ForDay(day);
         var presence = Api.GetPresenceAsync(query);
@@ -140,10 +94,10 @@
         var sessions = Api.ListSessionsBetweenAsync(start, start.AddDays(1));
         // The template recap answers at once; a model's rewording replaces it when (if) it arrives.
         var recap = Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: false);
-        await Task.WhenAll(presence, environment, sessions, recap, week);
+        await Task.WhenAll(presence, environment, sessions, recap);
         if (day != Day) return; // A newer ◀/▶ press owns the reader now.
 
-        (_presence, _environment, _recap, _sessions, _week) = (presence.Result, environment.Result, recap.Result, sessions.Result, week.Result);
+        (_presence, _environment, _recap, _sessions) = (presence.Result, environment.Result, recap.Result, sessions.Result);
         _loaded = true;
         StateHasChanged();
 

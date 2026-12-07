@@ -1,5 +1,4 @@
 using PoWatch.Application.Features.Data;
-using PoWatch.Application.Features.Digest;
 
 namespace PoWatch.Api.Hosting;
 
@@ -53,19 +52,4 @@ internal sealed class RetentionJob(IServiceScopeFactory scopes, TimeProvider tim
 
     protected override Task RunAsync(IServiceProvider services, CancellationToken cancellationToken) =>
         services.GetRequiredService<RetentionService>().PruneAllAsync(cancellationToken);
-}
-
-/// <summary>Mails last week's digest from Monday 08:00 local to everyone who turned the weekly email on.</summary>
-internal sealed class DigestJob(IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider time, ILogger<DigestJob> logger) : PeriodicJob(scopes, time, logger)
-{
-    protected override TimeSpan FirstRunAfter => TimeSpan.FromMinutes(3);
-
-    protected override TimeSpan Every => TimeSpan.FromHours(1);
-
-    protected override Task RunAsync(IServiceProvider services, CancellationToken cancellationToken)
-    {
-        // The email links back to History when the public address is known (Digest:AppUrl).
-        var appUrl = Uri.TryCreate(configuration["Digest:AppUrl"], UriKind.Absolute, out var url) ? url : null;
-        return services.GetRequiredService<DigestMailer>().SendDueAsync(appUrl, cancellationToken);
-    }
 }

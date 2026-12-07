@@ -27,4 +27,8 @@
     <ProjectReference Include="..\..\src\PoWatch.Shared\PoWatch.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

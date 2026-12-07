@@ -10,7 +10,7 @@
   const MAX = 20000;           // about a month of captions; past it the oldest go
   const MIN_SCORE = 0.3;       // MiniLM cosine below this is unrelated text
   const CHUNK = 32;            // texts per embedding call
-  const call = window.powatchWorkerRpc('embed-worker.js');
+  const call = window.powatchWorkerRpc('sensing/inference-worker.js');
   let _puts = 0;
 
   const { run } = window.powatchIdb.store('powatch-captions', 'captions',

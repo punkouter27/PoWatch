@@ -44,15 +44,12 @@
   <ItemGroup>
     <PackageVersion Include="Azure.Data.Tables" Version="12.13.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.1" />
-    <!-- Weekly digest email; only used when Digest:Email is configured -->
-    <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
   </ItemGroup>
   <!-- Observability -->
   <ItemGroup>
     <!-- Brings the console sink (stdout, which App Service's log stream reads) and the file sink
          (Development only, see TelemetrySetup); neither needs its own reference. -->
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
-    <PackageVersion Include="Serilog.Sinks.ApplicationInsights" Version="4.1.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />

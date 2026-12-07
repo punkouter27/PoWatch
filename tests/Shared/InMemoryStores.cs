@@ -32,7 +32,6 @@ public sealed class InMemoryStorageState
     public ConcurrentDictionary<(string UserId, string PersonId, DateOnly Day), PersonDay> PersonDays { get; } = new();
     public ConcurrentDictionary<string, UserProfile> Profiles { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, LiveLayout> Layouts { get; } = new(StringComparer.Ordinal);
-    public ConcurrentDictionary<string, RecapShare> Shares { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<(string UserId, Guid SessionId, int Index), StoryChapter> Chapters { get; } = new();
     public ConcurrentDictionary<(string UserId, Guid SessionId), SessionStory> Stories { get; } = new();
     public Lock RollupLock { get; } = new();
@@ -111,7 +110,7 @@ public sealed class InMemorySensingLog(InMemoryStorageState state) : ISensingLog
             state.Ticks[(userId, localDay, SensingKeys.TickRowKey(tick))] = tick;
         foreach (var sceneEvent in events)
         {
-            var rowKey = $"{StatsEntityMapper.Ticks(sceneEvent.AtUtc)}-{sceneEvent.StableId():N}";
+            var rowKey = $"{sceneEvent.AtUtc.UtcTicks:D19}-{sceneEvent.StableId():N}";
             state.Events[(userId, localDay, rowKey)] = sceneEvent;
         }
         return Task.CompletedTask;
@@ -200,9 +199,16 @@ public sealed class InMemorySnapshotStore(InMemoryStorageState state, IInMemoryB
 {
     private Uri BaseUri => uriProvider?.BaseUri ?? new Uri("http://127.0.0.1/");
 
+    internal static string Prefix(string userId) => $"{Uri.EscapeDataString(userId)}/";
+
+    internal static bool IsOwnedBy(string userId, string path) =>
+        !string.IsNullOrWhiteSpace(path)
+        && !path.Contains("..", StringComparison.Ordinal)
+        && path.StartsWith(Prefix(userId), StringComparison.Ordinal);
+
     public Task<SnapshotUpload?> CreateUploadAsync(string userId, DateOnly localDay, CancellationToken cancellationToken)
     {
-        var prefix = $"{AzureSnapshotStore.Prefix(userId)}{localDay.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}/";
+        var prefix = $"{Prefix(userId)}{localDay.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}/";
         var count = state.Blobs.Keys.Count(k => k.StartsWith(prefix, StringComparison.Ordinal));
         if (count >= ISnapshotStore.DailyCap)
             return Task.FromResult<SnapshotUpload?>(null);
@@ -213,11 +219,11 @@ public sealed class InMemorySnapshotStore(InMemoryStorageState state, IInMemoryB
     }
 
     public Task<Uri?> CreateReadUrlAsync(string userId, string path, CancellationToken cancellationToken) =>
-        Task.FromResult(AzureSnapshotStore.IsOwnedBy(userId, path) ? new Uri(BaseUri, path) : null);
+        Task.FromResult(IsOwnedBy(userId, path) ? new Uri(BaseUri, path) : null);
 
     public Task<int> PruneBeforeAsync(string userId, DateOnly firstKeptDay, CancellationToken cancellationToken)
     {
-        var prefix = AzureSnapshotStore.Prefix(userId);
+        var prefix = Prefix(userId);
         var bound = firstKeptDay.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var removed = 0;
         foreach (var key in state.Blobs.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
@@ -347,32 +353,6 @@ public sealed class InMemoryProfileStore(InMemoryStorageState state) : IProfileS
     }
 }
 
-public sealed class InMemoryShareStore(InMemoryStorageState state) : IShareStore
-{
-    public Task AddAsync(RecapShare share, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(share);
-        state.Shares[share.Token] = share;
-        return Task.CompletedTask;
-    }
-
-    public Task<RecapShare?> GetAsync(string token, CancellationToken cancellationToken) =>
-        Task.FromResult(state.Shares.TryGetValue(token, out var share) ? share : null);
-
-    public Task<IReadOnlyList<RecapShare>> ListAsync(string userId, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<RecapShare> list = [.. state.Shares.Values.Where(s => string.Equals(s.UserId, userId, StringComparison.Ordinal))];
-        return Task.FromResult(list);
-    }
-
-    public Task<bool> DeleteAsync(string userId, string token, CancellationToken cancellationToken)
-    {
-        if (!state.Shares.TryGetValue(token, out var share) || !string.Equals(share.UserId, userId, StringComparison.Ordinal))
-            return Task.FromResult(false);
-        return Task.FromResult(state.Shares.TryRemove(token, out _));
-    }
-}
-
 public sealed class InMemoryStoryStore(InMemoryStorageState state) : IStoryStore
 {
     public Task<IReadOnlyList<StoryChapter>> ListChaptersAsync(string userId, Guid sessionId, CancellationToken cancellationToken)
@@ -424,14 +404,12 @@ public sealed class InMemoryUserDataStore(InMemoryStorageState state) : IUserDat
             state.PersonDays.TryRemove(key, out _);
         state.Profiles.TryRemove(userId, out _);
         state.Layouts.TryRemove(userId, out _);
-        foreach (var kv in state.Shares.Where(kv => string.Equals(kv.Value.UserId, userId, StringComparison.Ordinal)).ToList())
-            state.Shares.TryRemove(kv.Key, out _);
         foreach (var key in state.Chapters.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.Chapters.TryRemove(key, out _);
         foreach (var key in state.Stories.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.Stories.TryRemove(key, out _);
 
-        var prefix = AzureSnapshotStore.Prefix(userId);
+        var prefix = InMemorySnapshotStore.Prefix(userId);
         foreach (var key in state.Blobs.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
             state.Blobs.TryRemove(key, out _);
         return Task.CompletedTask;

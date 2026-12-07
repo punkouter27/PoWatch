@@ -95,6 +95,7 @@ internal sealed class LocalUiApplicationFactory : WebApplicationFactory<Program>
             ["AiProvider:Provider"] = "Template",
             ["ApplicationInsights:ConnectionString"] = ""
         }));
+        builder.ConfigureServices(services => PoWatch.Tests.Shared.TestStorageExtensions.AddPoWatchInMemoryTestStorage(services));
     }
 }
 

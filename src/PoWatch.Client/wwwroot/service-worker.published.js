@@ -17,12 +17,11 @@ self.addEventListener('fetch', event => {
 const cacheNamePrefix = 'offline-cache-';
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [/\.dll$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff2?$/, /\.png$/, /\.svg$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.webmanifest$/];
-// Heavy runtimes (~36 MB) and lazy-loaded feature scripts are fetched on first use, not at SW install.
+// Heavy runtimes and lazy-loaded feature scripts are fetched on first use, not at SW install.
 const offlineAssetsExclude = [
     /^service-worker\.js$/,
-    /^lib\/transformers/,
-    /^lib\/mediapipe/,
-    /^js\/(heat-gl|replay|local-ai|tts)\.js$/,
+    /^lib\//,
+    /^js\/(heat-gl|replay|local-ai|cues|timelapse|face-overlay|body-overlay|mocap.*)\.js$/,
 ];
 
 const baseUrl = new URL('/', self.origin);

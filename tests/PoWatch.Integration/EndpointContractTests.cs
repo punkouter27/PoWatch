@@ -102,7 +102,6 @@ public sealed class EndpointContractTests(TestWebApplicationFactory factory)
         Assert.Equal("Off", Assert.Single(report.Checks, c => c.Name == "ollama").Status);
         Assert.Equal("Off", Assert.Single(report.Checks, c => c.Name == "gemini").Status);
         Assert.Equal("Healthy", Assert.Single(report.Checks, c => c.Name == "azure-openai").Status);
-        Assert.Equal("Healthy", Assert.Single(report.Checks, c => c.Name == "weather").Status);
         Assert.All(report.Checks.Where(c => c.Status == "Off"), c => Assert.Equal(0, c.LatencyMs));
         // Off rows never count toward the overall status.
         Assert.Equal("Healthy", report.Status);
@@ -117,14 +116,14 @@ public sealed class EndpointContractTests(TestWebApplicationFactory factory)
     [Fact]
     public async Task A_service_that_fails_its_live_probe_degrades_the_diag_report()
     {
-        await using var failing = new TestWebApplicationFactory { WeatherStatus = HttpStatusCode.InternalServerError };
+        await using var failing = new TestWebApplicationFactory { AzureOpenAiStatus = HttpStatusCode.InternalServerError };
         using var client = failing.CreateClient();
 
         var report = await client.GetFromJsonAsync<DiagReportDto>("/api/diag", JsonSerializerOptions.Web, cancellationToken: TestContext.Current.CancellationToken);
 
-        var weather = Assert.Single(report!.Checks, c => c.Name == "weather");
-        Assert.Equal("Degraded", weather.Status);
-        Assert.Contains("500", weather.Problem);
+        var openAi = Assert.Single(report!.Checks, c => c.Name == "azure-openai");
+        Assert.Equal("Degraded", openAi.Status);
+        Assert.Contains("500", openAi.Problem);
         Assert.Equal("Degraded", report.Status);
     }
 

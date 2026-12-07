@@ -12,6 +12,7 @@ public sealed partial class SensingSession
     public const string FacesKey = "powatch:faces";
     public const string SitNudgeKey = "powatch:sit-nudge";
     public const string SaveDeskHistoryKey = "powatch:save-desk-history";
+    public const string MocapKey = "powatch:mocap";
 
     /// <summary>The observation preset matching the current switches, or <see cref="ObservationPresets.CustomId"/>.</summary>
     public string ActivePreset => ObservationPresets.Match(Captions, Listening, ReadPosture, ReadFaces, SitNudgeMinutes);
@@ -25,14 +26,16 @@ public sealed partial class SensingSession
         var faces = Stored(FacesKey);
         var deskHistory = Stored(SaveDeskHistoryKey);
         var sitNudge = Stored(SitNudgeKey);
+        var mocap = Stored(MocapKey);
         var captionModel = Stored(CaptionModels.Key);
-        await Task.WhenAll(captions, listening, posture, faces, deskHistory, sitNudge, captionModel);
+        await Task.WhenAll(captions, listening, posture, faces, deskHistory, sitNudge, mocap, captionModel);
 
         if (await captions == "off") Captions = false;
         if (await listening == "off") Listening = false;
         if (await posture == "off") ReadPosture = false;
         if (await faces == "off") ReadFaces = false;
         if (await deskHistory == "on") SaveDeskHistory = true;
+        if (await mocap == "on") FullBodyCapture = true;
         if (int.TryParse(await sitNudge, CultureInfo.InvariantCulture, out var nudge)) SitNudgeMinutes = nudge;
         CaptionModel = CaptionModels.Normalize(await captionModel);
     }
@@ -70,6 +73,13 @@ public sealed partial class SensingSession
     {
         SaveDeskHistory = on;
         return Store(SaveDeskHistoryKey, on ? "on" : "off");
+    }
+
+    /// <summary>Turns full-body capture on or off for this browser.</summary>
+    public Task SetFullBodyCaptureAsync(bool on)
+    {
+        FullBodyCapture = on;
+        return Store(MocapKey, on ? "on" : "off");
     }
 
     /// <summary>Sets how long a sit lasts before the nudge (minutes, 0 for never) for this browser.</summary>

@@ -6,9 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using PoWatch.Application.Contracts;
 using PoWatch.Application.Features.Data;
-using PoWatch.Application.Features.Digest;
 using PoWatch.Application.Features.Recaps;
-using PoWatch.Application.Features.Weather;
 using PoWatch.Domain.Models;
 using PoWatch.Domain.Services;
 using PoWatch.Shared.Models;
@@ -66,28 +64,17 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
         using var client = ClientFor($"profile-{Guid.NewGuid():N}");
         var empty = await client.GetFromJsonAsync<ProfileDto>("/api/profile", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Null(empty!.RetentionDays);
-        Assert.False(empty.DigestEmailAvailable);
 
         var saved = await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto
         {
             RetentionDays = 90,
-            Place = new PlaceDto { Name = "Boston", Latitude = 42.36, Longitude = -71.06, TimeZoneId = "America/New_York" },
             TimeZoneId = "America/New_York"
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var profile = await client.GetFromJsonAsync<ProfileDto>("/api/profile", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(90, profile!.RetentionDays);
-        Assert.Equal("Boston", profile.Place!.Name);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { RetentionDays = 12 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { Place = new PlaceDto { Name = "Nowhere", Latitude = 120 } }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-        // The Test host has no email sender, so the weekly email cannot be switched on.
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/profile", new UpdateProfileDto { DigestEmail = true }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-
-        // Without a place there is no weather, and no call goes out to get it.
-        using var weatherless = ClientFor($"weatherless-{Guid.NewGuid():N}");
-        var noPlace = await weatherless.GetFromJsonAsync<WeatherYearDto>("/api/weather/year?tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Empty(noPlace!.Days);
     }
 
     [Fact]
@@ -220,54 +207,6 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
     }
 
     [Fact]
-    public async Task A_shared_recap_reads_without_signing_in_until_it_is_taken_down()
-    {
-        var owner = $"sharer-{Guid.NewGuid():N}";
-        using var client = ClientFor(owner);
-        await ObserveAsync(client);
-
-        var created = await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, TimeZoneId = "UTC", Days = 7 }, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var share = (await created.Content.ReadFromJsonAsync<ShareDto>(cancellationToken: TestContext.Current.CancellationToken))!;
-        Assert.Equal($"s/{share.Token}", share.Path);
-        Assert.Contains(await client.GetFromJsonAsync<List<ShareDto>>("/api/shares", cancellationToken: TestContext.Current.CancellationToken) ?? [], s => s.Token == share.Token);
-
-        using var anyone = factory.CreateClient();
-        var page = await anyone.GetAsync($"/{share.Path}", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-        var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("SHARED DAY RECAP", html, StringComparison.Ordinal);
-        Assert.Contains("og:image", html, StringComparison.Ordinal);
-        Assert.Contains("default-src 'none'", page.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
-        Assert.Equal("no-store", page.Headers.CacheControl!.ToString());
-        Assert.Contains("noindex", page.Headers.GetValues("X-Robots-Tag").Single(), StringComparison.Ordinal);
-
-        // QuestPDF ships no win-arm64 native library; there the card is an explained 503, as the PDF is.
-        var card = await anyone.GetAsync($"/{share.Path}/card.png", TestContext.Current.CancellationToken);
-        if (card.StatusCode != HttpStatusCode.ServiceUnavailable)
-        {
-            Assert.Equal(HttpStatusCode.OK, card.StatusCode);
-            Assert.Equal("image/png", card.Content.Headers.ContentType!.MediaType);
-        }
-
-        // Only the owner can take it down; then it is gone for everyone.
-        using var stranger = ClientFor($"stranger-{Guid.NewGuid():N}");
-        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"/api/shares/{share.Token}", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/shares/{share.Token}", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/{share.Path}", TestContext.Current.CancellationToken)).StatusCode);
-
-        // Deleting everything takes the owner's links down too.
-        var second = (await (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, TimeZoneId = "UTC", Days = 1 }, cancellationToken: TestContext.Current.CancellationToken))
-            .Content.ReadFromJsonAsync<ShareDto>(cancellationToken: TestContext.Current.CancellationToken))!;
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/api/data", TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anyone.GetAsync($"/{second.Path}", TestContext.Current.CancellationToken)).StatusCode);
-
-        // A day with nothing in it has no recap to share, and lifetimes are only the offered ones.
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc.AddDays(-3), TimeZoneId = "UTC", Days = 7 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/shares", new CreateShareDto { Day = TodayUtc, Days = 365 }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-    }
-
-    [Fact]
     public async Task The_replay_has_each_observed_minute_with_its_grid_and_the_days_events()
     {
         var user = $"replay-{Guid.NewGuid():N}";
@@ -308,45 +247,6 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
             (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = new string('a', RuleDraftRequestDto.MaxLength + 1) }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = "a dog at night" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ask", new { Question = "When is it busiest?" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-
-        // The digest still answers, from the template alone.
-        await ObserveAsync(client);
-        var week = await client.GetFromJsonAsync<WeekDigestDto>("/api/digest/week?tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.False(string.IsNullOrEmpty(week!.Summary));
-        Assert.Null(week.Headline);
-    }
-
-    [Fact]
-    public async Task Weather_comes_from_the_chosen_place_and_the_weekly_email_goes_once()
-    {
-        var user = $"weekly-{Guid.NewGuid():N}";
-        using var scope = factory.Services.CreateScope();
-        var services = scope.ServiceProvider;
-        var profiles = services.GetRequiredService<IProfileStore>();
-        var rollups = services.GetRequiredService<IRollupStore>();
-        var place = new Place("Testville", 10, 20, "UTC");
-        await profiles.UpsertAsync(new UserProfile { UserId = user, TimeZoneId = "UTC", Place = place, DigestEmail = true, Email = "someone@example.com" }, CancellationToken.None);
-
-        var weather = await new WeatherService(profiles, rollups, new FakeWeather(), TimeProvider.System).YearAsync(user, "UTC", CancellationToken.None);
-        Assert.Equal("Testville", weather.Place!.Name);
-        Assert.Equal(3, weather.Days.Count);
-        Assert.Equal("Rain", weather.Days[0].Summary);
-        Assert.Null(weather.Insight); // nothing observed yet
-
-        // Monday 09:00 UTC: last week (Mon 12 Oct) had a day observed, so its digest is due.
-        var monday = new FixedTime(new DateTimeOffset(2026, 10, 19, 9, 0, 0, TimeSpan.Zero));
-        var tick = new Tick { SessionId = Guid.NewGuid(), StartUtc = new DateTimeOffset(2026, 10, 14, 12, 0, 0, TimeSpan.Zero), PixelSamples = 4 };
-        await rollups.MergeAsync(user, RollupGrain.Day, new DateTimeOffset(2026, 10, 14, 0, 0, 0, TimeSpan.Zero), Rollup.FromTick(tick), CancellationToken.None);
-
-        var mail = new FakeMail();
-        var mailer = new DigestMailer(profiles, new DigestService(rollups, services.GetRequiredService<IRegularStore>()), mail, monday, NullLogger<DigestMailer>.Instance);
-        await mailer.SendDueAsync(new Uri("https://powatch.example/"), CancellationToken.None);
-        await mailer.SendDueAsync(new Uri("https://powatch.example/"), CancellationToken.None);
-
-        var sent = Assert.Single(mail.Sent, m => m.To == "someone@example.com");
-        Assert.Contains("12 October", sent.Subject, StringComparison.Ordinal);
-        Assert.Contains("https://powatch.example/stories?view=week", sent.Html, StringComparison.Ordinal);
-        Assert.Equal(new DateOnly(2026, 10, 12), (await profiles.GetAsync(user, CancellationToken.None))!.LastDigestWeek);
     }
 
     [Fact]
@@ -386,32 +286,5 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
         Assert.Equal("month", monthWrapped!.Kind);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/wrapped?kind=decade", TestContext.Current.CancellationToken)).StatusCode);
-    }
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private sealed class FakeWeather : IWeatherSource
-    {
-        public Task<IReadOnlyList<DailyWeather>> GetDailyAsync(Place place, DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<DailyWeather>>([.. Enumerable.Range(0, 3).Select(i => new DailyWeather(to.AddDays(i - 2), 63, 12, 4, 6, null, null))]);
-
-        public Task<IReadOnlyList<(Place Place, string? Detail)>> SearchAsync(string name, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<(Place, string?)>>([]);
-    }
-
-    private sealed class FakeMail : IDigestSender
-    {
-        public List<(string To, string Subject, string Html)> Sent { get; } = [];
-
-        public bool IsEnabled => true;
-
-        public Task SendAsync(string to, string subject, string html, string text, CancellationToken cancellationToken)
-        {
-            Sent.Add((to, subject, html));
-            return Task.CompletedTask;
-        }
     }
 }

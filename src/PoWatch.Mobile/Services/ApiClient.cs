@@ -78,8 +78,6 @@ public sealed class ApiClient(HttpClient http, MobileConfig config)
     public async Task<IReadOnlyList<MomentDto>> GetMomentsAsync(Guid sessionId) =>
         await ReadAsync(ct => http.GetAsync(U($"api/sessions/{sessionId}/moments"), ct), Json.ListMomentDto) ?? [];
 
-    public Task<WeekDigestDto?> GetWeekDigestAsync(DateOnly day) => ReadAsync(ct => http.GetAsync(U($"api/digest/week?date={Day(day)}&tz={Tz}"), ct), Json.WeekDigestDto);
-
     public Task<PresenceStatsDto?> GetPresenceAsync(string range, Guid? sessionId = null, DateOnly? date = null) => StatsAsync("presence", range, sessionId, date, Json.PresenceStatsDto);
 
     public Task<ObjectStatsDto?> GetObjectsAsync(string range, Guid? sessionId = null, DateOnly? date = null) => StatsAsync("objects", range, sessionId, date, Json.ObjectStatsDto);
@@ -100,19 +98,9 @@ public sealed class ApiClient(HttpClient http, MobileConfig config)
 
     public Task<ProfileDto?> UpdateProfileAsync(UpdateProfileDto update) => ReadAsync(ct => http.PutAsJsonAsync(U("api/profile"), update, Json.UpdateProfileDto, ct), Json.ProfileDto);
 
-    public async Task<IReadOnlyList<PlaceDto>> SearchPlacesAsync(string name) =>
-        await ReadAsync(ct => http.GetAsync(U($"api/places?q={Uri.EscapeDataString(name)}"), ct), Json.ListPlaceDto) ?? [];
-
     public Task<AiModelsDto?> GetAiModelsAsync() => ReadAsync(ct => http.GetAsync(U("api/ai/models"), ct), Json.AiModelsDto);
 
     public Task<AiModelsDto?> SelectAiModelAsync(string id) => ReadAsync(ct => http.PutAsJsonAsync(U("api/ai/models"), new SelectAiModelDto(id), Json.SelectAiModelDto, ct), Json.AiModelsDto);
-
-    public Task<ShareDto?> CreateShareAsync(DateOnly day, int days) =>
-        ReadAsync(ct => http.PostAsJsonAsync(U("api/shares"), new CreateShareDto { Day = day, Days = days, TimeZoneId = TimeZoneInfo.Local.Id }, Json.CreateShareDto, ct), Json.ShareDto);
-
-    public Task<List<ShareDto>?> ListSharesAsync() => ReadAsync(ct => http.GetAsync(U("api/shares"), ct), Json.ListShareDto);
-
-    public Task<bool> RevokeShareAsync(string token) => SendAsync(ct => http.DeleteAsync(U($"api/shares/{Uri.EscapeDataString(token)}"), ct));
 
     public Task<bool> DeleteMyDataAsync() => SendAsync(ct => http.DeleteAsync(U("api/data"), ct));
 

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using Microsoft.AspNetCore.Components;
 using PoWatch.Shared.Services;
 
 namespace PoWatch.Client.Services;
@@ -21,6 +22,13 @@ public sealed partial class SensingSession
     {
         Bodies = new BodyReadings();
         s_bodies = this;
+    }
+
+    /// <summary>Starts the body overlay mid-session, capture mode first, so it loads the right model once.</summary>
+    private async Task StartBodiesAsync(ElementReference video)
+    {
+        await js.TryInvokeVoidAsync("powatchBodies.setCapture", FullBodyCapture);
+        await js.TryInvokeVoidAsync("powatchBodies.start", video);
     }
 
     private void StopBodies()

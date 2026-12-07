@@ -30,4 +30,8 @@
     <ProjectReference Include="..\..\src\PoWatch.Api\PoWatch.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

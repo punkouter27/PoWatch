@@ -1,5 +1,4 @@
 @using System.Security.Claims
-@using PoWatch.Shared.Services
 @implements IDisposable
 @inject SensingSession Sensing
 @inject PoWatchApiClient Api
@@ -8,10 +7,8 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
-@* The page shell header (AGENTS.md, Page shell): the app name upper-left, the signed-in email (or
-   the Sign in button) upper-right, on every page signed in and out. Bare (MainLayout signed out:
-   sign-in, /diag, not-found) keeps just those; the full header consolidates the section keys,
-   session label, recording controls, system health, AI models, Live panels menu, bell, and outbox. *@
+@* The page shell header (AGENTS.md): app name upper-left, email/Sign in upper-right.
+   Full header keeps only nav links, session label, recording pill, notifications bell, outbox, and account menu. *@
 <header class="term-header po-header" data-test="term-header">
     <a class="term-brand po-header__title" href="/" data-test="header-title">PoWatch</a>
 
@@ -31,49 +28,8 @@
     {
         <SessionControls />
 
-        <a href="diag" class="term-button session-health" data-test="session-health" title="System status and diagnostics">
-            @HealthLabel
-        </a>
-
-        <AiSelectors />
-
-        @if (LiveHeader.IsLiveActive)
-        {
-            <details class="export-menu panels-menu" data-test="panels-menu">
-                @* "Layout", with a count only when something is hidden: 9/9 every day said nothing. *@
-                <summary class="term-button" title="@($"Show, hide and reorder the panels ({LiveHeader.VisiblePanels.Count} of {LivePanels.All.Count} shown)")">
-                    <span aria-hidden="true">⊞ </span><span class="panels-menu-label">Layout</span>@(LiveHeader.VisiblePanels.Count < LivePanels.All.Count ? $" {LiveHeader.VisiblePanels.Count}/{LivePanels.All.Count}" : null) ▾
-                </summary>
-                <div class="export-menu-items panels-menu-items">
-                    <div class="panels-menu-all">
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Disabled="@(LiveHeader.Hidden.Count == 0)" Click="ShowAllPanelsAsync" data-test="panels-show-all">Show all</RadzenButton>
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Disabled="@(LiveHeader.VisiblePanels.Count == 0)" Click="HideAllPanelsAsync" data-test="panels-hide-all">Hide all</RadzenButton>
-                    </div>
-                    @foreach (var id in LiveHeader.Order)
-                    {
-                        var shown = !LiveHeader.Hidden.Contains(id);
-                        <div @key="id" class="panels-menu-row">
-                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(shown ? "true" : "false")"
-                                          Click="() => SetPanelHiddenAsync(id, shown)" data-test="@($"panel-toggle-{id}")">
-                                <span>@LivePanels.Title(id)</span><b>@(shown ? "ON" : "OFF")</b>
-                            </RadzenButton>
-                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-icon-button" Disabled="@(LiveHeader.Order[0] == id)" title="Move earlier" aria-label="@($"Move {LivePanels.Title(id)} earlier")"
-                                          Click="() => StepPanelAsync(id, -1)" data-test="@($"panel-up-{id}")">↑</RadzenButton>
-                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-icon-button" Disabled="@(LiveHeader.Order[^1] == id)" title="Move later" aria-label="@($"Move {LivePanels.Title(id)} later")"
-                                          Click="() => StepPanelAsync(id, 1)" data-test="@($"panel-down-{id}")">↓</RadzenButton>
-                        </div>
-                    }
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Disabled="@LiveHeader.IsDefaultLayout" Click="ResetPanelsAsync" data-test="panels-reset">
-                        <span>Reset <i>every panel, in the original order</i></span><b>↺</b>
-                    </RadzenButton>
-                </div>
-            </details>
-        }
-
         <Tray />
 
-        @* Unsent batches are invisible everywhere else: this is the one place that says the outbox has
-           work, with a way to push it now (a chip, not a dialog — the queued ticks are not an error). *@
         @if (Sensing.Live.PendingBatches > 0)
         {
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-outbox" Click="FlushOutboxAsync" data-test="outbox-chip"
@@ -90,14 +46,11 @@
         }
     }
 
-    @* The sign-in page shows the title only: its one action is the card's button. Signed out, the
-       actions are just Sign in. *@
     @if (!OnSignInPage)
     {
         <div class="po-header__actions">
             <AuthorizeView>
                 <Authorized Context="auth">
-                    @* Account menu on the email (no settings gear): gives touch and desktop users one-tap access to Settings, System status, and Sign out. *@
                     <details class="export-menu" data-test="account-menu">
                         <summary class="po-header__email" title="@EmailOf(auth.User)"><span data-test="header-email">@EmailOf(auth.User)</span><span aria-hidden="true">&#160;▾</span></summary>
                         <div class="export-menu-items">
@@ -116,7 +69,6 @@
 
     @if (!Bare)
     {
-        @* Inside the header so it hangs from its bottom edge (terminal-shell.css), like the bell's drawer. *@
         <Drawer Title="Settings" Open="@Drawers.IsOpen(DrawerState.Settings)" OnClose="Drawers.Close" Test="settings-drawer">
             <SettingsPanel Section="@Drawers.Section" />
         </Drawer>
@@ -124,22 +76,13 @@
 </header>
 
 @code {
-    /// <summary>Signed out (MainLayout): the title and Sign in only; no section keys or session controls.</summary>
     [Parameter] public bool Bare { get; set; }
 
     private bool OnSignInPage => new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').Equals("/login", StringComparison.OrdinalIgnoreCase);
 
-    private string HealthLabel =>
-        Sensing.Live.LastError is not null || Sensing.Live.LostTicks > 0 ? "Needs attention"
-        : Sensing.Live.PendingBatches > 0 ? "Saving queued"
-        : Sensing.IsRunning ? (Sensing.Paused ? "Paused" : "Sensing active")
-        : "Status";
-
-    /// <summary>The header shows the email, never a display name; the name is a last resort.</summary>
     internal static string EmailOf(ClaimsPrincipal user) =>
         user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("preferred_username")?.Value ?? user.Identity?.Name ?? "Signed in";
 
-    /// <summary>Send whatever is waiting instead of waiting for the next automatic pass.</summary>
     private Task FlushOutboxAsync() => Sensing.SendOutboxAsync();
 
     private bool _signingOut;
@@ -151,12 +94,6 @@
         _signingOut = true;
         await BffAuthenticationStateProvider.SignOutAsync(Sensing, Api, JS, Navigation);
     }
-
-    private Task ShowAllPanelsAsync() => LiveHeader.OnShowAll?.Invoke() ?? Task.CompletedTask;
-    private Task HideAllPanelsAsync() => LiveHeader.OnHideAll?.Invoke() ?? Task.CompletedTask;
-    private Task SetPanelHiddenAsync(string id, bool hide) => LiveHeader.OnSetHidden?.Invoke(id, hide) ?? Task.CompletedTask;
-    private Task StepPanelAsync(string id, int by) => LiveHeader.OnStep?.Invoke(id, by) ?? Task.CompletedTask;
-    private Task ResetPanelsAsync() => LiveHeader.OnResetLayout?.Invoke() ?? Task.CompletedTask;
 
     protected override void OnInitialized()
     {
@@ -176,7 +113,6 @@
 
     private object? _shown;
 
-    /// <summary>The session changes several times a second; the header only draws these (the clock redraws the uptime).</summary>
     private void OnSensingChanged()
     {
         var now = (Sensing.IsRunning, Sensing.Paused, Sensing.Live.Demo, Sensing.Live.PendingBatches, Sensing.Live.LostTicks, Sensing.Live.LastError);

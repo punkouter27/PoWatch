@@ -59,10 +59,6 @@
                     <HeatGrid Values="@_calendarCells" Columns="53" Rows="7" Label="Daily occupancy over the last year"
                               Selected="@CellFor(Day)" OnCellClick="@(i => Open(DayFor(i)))"
                               CellTitle="@((i, v) => CellLabel(i, v))" />
-                    @if (Weather?.Insight is { } insight)
-                    {
-                        <p class="history-insight" data-test="weather-insight">@insight.Sentence</p>
-                    }
                 </ChildContent>
             </TerminalPanel>
             <PatternsTab Query="@PatternsQuery" InitialPatterns="@Patterns" />
@@ -82,7 +78,6 @@
 
 
     [Parameter] public PatternStatsDto? Patterns { get; set; }
-    [Parameter] public WeatherYearDto? Weather { get; set; }
 
     /// <summary>The day in the reader, if a day is.</summary>
     [Parameter] public DateOnly? Day { get; set; }
@@ -103,8 +98,6 @@
     private IReadOnlyList<SessionDto>? _sessions;
     private List<(DateOnly Day, List<SessionDto> Sessions)> _days = [];
     private PatternStatsDto? _calendarFor;
-    private WeatherYearDto? _weatherFor;
-    private Dictionary<DateOnly, WeatherDayDto> _weatherByDay = [];
     private List<double> _calendarCells = [];
 
     protected override Task OnInitializedAsync() => LoadSessionsAsync();
@@ -112,10 +105,9 @@
     protected override void OnParametersSet()
     {
         // Rebuilt only when a new answer arrives, not on every render of the page.
-        if (!ReferenceEquals(Patterns, _calendarFor) || !ReferenceEquals(Weather, _weatherFor))
+        if (!ReferenceEquals(Patterns, _calendarFor))
         {
-            (_calendarFor, _weatherFor) = (Patterns, Weather);
-            _weatherByDay = Weather?.Days.ToDictionary(d => d.Date) ?? [];
+            _calendarFor = Patterns;
             BuildCalendar();
         }
     }
@@ -159,7 +151,7 @@
     }
 
     private string CellLabel(int index, double value) => DayFor(index) is { } d
-        ? $"{d:ddd dd MMM} · {(value > 0 ? value.ToString("P0", CultureInfo.CurrentCulture) : "no data")}{(_weatherByDay.GetValueOrDefault(d) is { } w ? $" · {w.Summary}" : string.Empty)}"
+        ? $"{d:ddd dd MMM} · {(value > 0 ? value.ToString("P0", CultureInfo.CurrentCulture) : "no data")}"
         : string.Empty;
 
     private void BuildCalendar()

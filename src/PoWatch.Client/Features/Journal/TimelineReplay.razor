@@ -55,6 +55,9 @@
                 <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button term-button--primary" data-replay="play" data-test="replay-play">▶ Play</RadzenButton>
                 <span class="term-stat-hint">@_data.Minutes.Count OBSERVED MINUTES · DRAG, OR ← → A MINUTE · CLICK A LINE TO JUMP</span>
             </div>
+
+            @* Full-body capture this browser kept in the window: green on the track, exported from here. *@
+            <MocapPanel ReplayRoot="_root" From="@_data.Window.FromUtc" To="@_data.Window.ToUtc" Seek="SeekToAsync" />
         }
 
         <h3 class="history-sub">Timeline · @_lines.Count @(_lines.Count == 1 ? "line" : "lines")</h3>
@@ -142,6 +145,11 @@
         _scrubMinute = minute;
         await JS.TryInvokeVoidAsync("powatchReplay.seekMinute", _root, minute);
     }
+
+    /// <summary>Moves the playhead (and the slider) to the minute holding <paramref name="at"/> (Unix ms).</summary>
+    private Task SeekToAsync(long at) =>
+        _data is null ? Task.CompletedTask
+            : OnScrubChanged(Math.Clamp((int)((at - _data.Window.FromUtc.ToUnixTimeMilliseconds()) / 60000), 0, ScrubMax));
 
     private static int InitialScrubMinute(ReplayDayDto? data, long? startAt)
     {

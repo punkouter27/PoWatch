@@ -7,7 +7,7 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 - **UI:** Radzen (`Radzen.Blazor`) with `pw-plain` styling; native media elements only (`<video>`, canvases).
 - **Storage:** Use Azure Table/Blob Storage (`powatchsa2` via `DefaultAzureCredential`) both locally and in Azure — never Azurite. Automated tests use Test-only in-memory storage.
 - **Diagnostics:** `/health/live` (`X-Commit`), `/health`, `/api/diag`, UI `/diag`. Live, cheap, cached probes; off services show `Off` and never affect the banner.
-- **Privacy & People:** Observe-only (no Ask box). Face/body landmarks run on-device; session summaries save for Journal/PDF/JSON, and unique people (`PersonProfile`) save in Azure Table Storage (name, merge, delete on `/people`).
+- **Privacy & People:** Observe-only (no Ask box). Face/body landmarks run on-device; session summaries save for Journal/PDF/JSON, and unique people (`PersonProfile`) save in Azure Table Storage (name, merge, delete on `/people`). Opt-in full-body capture keeps skeleton frames only in the browser (IndexedDB, 7 days), never uploaded.
 - **Never inferred:** No guess at race/ethnicity, trustworthiness, criminality, intelligence, sexual orientation, or health (illness, pregnancy, disability, drinking) from faces anywhere.
 - **CI/CD:** Single workflow `.github/workflows/deploy.yml` (format, Release build, tests, publish, deploy, confirm `X-Commit`). Never test against live `app-powatch-win2` or shared `PoShared` resources.
 

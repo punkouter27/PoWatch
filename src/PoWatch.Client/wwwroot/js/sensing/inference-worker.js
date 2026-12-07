@@ -336,7 +336,15 @@ async function finish(output, prompt, started, emptyStatus) {
 
 // Each request carries a unique `id` so the bridge can match responses to the awaiting Promise.
 self.onmessage = async (e) => {
-  const { id, type, payload } = e.data;
+  const { id, type, payload, texts } = e.data ?? {};
+  if (Array.isArray(texts)) {
+    try {
+      self.postMessage({ id, vectors: (await tryEmbed(texts)) ?? [] });
+    } catch (err) {
+      self.postMessage({ id, type: 'ERROR', message: String(err?.message ?? err) });
+    }
+    return;
+  }
 
   switch (type) {
     case 'RUN_INFERENCE': {

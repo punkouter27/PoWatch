@@ -10,7 +10,6 @@
 @using PoWatch.Shared.Services
 
 <PageTitle>Live · PoWatch</PageTitle>
-@* The page's one h1, for screen readers; the lit section key in the header is its visible title. *@
 <h1 class="visually-hidden">Live</h1>
 
 <div class="dash" data-inference-ms="@L.DetectorLatencyMs.ToString(CultureInfo.InvariantCulture)">
@@ -30,69 +29,38 @@
 
     <AwayCard />
 
-    @{
-        var panels = VisiblePanels;
-    }
     <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null)" @ref="_grid" data-test="live-grid">
-        @foreach (var (id, index) in panels.Select((id, i) => (id, i + 1)))
+        @foreach (var (id, index) in LivePanels.DefaultOrder.Select((id, i) => (id, i + 1)))
         {
             <div @key="id" class="live-slot @(id == LivePanels.Camera && _cameraExpanded ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
-                <CascadingValue Name="PanelTools" Value="@PanelTools(id)">
-                    @switch (id)
-                    {
-                        case LivePanels.Camera:
-                            <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
-                                        SelectedRegularId="@_selectedRegularId" @bind-PrivacyBlur="_privacyBlur" />
-                            break;
-                        case "metrics":
-                            <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
-                            break;
-                        case "inframe":
-                            <InFrame Objects="@_objects" Presence="@_presence" />
-                            break;
-                        case "faces":
-                            <LiveFaces />
-                            break;
-                        case "narration":
-                            <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
-                                <Aside>NEWEST FIRST</Aside>
-                                <ChildContent>
-                                    <LiveNarration SessionId="@_sessionId" SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
-                                </ChildContent>
-                            </TerminalPanel>
-                            break;
-                        case "space":
-                            <LiveSpace Space="@_space" Backdrop="@SpaceBackdrop" />
-                            break;
-                        case "environment":
-                            <LiveEnvironment Query="@_query" OnWordPick="PickWord" />
-                            break;
-                        case "regulars":
-                            <LiveRegulars SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
-                            break;
-                        case "activity":
-                            <LiveActivity Patterns="@_patterns" Presence="@_presence" />
-                            break;
-                    }
-                </CascadingValue>
-            </div>
-        }
-        @if (panels.Count == 0)
-        {
-            <div class="live-all-hidden" data-test="live-all-hidden">
-                <p>Every panel is hidden.</p>
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="ShowAllAsync" data-test="panels-show-all-empty">Show all panels</RadzenButton>
+                @switch (id)
+                {
+                    case LivePanels.Camera:
+                        <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
+                                    @bind-PrivacyBlur="_privacyBlur" />
+                        break;
+                    case "metrics":
+                        <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
+                        break;
+                    case "inframe":
+                        <InFrame Objects="@_objects" Presence="@_presence" />
+                        break;
+                    case "faces":
+                        <LiveFaces />
+                        break;
+                    case "narration":
+                        <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
+                            <Aside>NEWEST FIRST</Aside>
+                            <ChildContent>
+                                <LiveNarration SessionId="@_sessionId" SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
+                            </ChildContent>
+                        </TerminalPanel>
+                        break;
+                    case "space":
+                        <LiveSpace Space="@_space" Backdrop="@SpaceBackdrop" />
+                        break;
+                }
             </div>
         }
     </div>
 </div>
-
-@code {
-    /// <summary>The grip and the hide button each panel's title bar shows (TerminalPanel renders them).</summary>
-    private RenderFragment PanelTools(string id) =>
-        @<span class="panel-tools">
-            <span class="panel-grip" data-grip title="Drag onto another panel to move it there" aria-hidden="true">⠿</span>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain panel-hide" title="@($"Hide {LivePanels.Title(id)}")" aria-label="@($"Hide {LivePanels.Title(id)}")"
-                          Click="() => SetHiddenAsync(id, true)" data-test="@($"panel-hide-{id}")">×</RadzenButton>
-        </span>;
-}

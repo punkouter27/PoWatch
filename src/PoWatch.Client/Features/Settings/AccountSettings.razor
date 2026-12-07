@@ -73,7 +73,7 @@
             if (sure != true) return;
         }
 
-        await SaveProfileAsync(p => new() { RetentionDays = next, Place = p.Place, DigestEmail = p.DigestEmail },
+        await SaveProfileAsync(_ => new() { RetentionDays = next },
             next is null ? "Everything is kept." : $"Raw detail older than {RetentionLabel(next).ToLowerInvariant()} goes within a few hours.");
     }
 
@@ -93,6 +93,8 @@
                 _dataMessage = "Everything was deleted. Starting afresh…";
                 // Voiceprints never reached the server; they go from this browser here.
                 await JS.TryInvokeVoidAsync("localStorage.removeItem", SensingSession.VoicesKey);
+                // So does full-body capture.
+                await JS.TryInvokeAsync<bool>("powatchMocap.clear");
                 StateHasChanged();
                 await Task.Delay(1200);
                 Navigation.NavigateTo("/", forceLoad: true);

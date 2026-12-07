@@ -38,10 +38,10 @@
         }
         else
         {
-            <DayReader Day="@_day" At="@At" Weather="@_weather" />
+            <DayReader Day="@_day" At="@At" />
         }
     </div>
-    <JournalIndex Patterns="@_patterns" Weather="@_weather" Day="@(Id is null && View is null ? _day : null)" SessionId="@Id" View="@View" />
+    <JournalIndex Patterns="@_patterns" Day="@(Id is null && View is null ? _day : null)" SessionId="@Id" View="@View" />
 </div>
 
 @code {
@@ -66,7 +66,6 @@
 
     private DateOnly _day = Today;
     private PatternStatsDto? _patterns;
-    private WeatherYearDto? _weather;
 
     private string? View => ViewParameter is "week" or "month" or "year" ? ViewParameter : null;
 
@@ -78,10 +77,7 @@
         // /journal/2025-01-01 loaded today's day and index first, then the asked-for day.
         if (ParseDay(Day) is { } asked) _day = asked;
 
-        // Loaded once for the page: the calendar's days, and the weather the calendar and the day both show.
-        var weather = Api.GetWeatherYearAsync();
         _patterns = await Api.GetPatternsAsync(StatsQuery.For("today"));
-        _weather = await weather;
     }
 
     protected override void OnParametersSet()

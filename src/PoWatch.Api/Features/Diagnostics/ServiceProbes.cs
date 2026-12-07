@@ -3,7 +3,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Azure;
-using Azure.Communication.Email;
 using Azure.Core;
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
@@ -55,8 +54,6 @@ public sealed class ServiceProbes(
             Run("azure-openai", "Azure OpenAI", "Rewords recaps and stories.", AzureOpenAiAsync, cancellationToken),
             Run("gemini", "Gemini", "A second cloud model for recaps and stories.", GeminiAsync, cancellationToken),
             Run("ollama", "Ollama (local model)", "A free local model for recaps and stories.", OllamaAsync, cancellationToken),
-            Run("weather", "Weather (Open-Meteo)", "Adds the day's weather to the journal.", WeatherAsync, cancellationToken),
-            Run("digest-email", "Digest email", "Sends the weekly digest email.", DigestEmailAsync, cancellationToken),
             Run("telemetry", "Telemetry", "Sends logs and traces to Application Insights.", TelemetryAsync, cancellationToken));
 
     /// <summary>A probe's verdict.</summary>
@@ -242,42 +239,6 @@ public sealed class ServiceProbes(
         }
 
         return Outcome.SwitchedOff("Off (no local model server running on this host)");
-    }
-
-    // ── Open-Meteo: one geocoding lookup (free, no key), the same service the journal's weather uses.
-    private static async Task<Outcome> WeatherAsync(HttpClient http, CancellationToken ct)
-    {
-        using var response = await http.GetAsync($"{OpenMeteoWeatherSource.SearchUrl}?name=London&count=1&format=json", ct);
-        if (!response.IsSuccessStatusCode)
-            return Outcome.Degraded($"Open-Meteo answered {(int)response.StatusCode}, so the journal shows no weather.");
-
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        return json.RootElement.TryGetProperty("results", out var results) && results.GetArrayLength() > 0
-            ? Outcome.Healthy("Looked up a place (live call)")
-            : Outcome.Degraded("Open-Meteo answered without results, so the journal may show no weather.");
-    }
-
-    // ── Azure Communication Services email: reads the status of a send id that does not exist (free).
-    //    ACS checks the key first, so 404 proves the key; 401/403 means it was refused.
-    private async Task<Outcome> DigestEmailAsync(HttpClient http, CancellationToken ct)
-    {
-        if (Setting("Digest:Email:ConnectionString") is not { } connection || Setting("Digest:Email:Sender") is null)
-            return Outcome.SwitchedOff("Off (no email service configured)");
-
-        var operation = new EmailSendOperation(Guid.Empty.ToString(), new EmailClient(connection));
-        try
-        {
-            await operation.UpdateStatusAsync(ct);
-            return Outcome.Healthy("Key accepted (live call)");
-        }
-        catch (RequestFailedException ex) when (ex.Status == 404)
-        {
-            return Outcome.Healthy("Key accepted (live call)");
-        }
-        catch (RequestFailedException ex) when (ex.Status is 401 or 403)
-        {
-            return Outcome.Degraded("The email service refused the app's key, so no digest is sent.");
-        }
     }
 
     // ── Application Insights: an empty batch to the ingestion endpoint (nothing is recorded).

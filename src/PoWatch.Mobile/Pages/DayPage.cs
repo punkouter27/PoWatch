@@ -107,7 +107,6 @@ public sealed class DayPage : ContentPage, IQueryAttributable
         }
 
         _body.Add(Ui.Row(
-            Ui.Secondary("Share link", ShareDayAsync),
             Ui.Secondary("PDF", () => DownloadAndShareAsync(ApiClient.DayPdfPath(_day), "application/pdf", $"powatch-{_day:yyyy-MM-dd}.pdf"))));
     }
 
@@ -132,17 +131,6 @@ public sealed class DayPage : ContentPage, IQueryAttributable
     }
 
     private static string Dur(double? seconds) => seconds is not { } s ? "—" : s < 90 ? $"{s:F0} s" : s < 5400 ? $"{s / 60:F0} min" : $"{s / 3600:F1} h";
-
-    private async Task ShareDayAsync()
-    {
-        if (await _api.CreateShareAsync(_day, 7) is not { } share)
-        {
-            await Ui.Toast("Couldn't create a share link.");
-            return;
-        }
-
-        await Share.Default.RequestAsync(new ShareTextRequest { Title = "PoWatch day", Uri = _api.U(share.Path).ToString(), Text = $"My room on {_day:MMM d} (link expires {share.ExpiresUtc.LocalDateTime:MMM d})" });
-    }
 
     internal async Task DownloadAndShareAsync(string path, string type, string name)
     {

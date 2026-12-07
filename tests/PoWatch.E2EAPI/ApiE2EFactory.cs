@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using PoWatch.Infrastructure.Persistence;
+using PoWatch.Tests.Shared;
 
 namespace PoWatch.E2EAPI;
 
@@ -38,6 +39,10 @@ public sealed class ApiE2EFactory : WebApplicationFactory<Program>
                 var init = services.FirstOrDefault(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(AzureStorageInitializer));
                 if (init is not null) services.Remove(init);
             });
+        }
+        else
+        {
+            builder.ConfigureTestServices(services => services.AddPoWatchInMemoryTestStorage());
         }
     }
 }

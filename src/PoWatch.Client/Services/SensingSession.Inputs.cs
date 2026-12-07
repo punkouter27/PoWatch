@@ -146,13 +146,6 @@ public sealed partial class SensingSession
         var now = time.GetUtcNow();
         Live.RecordDetections(frame, now);
         Live.UpdateRegularPresence(now);
-        foreach (var track in frame.Active.Where(t => CentroidTracker.IsPresence(t.Label)))
-        {
-            var cx = (track.Box.X0 + track.Box.X1) * 0.5;
-            var cy = (track.Box.Y0 + track.Box.Y1) * 0.5;
-            var color = Live.RegularFor(track.TrackId) is { } r ? Live.RegularColor(r.Id) : null;
-            _ = js.TryInvokeVoidAsync("powatchFx.trail", cx, cy, color);
-        }
         foreach (var exited in frame.Exited) Live.ForgetTrack(exited.TrackId);
         foreach (var entered in frame.Entered) Announce(entered);
         Consider(_highlights.OnDetections(frame), atUtc);
@@ -176,12 +169,7 @@ public sealed partial class SensingSession
         if (!CentroidTracker.IsPresence(track.Label)) return;
         var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
         var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
-        // Tracked animal agents get their own procedural formant vocalization; people keep the soft entry blip.
-        var isAnimal = !string.Equals(track.Label, "person", StringComparison.OrdinalIgnoreCase);
-        var cueName = isAnimal ? $"animal:{track.Label.ToLowerInvariant()}" : "enter";
-        Cue(cueName, pan, depth: isAnimal ? 0.25 : 0, energy: energy);
-        // A regular is worth seeing, not just hearing: one small burst where they came in.
-        if (Live.RegularFor(track.TrackId) is not null) _ = js.TryInvokeVoidAsync("powatchFx.burst", pan);
+        Cue("enter", pan, depth: 0, energy: energy);
 
         var now = time.GetLocalNow();
         foreach (var rule in Rules.Where(r => r.Matches(track.Label, now)))
@@ -190,7 +178,6 @@ public sealed partial class SensingSession
             _lastAlert[rule] = now;
             var text = $"{char.ToUpperInvariant(track.Label[0])}{track.Label[1..]} seen at {now:HH:mm}";
             Cue("alert");
-            _ = js.TryInvokeVoidAsync("powatchTts.speak", text);
             _ = js.TryInvokeVoidAsync("powatchCues.notify", text);
             // The hub relays it to every open tab of this user, this one included (the tray lists it).
             _ = api.RaiseAlertAsync(text);
@@ -207,7 +194,6 @@ public sealed partial class SensingSession
 
         var text = $"Sitting for {(int)Math.Round(sat.TotalMinutes)} minutes without a break: time to stand up";
         Cue("alert");
-        _ = js.TryInvokeVoidAsync("powatchTts.speak", text);
         _ = js.TryInvokeVoidAsync("powatchCues.notify", text);
         _ = api.RaiseAlertAsync(text);
     }

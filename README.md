@@ -21,6 +21,24 @@ trustworthiness, criminality or intelligence, sexual orientation, or health (ill
 disability, drinking) from a face, on the device or anywhere else.
 There is no Ask box: the app tells you what happened, it does not answer questions (since 2026-11-23).
 
+**Full-body capture (motion capture for games).** Settings → Recording → *Full-body capture* (needs
+Posture; off by default). While a session runs, the larger MediaPipe pose model follows one person at up
+to ~30 fps; a label over the camera says whether it is capturing or what is out of view (stand back so
+shoulders to feet show). Frames with the whole body in view are kept in this browser only (IndexedDB
+`powatch-mocap`, 7 days, about four hours at most) and never uploaded. In the Journal replay those
+stretches are green along the track; pick a take, trim its start and end (slider, or the playhead's
+minute), preview it, and export:
+
+- **BVH** (centimetres, 30 fps, Mixamo bone names) for Blender, MotionBuilder, Cascadeur, or Unity/Unreal via Blender.
+- **GLB mannequin**: the skeleton with a simple skinned body and the take as an animation.
+- **On my character (.glb)**: a self-contained rigged `.glb` (Mixamo, Unreal, VRM, Blender `upper_arm.L`-style
+  names) gets the take added as the animation "PoWatch mocap"; its rest pose (T or A) and facing are matched.
+  FBX: import the GLB or BVH into Blender and export FBX from there.
+
+One webcam limits it: depth is the weakest axis, fingers are not tracked, and root height comes from the
+feet, so jumps flatten. The maths is `wwwroot/js/mocap-solve.js` and `mocap-glb.js`, tested by
+`node scripts/mocap.test.cjs`.
+
 ### Phone sensor (`src/PoWatch.Mobile`)
 
 A native .NET MAUI app (Android/iOS; not in `PoWatch.slnx`, not built by CI) turns a phone — an old

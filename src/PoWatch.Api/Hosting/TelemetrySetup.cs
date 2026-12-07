@@ -1,10 +1,9 @@
 using System.Globalization;
 using Azure.Monitor.OpenTelemetry.Exporter;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
-using Serilog.Events;
-using Serilog.Sinks.ApplicationInsights.TelemetryConverters;
 
 namespace PoWatch.Api.Hosting;
 
@@ -42,15 +41,8 @@ public static class TelemetrySetup
                 outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss} {Level:u3}] [{UserId}] [{SessionId}] {SourceContext}: {Message:lj}{NewLine}{Exception}");
         }
 
-        // Structured logs — the UserSignedIn record among them — reach App Insights through THIS
-        // sink and only this sink. The AddAzureMonitorTraceExporter() call in AddPoWatchTelemetry
-        // exports OpenTelemetry activities (spans); it never sees an ILogger record, so before this
-        // was wired the traces table stayed empty no matter what the app logged. Serilog also
-        // replaces the default logging providers, which rules out the OTel logging pipeline here.
-        var appInsightsConnectionString = PoPlatform.ResolveAppInsightsConnectionString(ctx.Configuration);
-        cfg.WriteTo.Conditional(
-            _ => !string.IsNullOrWhiteSpace(appInsightsConnectionString),
-            sink => sink.ApplicationInsights(appInsightsConnectionString!, TelemetryConverter.Traces));
+        // Structured logs flow to App Insights via OpenTelemetry (AddAzureMonitorLogExporter below)
+        // because Program.cs passes writeToProviders: true to UseSerilog.
     }
 
     /// <summary>
@@ -92,6 +84,13 @@ public static class TelemetrySetup
                 if (!string.IsNullOrWhiteSpace(aiConnectionString))
                 {
                     tracing.AddAzureMonitorTraceExporter(o => o.ConnectionString = aiConnectionString);
+                }
+            })
+            .WithLogging(logging =>
+            {
+                if (!string.IsNullOrWhiteSpace(aiConnectionString))
+                {
+                    logging.AddAzureMonitorLogExporter(o => o.ConnectionString = aiConnectionString);
                 }
             });
 

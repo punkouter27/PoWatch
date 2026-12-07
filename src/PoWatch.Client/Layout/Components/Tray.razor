@@ -4,9 +4,6 @@
 @implements IDisposable
 @inject SensingSession Sensing
 @inject StatsFeed Feed
-@inject TimeProvider Time
-@inject PoWatchApiClient Api
-@inject IJSRuntime JS
 @inject DrawerState Drawers
 @inject AuthenticationStateProvider Auth
 
@@ -39,21 +36,13 @@
                 </p>
             }
 
-            @if (_week is { } week)
-            {
-                <a class="tray-item tray-item--week" href="@StoryLinks.Period("week", _weekEnd)" @onclick="DismissWeekAsync" data-test="tray-week">
-                    <span class="tray-kicker">● THE WEEK IN REVIEW · OPEN IN JOURNAL →</span>
-                    <b>@week.Summary</b>
-                </a>
-            }
-
             @if (Count == 0)
             {
                 <p class="term-empty">Nothing new.</p>
             }
-            else if (_alerts.Count > 0 || _week is not null)
+            else if (_alerts.Count > 0)
             {
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="Clear" data-test="tray-clear"><span>Clear</span><b>@(_alerts.Count + (_week is null ? 0 : 1))</b></RadzenButton>
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="Clear" data-test="tray-clear"><span>Clear</span><b>@_alerts.Count</b></RadzenButton>
             }
 
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="@(() => Drawers.ShowSettings("alerts"))" data-test="tray-rules-link"><span>Watch rules</span><b>ALERTS →</b></RadzenButton>
@@ -68,13 +57,9 @@
     private string? _lastError;
     private string? _announce;
 
-    private const string WeekSeenKey = "powatch:week-seen";
-    private WeekDigestDto? _week;
-    private DateOnly _weekEnd;
-
     private bool Open => Drawers.IsOpen(DrawerState.Tray);
 
-    private int Count => _alerts.Count + (_week is null ? 0 : 1) + (Sensing.IsRunning && Sensing.Live.LastError is not null ? 1 : 0);
+    private int Count => _alerts.Count + (Sensing.IsRunning && Sensing.Live.LastError is not null ? 1 : 0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -82,33 +67,11 @@
         Feed.Alerted += OnAlerted;
         Drawers.Changed += OnDrawersChanged;
 
-        // Alerts and last week's review are login-only: a signed-out visitor never requests them.
+        // Alerts are login-only: a signed-out visitor never requests them.
         if ((await Auth.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated != true) return;
         await Feed.EnsureConnectedAsync();
         StateHasChanged();
-        await OfferLastWeekAsync();
     }
-
-    /// <summary>Once per browser per week: last week's review, if anything was observed in it.</summary>
-    private async Task OfferLastWeekAsync()
-    {
-        var today = DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
-        var lastWeek = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - 7);
-        if (await JS.TryInvokeAsync<string>("localStorage.getItem", WeekSeenKey) == Key(lastWeek)) return;
-        if (await Api.GetWeekDigestAsync(lastWeek) is not { ThisWeek.SecondsObserved: > 0 } digest) return;
-        (_week, _weekEnd) = (digest, lastWeek.AddDays(6));
-        StateHasChanged();
-    }
-
-    private async Task DismissWeekAsync()
-    {
-        if (_week is null) return;
-        await JS.TryInvokeVoidAsync("localStorage.setItem", WeekSeenKey, Key(_weekEnd.AddDays(-6)));
-        _week = null;
-        Drawers.Close();
-    }
-
-    private static string Key(DateOnly weekStart) => DisplayText.DayKey(weekStart);
 
     private void Toggle()
     {
@@ -125,10 +88,9 @@
 
     private void OnDrawersChanged() => InvokeAsync(StateHasChanged);
 
-    private async Task Clear()
+    private void Clear()
     {
         _alerts.Clear();
-        await DismissWeekAsync();
         Drawers.Close();
     }
 

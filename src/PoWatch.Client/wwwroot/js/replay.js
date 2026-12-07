@@ -6,6 +6,8 @@
 // arrive as raw bytes through stage() (TimelineReplay → replay-grids.js) before mount; base64 is the fallback.
 // The timeline under it ([data-replay-lines]) follows along: the line the playhead is on is lit and kept in
 // view, and a line (data-replay-jump) moves the playhead to its moment.
+// Where this browser kept full-body capture (marks()), the track shows those stretches as a green band
+// along its foot, and the stretch chosen for export as a brighter one with its ends drawn.
 (function () {
     'use strict';
 
@@ -15,6 +17,7 @@
     const PLAY_STEP_MS = 70;
     const mounted = new WeakMap();
     const staged = new Map(); // day → Uint8Array of grids handed over by .NET before mount
+    const pendingMarks = new WeakMap(); // root → marks() handed over before its mount
 
     /** Keeps a day's grids (144 bytes a minute, in minute order) for the next mount of that day. */
     function stage(day, grids) {
@@ -70,7 +73,7 @@
 
         const isInput = scrub.tagName === 'INPUT';
         const maxMinute = Math.max(0, Math.round((to - from) / 60000) - 1);
-        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, seekMinute: null, line: null, heat, trackW: 0, trackH: 0 };
+        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, seekMinute: null, line: null, heat, trackW: 0, trackH: 0, marks: [], pick: null };
         mounted.set(root, state);
 
         if (isInput) {
@@ -98,6 +101,7 @@
                 line: color(track, '--term-line', '#262d38'),
                 text: color(track, '--term-text', '#e6e9ee'),
                 bg: color(track, '--term-bg', '#0d1014'),
+                green: color(track, '--term-green', '#4ade80'),
             };
         };
 
@@ -143,6 +147,32 @@
                 if (e.kind === 'moment') { ctx.fillStyle = c.text; ctx.fillRect(Math.round(x(e.at)), 0, 2 * dpr, 7 * dpr); }
                 else if (e.kind === 'caption') { ctx.fillStyle = c.cyan; ctx.fillRect(Math.round(x(e.at)), 2 * dpr, dpr * 2, dpr * 2); }
             }
+
+            // Full-body capture: every take as a green column with a solid foot, at least a few pixels wide
+            // so a short take on a whole day still shows; the chosen stretch stronger, its ends drawn.
+            const MIN_MARK = 4 * dpr;
+            const band = (from, to) => {
+                const a = x(from), wide = Math.max(MIN_MARK, x(to) - a);
+                return [Math.min(a, w - wide), wide];
+            };
+            ctx.fillStyle = c.green;
+            for (const t of state.marks) {
+                const [a, wide] = band(t.from, t.to);
+                ctx.globalAlpha = 0.22;
+                ctx.fillRect(a, 0, wide, base);
+                ctx.globalAlpha = 0.9;
+                ctx.fillRect(a, base - 5 * dpr, wide, 5 * dpr);
+            }
+            if (state.pick) {
+                const [a, wide] = band(state.pick.from, state.pick.to);
+                ctx.globalAlpha = 0.35;
+                ctx.fillRect(a, 0, wide, base);
+                ctx.globalAlpha = 1;
+                ctx.fillRect(a, base - 8 * dpr, wide, 8 * dpr);
+                ctx.fillRect(Math.round(a), 0, dpr, base);
+                ctx.fillRect(Math.round(a + wide) - dpr, 0, dpr, base);
+            }
+            ctx.globalAlpha = 1;
 
             ctx.fillStyle = c.text;
             ctx.fillRect(Math.round(x(state.at)) - dpr / 2, 0, dpr * 2, h);
@@ -210,14 +240,9 @@
             if (!fromSlider) syncScrub(Math.round((state.at - from) / 60000));
             render();
             if (state.at !== previous && !state.timer) {
-                window.powatchVisual?.animate(heat, [
-                    { opacity: 0.6, transform: 'scale(0.988)' },
-                    { opacity: 1, transform: 'none' },
-                ], { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
                 const moment = moments.find(e => e.at >= state.at && e.at < state.at + 60000);
                 if (moment) {
                     const seed = `${day}:${moment.at}:${moment.text}`;
-                    window.powatchFx?.burst(0, seed, heat);
                     window.powatchCues?.play('regular', 0, 0.5, 0.4, { seed, room: true });
                 }
             }
@@ -243,6 +268,9 @@
             }, PLAY_STEP_MS);
         }
 
+        state.redraw = drawTrack;
+        const waiting = pendingMarks.get(root);
+        if (waiting) { pendingMarks.delete(root); queueMicrotask(() => marks(root, ...waiting)); }
         // Remembered so unmount can take them off again: the root element outlives a change of day.
         state.seekMinute = (minute) => { stop(); seek(from + Number(minute) * 60000, true); };
         const onScrub = () => state.seekMinute(scrub.value);
@@ -306,5 +334,25 @@
         state?.seekMinute?.(minute);
     }
 
-    window.powatchReplay = { mount, unmount, stage, seekMinute };
+    /** Where the playhead is (Unix ms), or 0 when nothing is mounted. */
+    function at(root) {
+        return (root && mounted.get(root))?.at ?? 0;
+    }
+
+    /**
+     * Marks full-body capture on the track: `takes` JSON [from, to, from, to, …] (ms), and the stretch
+     * chosen for export (pickFrom..pickTo, ms; 0 for none). Before the replay mounts, kept for its mount.
+     */
+    function marks(root, takes, pickFrom, pickTo) {
+        if (!root) return;
+        const state = mounted.get(root);
+        if (!state) { pendingMarks.set(root, [takes, pickFrom, pickTo]); return; }
+        const flat = JSON.parse(takes || '[]');
+        state.marks = [];
+        for (let i = 0; i + 1 < flat.length; i += 2) state.marks.push({ from: flat[i], to: flat[i + 1] });
+        state.pick = pickTo > pickFrom ? { from: Number(pickFrom), to: Number(pickTo) } : null;
+        state.redraw?.();
+    }
+
+    window.powatchReplay = { mount, unmount, stage, seekMinute, at, marks };
 })();
