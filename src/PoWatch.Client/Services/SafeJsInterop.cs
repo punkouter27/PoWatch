@@ -23,7 +23,6 @@ public static class SafeJsInterop
     {
         ["powatchLocalAi"] = ["js/local-ai.js"],
         ["powatchFiles"] = ["js/files.js"],
-        ["powatchLiveFit"] = ["js/live-fit.js"],
         ["powatchCues"] = ["js/cues.js"],
         ["powatchTimelapse"] = ["js/timelapse.js"],
         ["powatchBlobUpload"] = ["js/blob-upload.js"],

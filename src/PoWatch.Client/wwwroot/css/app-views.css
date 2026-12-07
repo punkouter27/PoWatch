@@ -12,249 +12,87 @@
 
 /* ── Live: the bar and the 3×3 grid ───────────────────────────────────── */
 
-/* Ambient light behind Live: static radial vignette (no paint-heavy background-position animation). */
+/* Ambient light behind Live: static radial vignette. */
 .dash {
     display: flex;
     flex-direction: column;
-    gap: var(--term-gap);
-    height: 100%;
-    min-height: 0;
+    gap: 14px;
+    min-height: 100%;
+    padding-bottom: 16px;
     background-image:
         radial-gradient(45% 40% at 20% 15%, color-mix(in srgb, var(--term-accent) 7%, transparent), transparent 70%),
         radial-gradient(40% 38% at 82% 78%, color-mix(in srgb, var(--term-cyan) 6%, transparent), transparent 72%);
     background-repeat: no-repeat;
 }
 
-/* Each panel keeps its height while the numbers arrive, so nothing below it jumps. */
 .cell-metrics > .term-panel-body { min-height: 128px; }
 
 /* Inline error/status notices on Live (only rendered when something needs attention). */
 .live-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-surface); }
 
-/* Three by three at every window size, by default with the camera in the middle cell and eight panels
-   around it: the metrics read the room, the camera shows it. Panels fill the nine slots in the account's
-   order (data-slot), so a hidden one leaves no gap. The board is the window: the bar takes only what it
-   needs and the nine panels share every pixel left over in three even rows, so the whole room is on screen
-   at once on a phone, a laptop or a wall display. The page never scrolls; instead each panel shows as much
-   as its cell has room for. A tiny cell shows the headline, and a bigger one brings back hints,
-   sparklines, lists and charts (the container-query tiers below). */
+/* Spacious 2-column scrollable dashboard: Camera + What happened lead at the top, followed by
+   balanced 2-column rows so every stat, label, sparkline, and narration line reads clearly without
+   clipping or forced shrinking. Collapses to 1 column on narrow screens/phones. */
 .dash-grid {
-    flex: 1 1 auto;
     display: grid;
-    gap: var(--term-gap);
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
-    grid-template-rows: repeat(3, minmax(0, 1fr));
-    grid-template-areas:
-        "s1 s2 s3"
-        "s4 s5 s6"
-        "s7 s8 s9";
-    min-height: 0;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
 }
 .dash-grid > .term-grid { display: contents; }
-.dash-grid .term-panel { grid-column: auto; }
-/* Each panel sits in a slot the user can move or hide; the panel fills its slot. The slot is the size
-   container every tier below measures. */
-.live-slot { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; container-type: size; container-name: cell; }
-.live-slot[data-slot="1"] { grid-area: s1; }
-.live-slot[data-slot="2"] { grid-area: s2; }
-.live-slot[data-slot="3"] { grid-area: s3; }
-.live-slot[data-slot="4"] { grid-area: s4; }
-.live-slot[data-slot="5"] { grid-area: s5; }
-.live-slot[data-slot="6"] { grid-area: s6; }
-.live-slot[data-slot="7"] { grid-area: s7; }
-.live-slot[data-slot="8"] { grid-area: s8; }
-.live-slot[data-slot="9"] { grid-area: s9; }
+.dash-grid .term-panel { grid-column: auto; height: 100%; }
 
-.dash-grid > * { min-height: 0; }
-.dash-grid .cell-metrics > .term-panel-body { min-height: 0; }
-.dash-grid .term-skeleton { height: auto !important; }
-.dash-grid .term-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* Room insights is a flush panel, so its stats bring their own inset, and the sound column (label, word,
-   meter, sparkline) stacks and shrinks with the cell instead of running past its edge. */
-.dash-grid .term-stats .term-stat-hint { display: block; }
+.live-slot { display: grid; min-width: 0; }
+.live-slot[data-panel="camera"] { min-height: 320px; }
+.live-slot[data-panel="narration"] { height: 100%; }
+.live-slot[data-panel="narration"] .cell-narration { display: flex; flex-direction: column; max-height: 440px; }
+.live-slot[data-panel="narration"] .live-lines .moment-list { overflow-y: auto; max-height: 300px; }
 
-/* A cell is a third of the window, so everything inside starts one size down: the same rows, read as a
-   wall display rather than a page. Headers, cards and facts tighten together. */
-.dash-grid { --fs-xs: 10px; --fs-sm: 11px; --fs-md: 13px; --fs-lg: 15px; }
-.dash .term-panel-head { padding: 3px 8px; font-size: 10px; }
-.dash-grid .term-panel-body { padding: 7px 9px; }
+/* Expanded camera spans both columns cleanly. */
+.dash-grid--cam-expanded .live-slot--expanded { grid-column: 1 / -1; min-height: 460px; }
+
+/* Clear, comfortable typography across every Live panel. */
+.dash-grid { --fs-xs: 11px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; }
+.dash .term-panel-head { padding: 8px 12px; font-size: 12px; }
+.dash-grid .term-panel-body { padding: 12px 14px; }
 .dash-grid .term-panel-body--flush { padding: 0; }
-.dash-grid .term-stats { gap: 6px; }
-.dash-grid .term-stat-value { font-size: 18px; }
-.dash-grid .term-stat-label, .dash-grid .term-stat-hint { font-size: 10px; }
-.dash-grid .metric-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 6px; padding: 7px; }
-.dash-grid .metric-card.rz-card { padding: 7px 8px; }
-.dash-grid .metric-card .term-stat-value { font-size: clamp(17px, 1.5vw, 24px); }
-.dash-grid .metric-card .term-stat-hint { gap: 2px; margin-top: 3px; }
-.dash-grid .metric-card .term-spark { height: 18px; margin-top: 4px; }
-.dash-grid .rz-chart { height: 110px; }
-.dash-grid .fact-row { gap: 4px 10px; padding: 6px 8px; }
-.dash-grid .fact dd { font-size: 13px; }
-.dash-grid .term-empty { padding: 8px 4px; }
-/* The camera box takes the camera's own shape (--cam-ar, set by feed-dock.js from the video's size) and
-   fits inside its cell, letterboxed, so the picture is never cropped and overlays line up with it. */
-.dash-grid .live-stage { display: grid; place-items: center; height: 100%; min-height: 0; container-type: size; }
+.dash-grid .term-stats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.dash-grid .term-stats .term-stat-hint { display: block; }
+.dash-grid .term-stat-value { font-size: 22px; }
+.dash-grid .term-stat-label, .dash-grid .term-stat-hint { font-size: 12px; line-height: 1.4; }
+.dash-grid .metric-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; padding: 12px; }
+.dash-grid .metric-card.rz-card { padding: 10px 12px; }
+.dash-grid .metric-card .term-stat-value { font-size: clamp(20px, 2vw, 28px); }
+.dash-grid .metric-card .term-stat-hint { gap: 4px; margin-top: 4px; }
+.dash-grid .metric-card .term-spark { height: 24px; margin-top: 6px; }
+.dash-grid .rz-chart { height: 150px; }
+.dash-grid .fact-row { gap: 8px 14px; padding: 10px 12px; }
+.dash-grid .fact dt { font-size: 11px; white-space: normal; }
+.dash-grid .fact dd { font-size: 15px; white-space: normal; }
+.dash-grid .term-empty { padding: 14px 12px; font-size: 13px; }
+.dash-grid .live-stage { display: grid; place-items: center; height: 100%; min-height: 280px; }
 .dash-grid .live-feed {
-    width: min(100cqw, 100cqh * var(--cam-ar, 1.7778));
+    width: 100%;
     height: auto;
-    min-height: 0;
     aspect-ratio: var(--cam-ar, 1.7778);
 }
 
-/* No cell ever scrolls. The least important rows step out as the cell gets smaller (the tiers below), and
-   live-fit.js measures each panel while the session runs and hides its least important pieces, one at a
-   time, until what is left fits whole, so nothing is cut off mid-line. */
-.dash-grid .term-panel-body { overflow: hidden; }
-.dash-grid :is(.live-who, .live-census, .env-words, .live-class-sparks, .live-lines .moment-list) { overflow: hidden; }
-.dash .term-panel-head { min-width: 0; overflow: hidden; }
-
-/* ── Growing: a roomy cell (a big monitor or a wall display) gets page-size type and taller charts. ── */
-@container cell (min-height: 380px) and (min-width: 340px) {
-    .term-panel { --fs-xs: 11px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 17px; }
-    .term-panel-head { padding: 5px 10px; font-size: 11px; }
-    .term-panel-body:not(.term-panel-body--flush) { padding: 10px 12px; }
-    .term-stat-value { font-size: 22px; }
-    .term-stat-label, .term-stat-hint { font-size: 11px; }
-    .metric-card .term-stat-value { font-size: clamp(20px, 2vw, 30px); }
-    .metric-card .term-spark { height: 26px; }
-    .rz-chart { height: 170px; }
-    .fact dd { font-size: 15px; }
-    .live-heat-mid .term-heat { max-width: 320px; }
-}
-@container cell (min-height: 540px) and (min-width: 460px) {
-    .term-stat-value { font-size: 26px; }
-    .metric-card .term-spark { height: 34px; }
-    .rz-chart { height: 240px; }
-    .live-heat-mid .term-heat { max-width: 440px; }
-}
-
-/* ── Shrinking: each tier drops the next least important pieces. ── */
-
-/* A cell of 270px or less (about a 900-high window): footnotes and secondary strips step out. */
-@container cell (max-height: 270px) {
-    .cell-faces > .term-panel-body > .term-stat-hint:last-child,
-    .cell-faces :is([data-test="body-language-now"], [data-test="body-language"], [data-test="body-language-summary"]),
-    .cell-metrics [data-test="metric-day-shape"],
-    .cell-inframe :is([data-test="posture-split"], [data-test="live-posture"], [data-test="body-posture-score"], .live-class-sparks, .inframe-people-spark),
-    .panel-subhead, .heat-edge, .heat-legend, .term-spark-avg-label { display: none; }
-    /* Space keeps its heat map, compact, so the facts under it stay on the cell. */
-    .cell-heat .live-heat-mid .term-heat { max-width: 132px; margin-inline: auto; }
-}
-
-/* A cell of 200px or less (about a 768-high window): the headline numbers tighten up, the sparklines and
-   the second bar step out, and lists keep their first rows. */
-@container cell (max-height: 200px) {
-    .cell-narration :is(.minimap, .moment-filters, .narration-controls) { display: none; }
-    .inframe-people-spark, .env-light-spark { display: none; }
-    .cell-metrics .metric-card.rz-card,
-    .cell-metrics .metric-card .term-spark,
-    .cell-metrics .metric-cards { padding: 4px; gap: 4px; }
-    .cell-metrics .metric-card .term-stat-hint,
-    .cell-metrics .fact-row,
-    .cell-metrics .fact dd,
-    /* Space keeps the heat map and its facts; the frame-edge bar is the first thing to go. */
-    .cell-heat .live-heat-mid .term-heat { max-width: 104px; }
-    .cell-heat .share-bar { display: none; }
-    .cell-heat .fact-row { padding: 3px 8px; }
-    .cell-inframe .live-who li:nth-child(n+3),
-    .cell-faces .live-who li:nth-child(n+3) { display: none; }
-}
-
-/* A cell of 140px or less (a short browser pane, a phone): the headline only. Hints, sparklines, the
-   charts and the second fact rows step out, and lists keep their first row. */
-@container cell (max-height: 140px) {
-    .term-stat-hint, .metric-card .term-spark, .term-spark-wrap, .rz-chart, .share-bar,
-    .fact-row + .fact-row, .face-metrics-strip, .face-history, .face-breakdown,
-    .meter-row:nth-of-type(n+3), .cue-pills { display: none; }
-    .term-panel-head { padding: 1px 6px; }
-    .term-panel-body:not(.term-panel-body--flush) { padding: 3px 6px; }
-    .term-stats { gap: 3px; }
-    .term-stat-value { font-size: 15px; }
-    .metric-cards { padding: 3px; gap: 3px; }
-    .metric-card.rz-card { padding: 2px 5px; }
-    .metric-card .term-stat-value { font-size: 14px; }
-    .fact-row { padding: 2px 6px; gap: 2px 8px; }
-    .fact dd { font-size: 11px; }
-    .cell-heat .live-heat-mid .term-heat { max-width: 60px; }
-    .cell-heat .fact-row .fact:nth-child(n+3), .cell-heat .space-picked, .cell-heat .term-empty { display: none; }
-    .live-who li:nth-child(n+2) { display: none; }
-}
-
-/* A narrow cell (a phone or a split screen): fewer columns, and the title bar keeps the title and the
-   panel's own controls but drops the decorations. */
-@container cell (max-width: 240px) {
-    .metric-cards { grid-template-columns: minmax(0, 1fr); }
-    .fact-row { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
-    .term-stat-hint, .term-spark-avg-label, .heat-edge, .heat-legend{ display: none; }
-    .cell-heat .space-switch { display: none; }
-}
-@container cell (max-width: 150px) {
-    /* A phone's third of the screen: the headline only, as in the shortest cells. */
-    .term-stat-hint, .term-spark-wrap, .rz-chart, .share-bar, .fact-row + .fact-row,
-    .term-empty, .panel-subhead, .env-words, .stats-weird, .env-light-spark, .inframe-people-spark, .live-class-sparks,
-    .cell-narration :is(.minimap, .moment-filters, .narration-controls, .narration-new),
-    .cell-heat :is(.space-picked, .heat-edge, .heat-legend) { display: none; }
-    .cell-heat .fact-row .fact:nth-child(n+2) { display: none; }
-    .cell-heat .live-heat-mid .term-heat { max-width: 64px; }
-    .live-who li:nth-child(n+3), .live-lines .moment-list > :nth-child(n+3) { display: none; }
-    .term-panel-body:not(.term-panel-body--flush) { padding: 3px 5px; }
-    .metric-cards { padding: 3px; gap: 3px; }
-    .metric-card.rz-card { padding: 2px 4px; }
-    .fact-row { padding: 2px 5px; gap: 2px 6px; }
-    .term-z { display: none; }
-    .term-stat-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .term-panel-head { font-size: 9px; padding: 1px 4px; }
-    .term-panel-meta { display: none; }
-    .fact-row { grid-template-columns: minmax(0, 1fr); }
-    .fact-row .fact:nth-child(n+2) { display: none; }
-    .metric-card .term-spark { display: none; }
-    .term-stat-value, .metric-card .term-stat-value { font-size: 13px; }
-}
-/* A very narrow camera cell keeps its corner readout compact on one line without obscuring the frame. */
-@container cell (max-width: 200px) {
-    .live-hud {
-        font-size: 9px;
-        padding: 2px 6px;
-        gap: 3px;
-        top: 4px;
-        left: 4px;
-        max-width: calc(100% - 8px);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .live-demo-note { font-size: 8px; right: 4px; bottom: 4px; }
-}
-
-/* A short or narrow window also loses the slack between the pieces, which is a few pixels on every row. */
-@media (max-height: 820px), (max-width: 719.98px) {
-    .dash { gap: 6px; }
-    .dash-grid { --term-gap: 6px; }
-    .dash-grid .term-panel-head { padding: 2px 8px; }
-}
-@media (max-height: 560px), (max-width: 480px) {
-    .dash { gap: 4px; }
-    .dash-grid { --term-gap: 4px; }
-}
-/* On a phone the build stamp normally follows the page's content; Live has no "after" (the board is the
-   window), so there it floats just above the tab bar over room the body keeps free for it. */
-@media (max-width: 768px) {
-    .term-body:has(.dash-grid) { padding-bottom: calc(8px + var(--term-bottom-bar, 0px) + 26px); }
-    .term-body:has(.dash-grid) .po-version { position: fixed; right: 8px; bottom: calc(var(--term-bottom-bar, 0px) + 4px); margin: 0; }
+@media (max-width: 860px) {
+    .dash-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .live-slot[data-panel="camera"] { min-height: 240px; }
 }
 
 /* FactRow: small labelled numbers under a panel's headline; tabular digits so live numbers don't jitter. */
-.fact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 10px 12px; margin: 0; padding: 10px; border-top: 1px solid var(--term-line); }
+.fact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px 12px; margin: 0; padding: 10px; border-top: 1px solid var(--term-line); }
 .fact { min-width: 0; }
-.fact dt { overflow: hidden; font: var(--fs-xs) var(--term-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--term-dim); white-space: nowrap; text-overflow: ellipsis; }
-.fact dd { overflow: hidden; margin: 2px 0 0; font: 600 15px var(--term-mono); font-variant-numeric: tabular-nums; color: var(--term-text); white-space: nowrap; text-overflow: ellipsis; }
+.fact dt { font: var(--fs-xs) var(--term-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--term-dim); }
+.fact dd { margin: 2px 0 0; font: 600 15px var(--term-mono); font-variant-numeric: tabular-nums; color: var(--term-text); }
 
 /* DeskHabitsRow: five facts about the person at the desk, a short note under each; amber when worth acting on. */
-.desk-habits { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
-.desk-habits small { display: block; overflow: hidden; margin-top: 1px; font: 10px var(--term-mono); color: var(--term-dim); white-space: nowrap; text-overflow: ellipsis; }
+.desk-habits { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.desk-habits small { display: block; margin-top: 2px; font: 11px var(--term-mono); color: var(--term-dim); }
 .desk-habits dd.desk-warn { color: var(--term-amber); }
 .desk-habits dd.desk-live { color: var(--term-accent); }
-@container cell (max-height: 200px) { .desk-habits small { display: none; } }
 
 /* ShareBar: one stacked bar for how a whole splits, legend under it. */
 .share-bar { padding: 8px 10px; }
@@ -408,9 +246,6 @@
 .moment-thumb { display: inline-block; margin-left: 6px; }
 .moment-thumb img { max-height: 44px; border-radius: 3px; border: 1px solid var(--term-line); vertical-align: middle; }
 
-.mic-level { height: 4px; margin-top: 4px; border-radius: 999px; background: var(--term-panel-2); overflow: hidden; }
-.mic-level > span { display: block; width: 100%; height: 100%; background: var(--term-green); transform-origin: left center; transition: transform 140ms linear; will-change: transform; }
-.env-light-spark { padding: 4px 10px 0; }
 
 .regular-row { padding: 0 !important; }
 /* A card per regular: the name on its own line, the status and history each one line under it, cut with an
