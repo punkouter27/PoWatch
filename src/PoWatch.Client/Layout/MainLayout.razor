@@ -4,6 +4,7 @@
 @inject IJSRuntime JS
 @inject SensingSession Sensing
 @inject DrawerState Drawers
+@inject LiveSize Size
 
 @* The app's one layout, for every page signed in or out (sign-in, /diag and the not-found page included).
    Signed out it is the bare Po shell: the title and Sign in, the page, the stamp; no section keys, bottom
@@ -83,6 +84,8 @@
         await JS.TryInvokeVoidAsync("powatchMenus.setup");
         // Remembered per browser: whether camera sessions also run the caption model.
         await Sensing.LoadPreferencesAsync();
+        // And how big Live's panels are (the header's size button switches it).
+        await Size.LoadAsync();
         await Sensing.LoadVoicesAsync();
         await Sensing.SendOutboxAsync();
     }

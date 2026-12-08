@@ -6,13 +6,14 @@
 @inject IJSRuntime JS
 @inject StatsFeed Feed
 @inject LiveHeaderState LiveHeader
+@inject LiveSize Size
 @inject NotificationService Notify
 @using PoWatch.Shared.Services
 
 <PageTitle>Live · PoWatch</PageTitle>
 <h1 class="visually-hidden">Live</h1>
 
-<div class="dash" data-inference-ms="@L.DetectorLatencyMs.ToString(CultureInfo.InvariantCulture)">
+<div class="dash @Size.CssClass" data-inference-ms="@L.DetectorLatencyMs.ToString(CultureInfo.InvariantCulture)">
     @if (_sessionMissing || (_error ?? LiveHeader.StartError) is not null)
     {
         <div class="live-notices">

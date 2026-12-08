@@ -1,6 +1,7 @@
 @inherits SettingsTab
 @inject NavigationManager Navigation
 @inject DialogService Dialogs
+@inject LiveSize Size
 
 <TerminalPanel Title="Your data, browser and account" Test="your-data" Flush="true">
     <Aside>@_email</Aside>
@@ -10,7 +11,7 @@
                 <span>Commands and shortcuts</span><b>CTRL K</b>
             </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="ResetBrowserDefaultsAsync" data-test="settings-reset">
-                <span>Reset browser defaults <i>low sound, captions, listening and posture on, sitting nudge at 45 minutes</i></span><b>↺</b>
+                <span>Reset browser defaults <i>low sound, captions, listening and posture on, sitting nudge at 45 minutes, small Live panels</i></span><b>↺</b>
             </RadzenButton>
             <a class="term-menu-item" href="diag" data-test="nav-system"><span>System status <i>connections, runtime, inference, pipeline</i></span><b>→</b></a>
             <a class="term-menu-item" href="@PoWatchApiClient.ExportUrl(TimeZoneInfo.Local.Id)" download="PoWatch-days.csv" data-test="export-csv"><span>Export days <i>one row per observed day</i></span><b>CSV ↓</b></a>
@@ -83,6 +84,7 @@
         if (Sensing.FullBodyCapture) await Sensing.SetFullBodyCaptureAsync(false);
         if (Sensing.SitNudgeMinutes != SensingSession.DefaultSitNudgeMinutes) await Sensing.SetSitNudgeAsync(SensingSession.DefaultSitNudgeMinutes);
         if (Sensing.CaptionModel != CaptionModels.Default) await Sensing.SetCaptionModelAsync(CaptionModels.Default);
+        await Size.ResetAsync();
     }
 
     private async Task SignOutAsync()

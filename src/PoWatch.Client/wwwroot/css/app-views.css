@@ -82,6 +82,40 @@
     .live-slot[data-panel="camera"] { min-height: 240px; }
 }
 
+/* ── Live: small and large (the header's size button) ─────────────────────
+   Small is the compact board: tighter type, padding, gaps and charts, and the secondary text — the note
+   under a number, the rolling summary, the sparkline lettering — left out, so the numbers, names and
+   charts are what fills the screen. Large is the page exactly as designed above: every rule here is
+   scoped to .dash--sm, so the full size is untouched. */
+.dash--sm { gap: 8px; }
+.dash--sm .dash-grid { gap: 8px; --fs-xs: 10px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 14px; }
+.dash--sm .term-panel-head { padding: 4px 8px; font-size: 11px; }
+.dash--sm .dash-grid .term-panel-body { padding: 8px 10px; }
+.dash--sm .dash-grid .term-panel-body--flush { padding: 0; }
+.dash--sm .dash-grid .term-stat-value { font-size: 18px; }
+.dash--sm .dash-grid .term-stat-label { font-size: 10px; }
+.dash--sm .live-slot[data-panel="camera"] { min-height: 200px; }
+.dash--sm .dash-grid .live-stage { min-height: 160px; }
+.dash--sm .live-slot[data-panel="narration"] .cell-narration { max-height: 300px; }
+.dash--sm .live-slot[data-panel="narration"] .live-lines .moment-list { max-height: 220px; }
+.dash--sm .metric-cards { gap: 8px; padding: 8px; }
+.dash--sm .metric-card.rz-card { padding: 8px 10px; }
+.dash--sm .dash-grid .metric-card .term-stat-value { font-size: clamp(16px, 1.6vw, 22px); }
+.dash--sm .dash-grid .rz-chart { height: 104px; }
+.dash--sm .dash-grid .term-spark { height: 18px; }
+.dash--sm .live-class-spark .term-spark { height: 14px; }
+.dash--sm .dash-grid .fact-row { gap: 6px 10px; padding: 6px 8px; }
+.dash--sm .dash-grid .fact dt { font-size: 10px; }
+.dash--sm .dash-grid .fact dd { font-size: 14px; }
+.dash--sm .moment { padding: 3px 8px; }
+.dash--sm .live-lines .moment { padding-top: 2px; padding-bottom: 2px; }
+.dash--sm .moment img { width: min(100%, 200px); }
+.dash--sm .live-lines-head, .dash--sm .moment-filters, .dash--sm .narration-controls { padding: 4px 8px; }
+
+/* What small leaves out: the sentence under a number, the sub-note under a fact, the rolling summary,
+   the sparkline lettering and the camera's corner readout. */
+.dash--sm :is(.term-stat-hint, .desk-habits small, .regular-history, .term-spark-avg-label, .minimap-axis, .tl-axis, .narration-summary, .live-hud) { display: none; }
+
 /* FactRow: small labelled numbers under a panel's headline; tabular digits so live numbers don't jitter. */
 .fact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px 12px; margin: 0; padding: 10px; border-top: 1px solid var(--term-line); }
 .fact { min-width: 0; }

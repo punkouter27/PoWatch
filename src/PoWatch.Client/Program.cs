@@ -26,6 +26,8 @@ builder.Services.AddScoped<SensingSession>();
 builder.Services.AddScoped<StatsFeed>();
 builder.Services.AddScoped<DrawerState>();
 builder.Services.AddScoped<LiveHeaderState>();
+// Small or large Live panels: one choice per browser tab, switched from the header.
+builder.Services.AddScoped<LiveSize>();
 builder.Services.AddRadzenComponents();
 // Form rules (PoWatch.Shared/Validation), registered by type and injected where a form needs them.
 builder.Services.AddScoped<IFormValidator<PoWatch.Shared.Models.WatchRuleInputDto>, WatchRuleInputValidator>();

@@ -4,7 +4,7 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 
 ## Core Standards
 - **Shell:** `.po-header` (title top-left, email/Sign in top-right, no settings gear), `.po-version` (`vYYMMDD`) bottom-right (static after `<main>` on phones ≤ 768 px). Zero overlap or horizontal scroll at 390 px. Colours from `po-tokens.css` (≥ 4.5:1 contrast).
-- **UI:** Radzen (`Radzen.Blazor`) with `pw-plain` styling; native media elements only (`<video>`, canvases).
+- **UI:** Radzen (`Radzen.Blazor`) with `pw-plain` styling; native media elements only (`<video>`, canvases). Live's panels come in two sizes — small (the default: tighter type and spacing, secondary text left out) and large (as designed), switched by the header's size button and remembered per browser (`LiveSize`).
 - **Storage:** Use Azure Table/Blob Storage (`powatchsa2` via `DefaultAzureCredential`) both locally and in Azure — never Azurite. Automated tests use Test-only in-memory storage.
 - **Diagnostics:** `/health/live` (`X-Commit`), `/health`, `/api/diag`, UI `/diag`. Live, cheap, cached probes; off services show `Off` and never affect the banner.
 - **Privacy & People:** Observe-only (no Ask box). Face/body landmarks run on-device; session summaries save for Journal/PDF/JSON, and unique people (`PersonProfile`) save in Azure Table Storage (name, merge, delete on `/people`). Opt-in full-body capture keeps skeleton frames only in the browser (IndexedDB, 7 days), never uploaded.

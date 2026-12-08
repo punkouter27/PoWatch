@@ -73,6 +73,7 @@ public sealed partial class Live
         Sensing.Changed += OnSensingChanged;
         Feed.Changed += OnStatsChanged;
         LiveHeader.Changed += OnLiveHeaderChanged;
+        Size.Changed += OnSizeChanged;
         SyncHeader();
         _ = Feed.EnsureConnectedAsync();
         _refresh = new CancellationTokenSource();
@@ -80,6 +81,9 @@ public sealed partial class Live
     }
 
     private void OnLiveHeaderChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>The header's size button changed the panels: the grid's own class follows it.</summary>
+    private void OnSizeChanged() => InvokeAsync(StateHasChanged);
 
     private void SyncHeader() => LiveHeader.Update(WindowLabel);
 
@@ -329,6 +333,7 @@ public sealed partial class Live
         Sensing.Changed -= OnSensingChanged;
         Feed.Changed -= OnStatsChanged;
         LiveHeader.Changed -= OnLiveHeaderChanged;
+        Size.Changed -= OnSizeChanged;
         LiveHeader.Clear();
         await JS.TryInvokeVoidAsync("powatchFeed.undock");
         await JS.TryInvokeVoidAsync("powatchFeed.unwatchReturn");

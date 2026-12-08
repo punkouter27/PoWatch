@@ -26,6 +26,19 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("build-stamp-corner")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^v\d{6}$"));
         Assert.Equal("FOOTER", await page.GetByTestId("build-stamp-corner").EvaluateAsync<string>("el => el.tagName"));
 
+        // Live's panels come in two sizes, switched from the header: small is the default and leaves the
+        // secondary text out, large brings it back. The icon and label say what pressing it will do.
+        var dash = page.Locator(".dash");
+        var size = page.GetByTestId("live-size-toggle");
+        var hint = dash.Locator(".term-stat-hint").First;
+        await Assertions.Expect(size).ToHaveAttributeAsync("aria-label", "Switch to the large panels");
+        await Assertions.Expect(hint).ToBeHiddenAsync();
+        Assert.True(await dash.EvaluateAsync<bool>("el => el.classList.contains('dash--sm')"), "Small should be the default.");
+        await size.ClickAsync();
+        await Assertions.Expect(size).ToHaveAttributeAsync("aria-label", "Switch to the small panels");
+        await Assertions.Expect(hint).ToBeVisibleAsync();
+        Assert.False(await dash.EvaluateAsync<bool>("el => el.classList.contains('dash--sm')"), "Large should drop the compact rules.");
+
         // Radzen's theme loads once, as the very first stylesheet, before every sheet of the app's own (in the
         // lowest cascade layer, so the app's rules win; index.html). A second copy or a late one would flip
         // which rules win.
