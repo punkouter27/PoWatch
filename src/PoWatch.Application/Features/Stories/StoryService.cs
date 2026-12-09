@@ -30,7 +30,8 @@ public sealed class StoryService(
     private const string Empty = TemplateRecap.NothingObserved;
 
     /// <summary>The session's story so far, after writing any chapter (and, once it has ended, the story) that is due. Null when the session is not the user's.</summary>
-    public async Task<SessionStoryDto?> UpdateAsync(string userId, Guid sessionId, CancellationToken cancellationToken)
+    /// <param name="retell">Write the story again even though one is stored: after the telling changed, or to try a different model.</param>
+    public async Task<SessionStoryDto?> UpdateAsync(string userId, Guid sessionId, CancellationToken cancellationToken, bool retell = false)
     {
         if (await sessions.GetAsync(userId, sessionId, cancellationToken) is not { } session) return null;
 
@@ -48,9 +49,9 @@ public sealed class StoryService(
 
         var ordered = chapters.Values.OrderBy(c => c.Index).ToList();
         var story = await store.GetStoryAsync(userId, sessionId, cancellationToken);
-        if (story is null && !session.IsRunning)
+        if (!session.IsRunning && (story is null || retell))
         {
-            story = await CompileAsync(session, ordered, cancellationToken);
+            story = await CompileAsync(userId, session, ordered, cancellationToken);
             await store.UpsertStoryAsync(userId, story, cancellationToken);
         }
 
@@ -81,7 +82,7 @@ public sealed class StoryService(
         return [.. lines.OrderBy(l => l.AtUtc)];
     }
 
-    private async Task<SessionStory> CompileAsync(Session session, IReadOnlyList<StoryChapter> chapters, CancellationToken cancellationToken)
+    private async Task<SessionStory> CompileAsync(string userId, Session session, IReadOnlyList<StoryChapter> chapters, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         // Quiet chapters add nothing to a story; a session that saw nothing at all says so once.
@@ -92,14 +93,18 @@ public sealed class StoryService(
         var joined = string.Join("\n\n", told.Select(c => c.Text));
         if (told.Count == 1 || !chatClients.Any()) return new SessionStory(session.Id, joined, "template", now);
 
-        var facts = RecapPrompt.StoryUser(told);
+        // The session's own beats, while its rows are still stored: a timeline to tell a story from,
+        // rather than chapters of finished sentences that each restated the room's light as though it
+        // had happened in that ten minutes. Rows pruned away falls back to the chapters.
+        var plan = await PlanAsync(userId, session, cancellationToken);
+        var facts = plan is { IsEmpty: false } ? RecapPrompt.StoryUser(StoryBeats.Lines(plan)) : RecapPrompt.StoryUser(told);
         try
         {
             var (chat, text) = await chatClients.FirstAnswerAsync("story", AiTimeout, async (model, ct) =>
             {
                 var response = await model.GetResponseAsync(
                     [new ChatMessage(ChatRole.System, RecapPrompt.StorySystem), new ChatMessage(ChatRole.User, facts)],
-                    new ChatOptions { Temperature = 0.5f, MaxOutputTokens = 700 },
+                    new ChatOptions { Temperature = 0.7f, MaxOutputTokens = 900 },
                     ct);
                 return (model, response.Text?.Trim());
             }, logger, cancellationToken);
@@ -107,7 +112,7 @@ public sealed class StoryService(
             if (string.IsNullOrWhiteSpace(text)) return new SessionStory(session.Id, joined, "template", now);
             if (!RecapPrompt.KeepsToFacts(text, facts))
             {
-                logger.LogWarning("AI story used a number that is not in the chapters; joining the chapters instead.");
+                logger.LogWarning("AI story used a number that is not in the session's beats; joining the chapters instead.");
                 return new SessionStory(session.Id, joined, "template", now);
             }
             return new SessionStory(session.Id, text, chat.GetService<ChatClientMetadata>()?.ProviderName ?? "ai", now);
@@ -117,6 +122,23 @@ public sealed class StoryService(
             logger.LogWarning(ex, "AI story failed on every model; joining the chapters instead.");
             return new SessionStory(session.Id, joined, "template", now);
         }
+    }
+
+    /// <summary>The session's own ticks and events, as the beats a story is told from; null when none are stored.</summary>
+    private async Task<StoryPlan?> PlanAsync(string userId, Session session, CancellationToken cancellationToken)
+    {
+        var zone = session.TimeZone;
+        var end = session.EndedUtc ?? time.GetUtcNow();
+        var events = new List<SceneEvent>();
+        var ticks = new List<Tick>();
+        for (var day = LocalDay.Of(session.StartedUtc, zone); day <= LocalDay.Of(end, zone); day = day.AddDays(1))
+        {
+            events.AddRange((await sensingLog.GetEventsAsync(userId, day, cancellationToken)).Where(e => e.SessionId == session.Id));
+            ticks.AddRange((await sensingLog.GetTicksAsync(userId, day, cancellationToken)).Where(t => t.SessionId == session.Id));
+        }
+        if (events.Count == 0) return null;
+        var names = (await regulars.ListAsync(userId, cancellationToken)).ToDictionary(r => r.Id, r => r.DisplayName);
+        return StoryBeats.Plan(events, ticks, zone, names);
     }
 
     private static string Span(StoryChapter chapter, TimeZoneInfo zone) =>

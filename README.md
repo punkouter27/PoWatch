@@ -120,6 +120,11 @@ or invented number. With no server model, **WRITES → This browser** (AI menu) 
 Live summary on the device instead (`js/local-ai.js`): the browser's built-in model (Prompt API) when it
 has one, else Qwen2.5-0.5B-Instruct in `js/writer-worker.js` (~0.5 GB once, WebGPU or CPU). The choice
 is remembered per browser; Template keeps plain template text.
+Once a session ends, its ten-minute chapters are joined into one story. With a model configured that
+story is told from the session's own beats — a timeline of who came and went, what was said, captions
+de-duplicated and capped per ten minutes, the cast longest-stay first, and one note on the room for the
+whole session — rather than from the chapters' finished sentences, so it reads as a story instead of a
+list of facts; the same number check falls back to the joined chapters.
 Pushing to `master` deploys to production through `.github/workflows/deploy.yml` (the only workflow):
 format check, build, repo checks (hygiene, test caps, the standalone JS tests), Unit and Integration tests,
 publish, deploy, then wait for `/health/live` to serve the pushed commit; a `mobile` job builds the Android

@@ -121,13 +121,18 @@ public static class SceneNarrator
         var ordered = ticks.OrderBy(t => t.StartUtc).ToList();
         var sentences = new List<string>();
 
-        // Light: how it started and ended, and its colour.
+        // Light: how it started and ended, and its colour — and, when the room dipped or brightened in
+        // between, that too: "stayed bright throughout" is wrong about a room that sat dark for an hour.
         var opening = Light(ordered.Take(6).Average(t => t.LuminanceMean));
         var closing = Light(ordered.TakeLast(6).Average(t => t.LuminanceMean));
+        var trough = Light(ordered.Min(t => t.LuminanceMean));
+        var peak = Light(ordered.Max(t => t.LuminanceMean));
         var colour = Colour(ordered.SelectMany(t => t.Palette.Take(1)).ToList());
-        sentences.Add(opening == closing
-            ? $"The room stayed {opening}{colour} throughout."
-            : $"The room went from {opening} to {closing}{colour}.");
+        var words = ordered.Select(t => Light(t.LuminanceMean)).Distinct().Count();
+        if (opening != closing) sentences.Add($"The room went from {opening} to {closing}{colour}.");
+        else if (words == 1) sentences.Add($"The room stayed {opening}{colour} throughout.");
+        else if (trough != opening) sentences.Add($"The room was {opening}{colour} for most of the session, dropping to {trough}.");
+        else sentences.Add($"The room was {opening}{colour} for most of the session, reaching {peak}.");
 
         // Motion: the liveliest moment, and the longest stretch where nothing moved.
         var liveliest = ordered.MaxBy(t => t.MotionMax)!;

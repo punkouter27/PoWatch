@@ -132,6 +132,11 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
         var again = (await (await client.PostAsync($"/api/sessions/{session.Id}/story", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<SessionStoryDto>(cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(told.WrittenUtc, again.WrittenUtc);
 
+        // Asked for, the story is told again — the way an older session gets the current telling.
+        var retold = (await (await client.PostAsync($"/api/sessions/{session.Id}/story?retell=true", null, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<SessionStoryDto>(cancellationToken: TestContext.Current.CancellationToken))!;
+        Assert.NotEqual(TemplateRecap.NothingObserved, retold.Story);
+        Assert.True(retold.WrittenUtc >= told.WrittenUtc);
+
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/sessions/{Guid.NewGuid()}/story", null, TestContext.Current.CancellationToken)).StatusCode);
 
         // The week's story is told from the session stories of its days (Monday to Sunday).

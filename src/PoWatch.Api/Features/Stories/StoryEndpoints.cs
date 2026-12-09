@@ -7,15 +7,15 @@ internal static class StoryEndpoints
 {
     internal static IEndpointRouteBuilder MapStoriesFeature(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/sessions/{id:guid}/story", async (Guid id, UserId userId, StoryService stories, CancellationToken ct) =>
+        app.MapPost("/api/sessions/{id:guid}/story", async (Guid id, bool? retell, UserId userId, StoryService stories, CancellationToken ct) =>
             {
-                var story = await stories.UpdateAsync(userId, id, ct);
+                var story = await stories.UpdateAsync(userId, id, ct, retell: retell == true);
                 return story is null ? Results.NotFound() : Results.Ok(story);
             })
             .RequireAuthorization()
             .WithTags("Stories")
             .WithName("SessionStory")
-            .WithSummary("Writes the session's ten-minute chapters that have closed and, once it has ended, the story they make; returns all of it.");
+            .WithSummary("Writes the session's ten-minute chapters that have closed and, once it has ended, the story they make; returns all of it. ?retell=true writes the story again from the session's beats.");
 
         app.MapGet("/api/sessions/{id:guid}/transcript", async (Guid id, UserId userId, StoryService stories, CancellationToken ct) =>
             {
