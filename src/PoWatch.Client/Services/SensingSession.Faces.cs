@@ -128,7 +128,29 @@ public sealed partial class SensingSession
         session.Notify();
     }
 
-    /// <summary>MediaPipe blendshape summary [smile, brow, blink, jawOpen, eyeWide, blinks counted so far] per face slot.</summary>
+    /// <summary>Per-slot 478 MediaPipe z-depth values in frame-width units (<see cref="FaceReadings.OnDepths"/>).</summary>
+    [JSExport]
+    [SupportedOSPlatform("browser")]
+    internal static void OnFaceDepths(
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] slots,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] depths)
+    {
+        if (s_faces is not { IsRunning: true, Paused: false } session) return;
+        session._faces.OnDepths(slots, depths);
+    }
+
+    /// <summary>Per-slot 20-value pixel &amp; heuristic appearance vector (<see cref="FaceReadings.OnAppearance"/>).</summary>
+    [JSExport]
+    [SupportedOSPlatform("browser")]
+    internal static void OnFaceAppearance(
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] slots,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] values)
+    {
+        if (s_faces is not { IsRunning: true, Paused: false } session) return;
+        session._faces.OnAppearance(slots, values);
+    }
+
+    /// <summary>MediaPipe blendshape summary [smile, brow, blink, jawOpen, eyeWide, blinks, …] per face slot.</summary>
     [JSExport]
     [SupportedOSPlatform("browser")]
     internal static void OnFaceBlendshapes(
@@ -161,13 +183,16 @@ public sealed partial class SensingSession
         [JSMarshalAs<JSType.Array<JSType.Number>>] double[] presentation,
         [JSMarshalAs<JSType.Array<JSType.Number>>] double[] descriptor,
         [JSMarshalAs<JSType.Array<JSType.Number>>] double[] emotion,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] style,
         string? thumbnail)
     {
         if (s_faces is not { IsRunning: true, Paused: false } session) return;
         var slotId = (int)slot;
         var desc = Array.ConvertAll(descriptor, v => (float)v);
         if (!string.IsNullOrEmpty(thumbnail)) session._thumbBySlot[slotId] = thumbnail;
-        if (!session._faces.OnReading(slotId, age, presentation, desc, emotion.Length > 0 ? emotion : null)) return;
+        if (!session._faces.OnReading(slotId, age, presentation, desc,
+            emotion.Length > 0 ? emotion : null,
+            style.Length == FaceFeatures.StyleVectorLength ? style : null)) return;
         session.PushFaceLabels(session._faces.InView);
         session.Notify();
 
@@ -229,7 +254,44 @@ public sealed partial class SensingSession
             OpenPostureShare = singleBody && Bodies.ObservedSeconds >= 5 ? Bodies.OpenSeconds / Bodies.ObservedSeconds : null,
             ArmBalance = singleBody ? Bodies.ArmBalance : null,
             LegBalance = singleBody ? Bodies.LegBalance : null,
-            ShoulderTilt = singleBody ? Bodies.ShoulderTilt : null
+            ShoulderTilt = singleBody ? Bodies.ShoulderTilt : null,
+            CanthalTiltDeg = face.Features?.CanthalTiltDeg,
+            CanthalTiltLabel = face.Features?.CanthalTiltLabel,
+            EyeSpacing = face.Features?.EyeSpacingLabel,
+            EyeShape = face.Features?.EyeShapeLabel,
+            BrowArch = face.Features?.BrowArchLabel,
+            LipRatio = face.Features?.LipRatio,
+            LipFullness = face.Features?.LipFullnessLabel,
+            CupidsBow = face.Features?.CupidsBowLabel,
+            NasalIndex = face.Features?.NasalIndex,
+            NoseWidth = face.Features?.NoseWidthLabel,
+            NoseBridge = face.Features?.NoseBridgeLabel,
+            JawTaper = face.Features?.JawTaperRatio,
+            JawAngleDeg = face.Features?.JawAngleDeg,
+            JawLabel = face.Features?.JawLabel,
+            ChinShape = face.Features?.ChinShapeLabel,
+            Fwhr = face.Features?.Fwhr,
+            CheekboneHeight = face.Features?.CheekboneHeightLabel,
+            FacialDepthScore = face.Features?.FacialDepthScore,
+            EyeSymmetry = face.Features?.EyeSymmetry,
+            BrowSymmetry = face.Features?.BrowSymmetry,
+            MouthSymmetry = face.Features?.MouthSymmetry,
+            JawSymmetry = face.Features?.JawSymmetry,
+            EyeColor = face.Appearance?.EyeColorLabel,
+            EyeColorHex = face.Appearance?.EyeColorHex,
+            HairColor = face.Appearance?.HairColorLabel,
+            HairColorHex = face.Appearance?.HairColorHex,
+            HairLength = face.Appearance?.HairLengthLabel,
+            Fringe = face.Appearance?.FringeLabel,
+            FacialHair = face.Appearance?.FacialHairLabel,
+            Eyewear = face.Appearance?.EyewearLabel,
+            EyewearShare = face.Appearance?.EyewearShare,
+            Headwear = face.Appearance?.HeadwearLabel,
+            Undertone = face.Appearance?.UndertoneLabel,
+            SkinHex = face.Appearance?.SkinHex,
+            DuchenneSmileShare = face.Expressions?.DuchenneSmileShare,
+            ExpressivenessScore = face.Expressions?.ExpressivenessScore,
+            PreferredSide = face.Expressions?.PreferredSideLabel
         };
 
         var result = await api.ObservePersonAsync(request);

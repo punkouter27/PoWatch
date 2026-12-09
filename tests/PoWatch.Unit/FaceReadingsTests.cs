@@ -61,6 +61,102 @@ public sealed class FaceReadingsTests
         Assert.Null(face.Label);
         Assert.Null(face.AgeBand);
         Assert.False(faces.HasRead);
+
+        // Full 478-point 3D mesh + 20-value appearance + 17-value blendshapes + 19-value CLIP style + 2-face social.
+        var full = FullMesh(centerX: 0.35);
+        var second = FullMesh(centerX: 0.65, yawShift: -0.04);
+        var firstTurned = FullMesh(centerX: 0.35, yawShift: 0.04);
+        var depths = new double[MediaPipeFace.MeshPoints];
+        depths[234] = 0.05; depths[454] = 0.05; depths[1] = -0.05; depths[168] = -0.01; depths[9] = -0.02; depths[50] = -0.01; depths[280] = -0.01; depths[152] = -0.02;
+
+        var rich = new FaceReadings();
+        rich.OnLandmarks([1, 2], [.. firstTurned, .. second]);
+        rich.OnDepths([1], depths);
+        rich.OnLandmarks([1], full);
+        var f = Assert.Single(rich.InView);
+        Assert.NotNull(f.Features);
+        Assert.InRange(f.Features!.CanthalTiltDeg, -20, 20);
+        Assert.NotEmpty(f.Features.EyeSpacingLabel);
+        Assert.NotEmpty(f.Features.BrowArchLabel);
+        Assert.Equal("1 : 1.5", FaceFeatures.FormatLipRatio(2.0 / 3.0));
+        Assert.NotEmpty(f.Features.NoseWidthLabel);
+        Assert.NotEmpty(f.Features.JawLabel);
+        Assert.NotEmpty(f.Features.CheekboneHeightLabel);
+        Assert.InRange(f.Features.EyeSymmetry, 0, 1);
+        Assert.NotNull(f.Features.FacialDepthScore);
+        Assert.NotNull(f.Social);
+        Assert.Equal("Facing each other", f.Social!.FacingLabel);
+
+        // Appearance pixel sample (iris, hair, skin undertone, lighting EV, glare, heuristics).
+        double[] app = [60, 110, 180, 0.45, 70, 50, 35, 0.2, 0.5, 210, 175, 145, -0.75, 0.08, 0.1, 0.1, 0.65, 0.1, 0.1, 0.1];
+        rich.OnAppearance([1], app);
+        Assert.Equal("Blue", rich.InView[0].Appearance!.EyeColorLabel);
+        Assert.Equal("#3C6EB4", rich.InView[0].Appearance!.EyeColorHex);
+        Assert.Equal("Warm", rich.InView[0].Appearance!.UndertoneLabel);
+        Assert.Equal("Left-lit", rich.InView[0].Appearance!.LightingLabel);
+        Assert.Equal("Glasses", rich.InView[0].Appearance!.EyewearLabel);
+
+        // Extended blendshapes (Duchenne smile, expressiveness, smirk/wink/brow/lip/cheek counters).
+        double[] bs1 = [0.65, 0.1, 0.05, 0.1, 0.1, 1, 0.40, 0.70, 0.20, 0.80, 0.10, 0.60, 0.10, 0.10, 0.65, 0.55, 0.25];
+        double[] bs2 = [0.05, 0.1, 0.05, 0.1, 0.1, 1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
+        double[] bs3 = [0.55, 0.1, 0.05, 0.1, 0.1, 2, 0.10, 0.55, 0.55, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.20];
+        rich.OnBlendshapes([1], bs1);
+        rich.OnBlendshapes([1], bs2);
+        rich.OnBlendshapes([1], bs3);
+        var ex = rich.InView[0].Expressions!;
+        Assert.Equal("Polite", ex.SmileType);
+        Assert.Equal(0.5, ex.DuchenneSmileShare);
+        Assert.NotNull(ex.ExpressivenessScore);
+        Assert.Equal(1, ex.SmirkCount);
+        Assert.Equal(1, ex.WinkCount);
+        Assert.Equal(1, ex.BrowRaiseCount);
+        Assert.Equal(1, ex.LipPurseCount);
+        Assert.Equal(1, ex.CheekPuffCount);
+
+        // Optional CLIP 19-value style vector overrides heuristic style labels.
+        double[] style =
+        [
+            0.05, 0.10, 0.85,             // Eyewear: Sunglasses
+            0.05, 0.05, 0.05, 0.05, 0.80, // FacialHair: Beard
+            0.05, 0.05, 0.05, 0.05, 0.80, // Headwear: Headphones
+            0.05, 0.05, 0.85, 0.05,       // HairLength: Long
+            0.10, 0.90                    // Fringe: Bangs
+        ];
+        rich.OnReading(1, Thirties, SureFemale, [1, 0], style: style);
+        var styled = rich.InView[0].Appearance!;
+        Assert.True(styled.StyleModelReady);
+        Assert.Equal("Sunglasses", styled.EyewearLabel);
+        Assert.Equal("Beard", styled.FacialHairLabel);
+        Assert.Equal("Headphones", styled.HeadwearLabel);
+        Assert.Equal("Long", styled.HairLengthLabel);
+        Assert.Equal("Bangs", styled.FringeLabel);
+    }
+
+    private static double[] FullMesh(double centerX = 0.5, double yawShift = 0)
+    {
+        var mesh = Mesh();
+        void Set(int pt, double x, double y) { mesh[pt * 2] = x; mesh[(pt * 2) + 1] = y; }
+        // Shift whole iBUG mesh horizontally around centerX.
+        var dx = centerX - 0.5;
+        for (var i = 0; i < MediaPipeFace.MeshPoints; i++)
+        {
+            if (mesh[i * 2] != 0 || mesh[(i * 2) + 1] != 0) mesh[i * 2] += dx;
+        }
+        Set(10, centerX, 0.24);
+        Set(9, centerX, 0.34);
+        Set(54, centerX - 0.12, 0.28);
+        Set(284, centerX + 0.12, 0.28);
+        Set(1, centerX + yawShift, 0.59);
+        Set(159, centerX - 0.085, 0.44); Set(145, centerX - 0.085, 0.46);
+        Set(386, centerX + 0.085, 0.44); Set(374, centerX + 0.085, 0.46);
+        Set(468, centerX - 0.085, 0.45); Set(473, centerX + 0.085, 0.45);
+        Set(70, centerX - 0.13, 0.36); Set(300, centerX + 0.13, 0.36);
+        Set(46, centerX - 0.13, 0.38); Set(53, centerX - 0.11, 0.37); Set(52, centerX - 0.09, 0.365); Set(65, centerX - 0.07, 0.37); Set(55, centerX - 0.05, 0.38);
+        Set(276, centerX + 0.13, 0.38); Set(283, centerX + 0.11, 0.37); Set(282, centerX + 0.09, 0.365); Set(295, centerX + 0.07, 0.37); Set(285, centerX + 0.05, 0.38);
+        Set(98, centerX - 0.025, 0.57); Set(327, centerX + 0.025, 0.57);
+        Set(49, centerX - 0.028, 0.55); Set(279, centerX + 0.028, 0.55);
+        Set(129, centerX - 0.026, 0.56); Set(358, centerX + 0.026, 0.56);
+        return mesh;
     }
 
     [Fact]

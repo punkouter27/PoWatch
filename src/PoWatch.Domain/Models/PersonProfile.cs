@@ -61,6 +61,61 @@ public sealed record PersonProfileStats
     public Dictionary<string, int> AgeBandVotes { get; init; } = [];
     public Dictionary<string, int> PresentationVotes { get; init; } = [];
     public Dictionary<string, int> DistanceBandVotes { get; init; } = [];
+
+    // Persisted stable facial geometry, colour/style, and expression totals & votes.
+    public double CanthalTiltSum { get; init; }
+    public int CanthalTiltCount { get; init; }
+    public double LipRatioSum { get; init; }
+    public int LipRatioCount { get; init; }
+    public double NasalIndexSum { get; init; }
+    public int NasalIndexCount { get; init; }
+    public double JawTaperSum { get; init; }
+    public int JawTaperCount { get; init; }
+    public double JawAngleSum { get; init; }
+    public int JawAngleCount { get; init; }
+    public double FwhrSum { get; init; }
+    public int FwhrCount { get; init; }
+    public double FacialDepthSum { get; init; }
+    public int FacialDepthCount { get; init; }
+    public double EyeSymmetrySum { get; init; }
+    public int EyeSymmetryCount { get; init; }
+    public double BrowSymmetrySum { get; init; }
+    public int BrowSymmetryCount { get; init; }
+    public double MouthSymmetrySum { get; init; }
+    public int MouthSymmetryCount { get; init; }
+    public double JawSymmetrySum { get; init; }
+    public int JawSymmetryCount { get; init; }
+    public double EyewearShareSum { get; init; }
+    public int EyewearShareCount { get; init; }
+    public double DuchenneSmileSum { get; init; }
+    public int DuchenneSmileCount { get; init; }
+    public double ExpressivenessSum { get; init; }
+    public int ExpressivenessCount { get; init; }
+
+    public string? EyeColorHex { get; init; }
+    public string? HairColorHex { get; init; }
+    public string? SkinHex { get; init; }
+
+    public Dictionary<string, int> CanthalTiltVotes { get; init; } = [];
+    public Dictionary<string, int> EyeSpacingVotes { get; init; } = [];
+    public Dictionary<string, int> EyeShapeVotes { get; init; } = [];
+    public Dictionary<string, int> BrowArchVotes { get; init; } = [];
+    public Dictionary<string, int> LipFullnessVotes { get; init; } = [];
+    public Dictionary<string, int> CupidsBowVotes { get; init; } = [];
+    public Dictionary<string, int> NoseWidthVotes { get; init; } = [];
+    public Dictionary<string, int> NoseBridgeVotes { get; init; } = [];
+    public Dictionary<string, int> JawLabelVotes { get; init; } = [];
+    public Dictionary<string, int> ChinShapeVotes { get; init; } = [];
+    public Dictionary<string, int> CheekboneHeightVotes { get; init; } = [];
+    public Dictionary<string, int> EyeColorVotes { get; init; } = [];
+    public Dictionary<string, int> HairColorVotes { get; init; } = [];
+    public Dictionary<string, int> HairLengthVotes { get; init; } = [];
+    public Dictionary<string, int> FringeVotes { get; init; } = [];
+    public Dictionary<string, int> FacialHairVotes { get; init; } = [];
+    public Dictionary<string, int> EyewearVotes { get; init; } = [];
+    public Dictionary<string, int> HeadwearVotes { get; init; } = [];
+    public Dictionary<string, int> UndertoneVotes { get; init; } = [];
+    public Dictionary<string, int> PreferredSideVotes { get; init; } = [];
 }
 
 /// <summary>

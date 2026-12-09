@@ -1,4 +1,5 @@
 @page "/people/{Id}"
+@using PoWatch.Shared.Services
 @inject PoWatchApiClient Api
 
 <PageTitle>@(_history?.Person.DisplayName ?? "Person") · PoWatch</PageTitle>
@@ -56,6 +57,36 @@ else
                 ])" />
             </ChildContent>
         </TerminalPanel>
+
+        @if (HasTraits(p.Stats))
+        {
+            var s = p.Stats;
+            <TerminalPanel Title="Physical &amp; style" Class="person-traits" Test="person-traits">
+                <Aside>SAVED TRAITS</Aside>
+                <ChildContent>
+                    <FactRow Facts="@([
+                        new("Face shape", s.FaceShape),
+                        new("Canthal tilt", s.CanthalTiltLabel is not null ? (s.CanthalTiltMean is { } ct ? $"{s.CanthalTiltLabel} ({ct:+0.0;-0.0;0.0}°)" : s.CanthalTiltLabel) : null),
+                        new("Eyes", CombineTags(s.EyeShape, s.EyeSpacing)),
+                        new("Eye colour", s.EyeColor, s.EyeColorHex),
+                        new("Brows", s.BrowArch),
+                        new("Lips", CombineTags(s.LipRatioMean is { } lr ? FaceFeatures.FormatLipRatio(lr) : null, s.LipFullness, s.CupidsBow is not null ? $"{s.CupidsBow} bow" : null)),
+                        new("Nose", CombineTags(s.NoseWidth, s.NoseBridge is not null ? $"{s.NoseBridge} bridge" : null)),
+                        new("Jaw & chin", CombineTags(s.JawLabel, s.ChinShape)),
+                        new("Cheekbones", CombineTags(s.CheekboneHeight, s.FwhrMean is { } fw ? $"fWHR {fw:0.00}" : null)),
+                        new("3D depth", s.FacialDepthMean is { } fd ? $"{fd:0}" : null),
+                        new("Hair", CombineTags(s.HairColor, s.HairLength, s.Fringe), s.HairColorHex),
+                        new("Facial hair", s.FacialHair),
+                        new("Eyewear", s.Eyewear is not null ? (s.EyewearShare is { } es && es > 0 ? $"{s.Eyewear} ({es:P0})" : s.Eyewear) : null),
+                        new("Headwear", s.Headwear),
+                        new("Undertone", s.Undertone, s.SkinHex),
+                        new("Genuine smiles", s.DuchenneSmileShare is { } ds ? $"{ds:P0}" : null),
+                        new("Expressiveness", s.ExpressivenessMean is { } ex ? $"{ex:0}/100" : null),
+                        new("Preferred side", s.PreferredSide),
+                    ])" />
+                </ChildContent>
+            </TerminalPanel>
+        }
 
         <TerminalPanel Title="Lately" Class="person-lately" Test="person-lately">
             <Aside>VS THEIR USUAL</Aside>
@@ -236,6 +267,18 @@ else
             Make("talking", "Talking", d => d.Talking, 1, v => $"{v:P0}"),
             Make("energy", "Energy", d => d.Energy, 1, v => $"{v:0.00}"),
         }.OfType<Trend>();
+    }
+
+    private static bool HasTraits(PersonAppearanceStatsDto s) =>
+        s.CanthalTiltLabel is not null || s.EyeColor is not null || s.HairColor is not null
+        || s.FacialHair is not null || s.Eyewear is not null || s.BrowArch is not null
+        || s.LipFullness is not null || s.NoseWidth is not null || s.JawLabel is not null
+        || s.Undertone is not null || s.ExpressivenessMean is not null || s.DuchenneSmileShare is not null;
+
+    private static string? CombineTags(params string?[] values)
+    {
+        var list = values.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+        return list.Count == 0 ? null : string.Join(" · ", list);
     }
 
     private static string Days(double days) => days <= 1 ? "day" : $"{days:0.#} days";
