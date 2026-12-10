@@ -30,17 +30,40 @@ const TASKS = {
       outputFaceBlendshapes: true,
     }),
     read: (result) => ({
-      faces: (result.faceLandmarks ?? []).map((points) => points.map((p) => [p.x, p.y])),
+      faces: (result.faceLandmarks ?? []).map((points) => points.map((p) => [p.x, p.y, p.z ?? 0])),
       blendshapes: (result.faceBlendshapes ?? []).map((b) => {
+        const cats = b.categories ?? [];
         const map = Object.create(null);
-        for (const c of b.categories ?? []) map[c.categoryName] = c.score;
+        let energySum = 0;
+        let energyCount = 0;
+        for (const c of cats) {
+          map[c.categoryName] = c.score;
+          if (c.categoryName !== '_neutral') {
+            energySum += c.score * c.score;
+            energyCount++;
+          }
+        }
         const avg = (left, right) => ((map[left] ?? 0) + (map[right] ?? 0)) * 0.5;
+        const cheekEyeSquint = ((map['cheekSquintLeft'] ?? 0) + (map['cheekSquintRight'] ?? 0)
+          + (map['eyeSquintLeft'] ?? 0) + (map['eyeSquintRight'] ?? 0)) * 0.25;
+        const activityEnergy = energyCount > 0 ? Math.sqrt(energySum / energyCount) : 0;
         return [
           avg('mouthSmileLeft', 'mouthSmileRight'),
           avg('browDownLeft', 'browDownRight'),
           avg('eyeBlinkLeft', 'eyeBlinkRight'),
           map['jawOpen'] ?? 0,
           avg('eyeWideLeft', 'eyeWideRight'),
+          cheekEyeSquint,
+          map['mouthSmileLeft'] ?? 0,
+          map['mouthSmileRight'] ?? 0,
+          map['eyeBlinkLeft'] ?? 0,
+          map['eyeBlinkRight'] ?? 0,
+          map['browOuterUpLeft'] ?? 0,
+          map['browOuterUpRight'] ?? 0,
+          map['browInnerUp'] ?? 0,
+          map['mouthPucker'] ?? 0,
+          map['cheekPuff'] ?? 0,
+          activityEnergy,
         ];
       }),
     }),

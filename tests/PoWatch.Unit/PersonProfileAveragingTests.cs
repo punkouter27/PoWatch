@@ -94,6 +94,39 @@ public sealed class PersonProfileAveragingTests
         var person = Assert.Single(await service.ListAsync(User, TestContext.Current.CancellationToken));
         Assert.Equal("Oval", person.Stats.FaceShape);
         Assert.Equal("happy", person.Stats.Emotion);
+
+        // Persisted geometry, colour/style, and expression traits fold & vote across observations and merges.
+        await service.ObserveAsync(User, new ObservePersonRequestDto
+        {
+            SessionId = Guid.NewGuid(),
+            Descriptor = Me,
+            CanthalTiltDeg = 3.2,
+            CanthalTiltLabel = "Positive",
+            EyeColor = "Blue",
+            EyeColorHex = "#3C6EB4",
+            HairColor = "Brown",
+            HairColorHex = "#4A3525",
+            Eyewear = "Glasses",
+            EyewearShare = 0.8,
+            FacialHair = "Beard",
+            Undertone = "Warm",
+            SkinHex = "#D2AF91",
+            DuchenneSmileShare = 0.75,
+            ExpressivenessScore = 62,
+            PreferredSide = "Center"
+        }, TestContext.Current.CancellationToken);
+        var updated = Assert.Single(await service.ListAsync(User, TestContext.Current.CancellationToken));
+        Assert.Equal(3.2, updated.Stats.CanthalTiltMean);
+        Assert.Equal("Positive", updated.Stats.CanthalTiltLabel);
+        Assert.Equal("Blue", updated.Stats.EyeColor);
+        Assert.Equal("#3C6EB4", updated.Stats.EyeColorHex);
+        Assert.Equal("Glasses", updated.Stats.Eyewear);
+        Assert.Equal(0.8, updated.Stats.EyewearShare);
+        Assert.Equal("Beard", updated.Stats.FacialHair);
+        Assert.Equal("Warm", updated.Stats.Undertone);
+        Assert.Equal(0.75, updated.Stats.DuchenneSmileShare);
+        Assert.Equal(62, updated.Stats.ExpressivenessMean);
+        Assert.Equal("Center", updated.Stats.PreferredSide);
     }
 
     [Fact]

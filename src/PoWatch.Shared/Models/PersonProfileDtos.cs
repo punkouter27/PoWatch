@@ -39,6 +39,45 @@ public sealed class PersonAppearanceStatsDto
     public double? LegBalance { get; init; }
     public double? ShoulderTilt { get; init; }
     public int BodySamples { get; init; }
+
+    // Persisted stable facial geometry, colour/style, and expression traits (items #1–#18).
+    public double? CanthalTiltMean { get; init; }
+    public string? CanthalTiltLabel { get; init; }
+    public string? EyeSpacing { get; init; }
+    public string? EyeShape { get; init; }
+    public string? BrowArch { get; init; }
+    public double? LipRatioMean { get; init; }
+    public string? LipFullness { get; init; }
+    public string? CupidsBow { get; init; }
+    public double? NasalIndexMean { get; init; }
+    public string? NoseWidth { get; init; }
+    public string? NoseBridge { get; init; }
+    public double? JawTaperMean { get; init; }
+    public double? JawAngleMean { get; init; }
+    public string? JawLabel { get; init; }
+    public string? ChinShape { get; init; }
+    public double? FwhrMean { get; init; }
+    public string? CheekboneHeight { get; init; }
+    public double? FacialDepthMean { get; init; }
+    public double? EyeSymmetryMean { get; init; }
+    public double? BrowSymmetryMean { get; init; }
+    public double? MouthSymmetryMean { get; init; }
+    public double? JawSymmetryMean { get; init; }
+    public string? EyeColor { get; init; }
+    public string? EyeColorHex { get; init; }
+    public string? HairColor { get; init; }
+    public string? HairColorHex { get; init; }
+    public string? HairLength { get; init; }
+    public string? Fringe { get; init; }
+    public string? FacialHair { get; init; }
+    public string? Eyewear { get; init; }
+    public double? EyewearShare { get; init; }
+    public string? Headwear { get; init; }
+    public string? Undertone { get; init; }
+    public string? SkinHex { get; init; }
+    public double? DuchenneSmileShare { get; init; }
+    public double? ExpressivenessMean { get; init; }
+    public string? PreferredSide { get; init; }
 }
 
 public sealed class PersonProfileDto
@@ -107,6 +146,44 @@ public sealed class ObservePersonRequestDto
     public double? ArmBalance { get; init; }
     public double? LegBalance { get; init; }
     public double? ShoulderTilt { get; init; }
+
+    public double? CanthalTiltDeg { get; init; }
+    public string? CanthalTiltLabel { get; init; }
+    public string? EyeSpacing { get; init; }
+    public string? EyeShape { get; init; }
+    public string? BrowArch { get; init; }
+    public double? LipRatio { get; init; }
+    public string? LipFullness { get; init; }
+    public string? CupidsBow { get; init; }
+    public double? NasalIndex { get; init; }
+    public string? NoseWidth { get; init; }
+    public string? NoseBridge { get; init; }
+    public double? JawTaper { get; init; }
+    public double? JawAngleDeg { get; init; }
+    public string? JawLabel { get; init; }
+    public string? ChinShape { get; init; }
+    public double? Fwhr { get; init; }
+    public string? CheekboneHeight { get; init; }
+    public double? FacialDepthScore { get; init; }
+    public double? EyeSymmetry { get; init; }
+    public double? BrowSymmetry { get; init; }
+    public double? MouthSymmetry { get; init; }
+    public double? JawSymmetry { get; init; }
+    public string? EyeColor { get; init; }
+    public string? EyeColorHex { get; init; }
+    public string? HairColor { get; init; }
+    public string? HairColorHex { get; init; }
+    public string? HairLength { get; init; }
+    public string? Fringe { get; init; }
+    public string? FacialHair { get; init; }
+    public string? Eyewear { get; init; }
+    public double? EyewearShare { get; init; }
+    public string? Headwear { get; init; }
+    public string? Undertone { get; init; }
+    public string? SkinHex { get; init; }
+    public double? DuchenneSmileShare { get; init; }
+    public double? ExpressivenessScore { get; init; }
+    public string? PreferredSide { get; init; }
 }
 
 public sealed class ObservePersonResultDto

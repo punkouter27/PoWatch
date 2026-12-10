@@ -53,6 +53,7 @@
   let _readTimer = null;
   let _pulseTimer = null;
   let _pulseCtx = null;
+  let _appCtx = null;
   let _lastSent = 0;
   let _exports = null;
   let _nextSlot = 1;
@@ -291,6 +292,209 @@
     }
   }
 
+  const APP_PATCH = 12;
+  const APP_STRIDE = 20;
+
+  /** Reads an APP_PATCH×APP_PATCH region from _video into _appCtx and returns its RGBA bytes, or null if out of bounds. */
+  function readPatch(sx, sy, sw, sh) {
+    const vw = _video.videoWidth, vh = _video.videoHeight;
+    if (sw < 3 || sh < 3) return null;
+    const x = Math.max(0, Math.min(vw - sw, sx));
+    const y = Math.max(0, Math.min(vh - sh, sy));
+    const w = Math.min(sw, vw - x);
+    const h = Math.min(sh, vh - y);
+    if (w < 3 || h < 3) return null;
+    if (!_appCtx) {
+      _appCtx = new OffscreenCanvas(APP_PATCH, APP_PATCH).getContext('2d', { willReadFrequently: true });
+    }
+    _appCtx.drawImage(_video, x, y, w, h, 0, 0, APP_PATCH, APP_PATCH);
+    return _appCtx.getImageData(0, 0, APP_PATCH, APP_PATCH).data;
+  }
+
+  function patchStats(data) {
+    let r = 0, g = 0, b = 0, lumaSum = 0, lumaSq = 0, glare = 0, edge = 0, n = 0;
+    const lumas = new Float32Array(APP_PATCH * APP_PATCH);
+    for (let i = 0, px = 0; i < data.length; i += 4, px++) {
+      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+      const y = (0.2126 * pr) + (0.7152 * pg) + (0.0722 * pb);
+      lumas[px] = y;
+      r += pr; g += pg; b += pb;
+      lumaSum += y; lumaSq += y * y;
+      const mx = Math.max(pr, pg, pb), mn = Math.min(pr, pg, pb);
+      const sat = mx > 0 ? (mx - mn) / mx : 0;
+      if (y > 230 && sat < 0.16) glare++;
+      n++;
+    }
+    for (let row = 1; row < APP_PATCH - 1; row++) {
+      for (let col = 1; col < APP_PATCH - 1; col++) {
+        const idx = (row * APP_PATCH) + col;
+        const gx = Math.abs(lumas[idx + 1] - lumas[idx - 1]);
+        const gy = Math.abs(lumas[idx + APP_PATCH] - lumas[idx - APP_PATCH]);
+        edge += gx + gy;
+      }
+    }
+    const meanLuma = n > 0 ? lumaSum / n : 0;
+    const variance = n > 0 ? Math.max(0, (lumaSq / n) - (meanLuma * meanLuma)) : 0;
+    const edgeMean = edge / ((APP_PATCH - 2) * (APP_PATCH - 2) * 2);
+    return {
+      r: n > 0 ? r / n : -1,
+      g: n > 0 ? g / n : -1,
+      b: n > 0 ? b / n : -1,
+      luma: meanLuma,
+      std: Math.sqrt(variance),
+      glare: n > 0 ? glare / n : 0,
+      edge: edgeMean,
+    };
+  }
+
+  /**
+   * Samples 20 visual/colorimetric features for one face directly from the full-res video frame:
+   * iris color & limbal ring, hair color/fringe/volume, skin swatch, lighting EV delta & glare,
+   * and fast fallback heuristics for facial hair, eyewear, headwear, and headphones.
+   */
+  function sampleAppearance(face) {
+    const out = new Float64Array(APP_STRIDE);
+    out.fill(-1);
+    if (!_video || _video.readyState < 2 || !_video.videoWidth || face.points.length < 478) return out;
+    const vw = _video.videoWidth, vh = _video.videoHeight;
+    const p = face.points;
+    const faceW = Math.hypot((p[FACE_R][0] - p[FACE_L][0]) * vw, (p[FACE_R][1] - p[FACE_L][1]) * vh);
+    const faceH = Math.hypot((p[152][0] - p[10][0]) * vw, (p[152][1] - p[10][1]) * vh);
+    if (faceW < 28 || faceH < 28) return out;
+
+    const patchBox = (idx, scaleW, scaleH = scaleW, dy = 0, dx = 0) => {
+      const w = faceW * scaleW, h = faceH * scaleH;
+      const d = readPatch((p[idx][0] * vw) + (dx * faceW) - (w * 0.5), (p[idx][1] * vh) + (dy * faceH) - (h * 0.5), w, h);
+      return d ? patchStats(d) : null;
+    };
+
+    const forehead = patchBox(151, 0.16, 0.08);
+    const cheekL = patchBox(CHEEK_L, 0.14, 0.12);
+    const cheekR = patchBox(CHEEK_R, 0.14, 0.12);
+    const noseBridge = patchBox(6, 0.12, 0.08);
+    const chin = patchBox(199, 0.22, 0.12);
+    const upperLip = patchBox(164, 0.18, 0.05);
+
+    // Mean skin swatch & lighting balance / glare.
+    const skinPatches = [forehead, cheekL, cheekR].filter(Boolean);
+    const skinR = skinPatches.length ? skinPatches.reduce((s, x) => s + x.r, 0) / skinPatches.length : -1;
+    const skinG = skinPatches.length ? skinPatches.reduce((s, x) => s + x.g, 0) / skinPatches.length : -1;
+    const skinB = skinPatches.length ? skinPatches.reduce((s, x) => s + x.b, 0) / skinPatches.length : -1;
+    const skinLuma = skinPatches.length ? skinPatches.reduce((s, x) => s + x.luma, 0) / skinPatches.length : 120;
+    out[9] = skinR; out[10] = skinG; out[11] = skinB;
+    if (cheekL && cheekR) {
+      out[12] = Math.max(-3, Math.min(3, Math.log2((cheekR.luma + 8) / (cheekL.luma + 8))));
+    } else {
+      out[12] = 0;
+    }
+    const glarePatches = [forehead, noseBridge].filter(Boolean);
+    out[13] = glarePatches.length ? glarePatches.reduce((s, x) => s + x.glare, 0) / glarePatches.length : 0;
+
+    // Iris annulus sampling (left 468, right 473) with specular drop & limbal ring contrast.
+    let irR = 0, irG = 0, irB = 0, irN = 0, innerL = 0, innerN = 0, outerL = 0, outerN = 0;
+    const irisPairs = [[468, 469, 471], [473, 474, 476]];
+    for (const [center, r1, r2] of irisPairs) {
+      const rad = Math.max(3, Math.hypot((p[r1][0] - p[r2][0]) * vw, (p[r1][1] - p[r2][1]) * vh) * 0.55);
+      const data = readPatch((p[center][0] * vw) - rad, (p[center][1] * vh) - rad, rad * 2, rad * 2);
+      if (!data) continue;
+      const half = (APP_PATCH - 1) * 0.5;
+      for (let row = 0; row < APP_PATCH; row++) {
+        for (let col = 0; col < APP_PATCH; col++) {
+          const dist = Math.hypot(col - half, row - half) / half;
+          if (dist < 0.36 || dist > 0.96) continue;
+          const idx = ((row * APP_PATCH) + col) * 4;
+          const pr = data[idx], pg = data[idx + 1], pb = data[idx + 2];
+          const y = (0.2126 * pr) + (0.7152 * pg) + (0.0722 * pb);
+          if (y > 220) continue; // drop specular glint
+          if (dist <= 0.72) {
+            irR += pr; irG += pg; irB += pb; irN++;
+            innerL += y; innerN++;
+          } else {
+            outerL += y; outerN++;
+          }
+        }
+      }
+    }
+    if (irN >= 6) {
+      out[0] = irR / irN; out[1] = irG / irN; out[2] = irB / irN;
+      const inMean = innerN > 0 ? innerL / innerN : 0;
+      const outMean = outerN > 0 ? outerL / outerN : inMean;
+      out[3] = Math.max(0, Math.min(1, (inMean - outMean) / Math.max(24, inMean + 12)));
+    }
+
+    // Hair swatch above forehead, fringe contrast on upper forehead, and side volume.
+    const hairTop = patchBox(10, 0.24, 0.12, -0.14);
+    const upperForehead = patchBox(10, 0.20, 0.08, 0.04);
+    const sideL = patchBox(234, 0.16, 0.26, 0.08, -0.14);
+    const sideR = patchBox(454, 0.16, 0.26, 0.08, 0.14);
+    if (hairTop) {
+      out[4] = hairTop.r; out[5] = hairTop.g; out[6] = hairTop.b;
+      if (upperForehead && forehead) {
+        const diffFore = Math.hypot(upperForehead.r - forehead.r, upperForehead.g - forehead.g, upperForehead.b - forehead.b);
+        out[7] = Math.max(0, Math.min(1, (diffFore - 18) / 70));
+      } else {
+        out[7] = 0;
+      }
+      const sides = [sideL, sideR].filter(Boolean);
+      if (sides.length) {
+        const match = sides.reduce((acc, s) => {
+          const d = Math.hypot(s.r - hairTop.r, s.g - hairTop.g, s.b - hairTop.b);
+          return acc + Math.max(0, 1 - (d / 90));
+        }, 0) / sides.length;
+        out[8] = Math.max(0, Math.min(1, match));
+      } else {
+        out[8] = 0;
+      }
+    }
+
+    // Fast fallback heuristics for facial hair, eyewear, headwear, and headphones.
+    if (chin && forehead) {
+      const darkDrop = Math.max(0, (skinLuma - chin.luma) / Math.max(40, skinLuma));
+      const tex = Math.max(0, (chin.std - forehead.std) / 30);
+      out[14] = Math.max(0, Math.min(1, (darkDrop * 1.4) + (tex * 0.45)));
+    } else {
+      out[14] = 0;
+    }
+    if (upperLip && forehead) {
+      const darkDrop = Math.max(0, (skinLuma - upperLip.luma) / Math.max(40, skinLuma));
+      out[15] = Math.max(0, Math.min(1, darkDrop * 1.6));
+    } else {
+      out[15] = 0;
+    }
+    const eyeBoxL = patchBox(159, 0.20, 0.14);
+    const eyeBoxR = patchBox(386, 0.20, 0.14);
+    if (noseBridge && forehead) {
+      const bridgeEdge = Math.max(0, (noseBridge.edge - forehead.edge - 4) / 28);
+      out[16] = Math.max(0, Math.min(1, bridgeEdge));
+    } else {
+      out[16] = 0;
+    }
+    if (eyeBoxL && eyeBoxR && skinLuma > 35) {
+      const eyeLuma = (eyeBoxL.luma + eyeBoxR.luma) * 0.5;
+      const drop = (skinLuma - eyeLuma) / Math.max(40, skinLuma);
+      out[17] = Math.max(0, Math.min(1, (drop - 0.38) / 0.32));
+    } else {
+      out[17] = 0;
+    }
+    if (hairTop && forehead) {
+      const brim = patchBox(10, 0.28, 0.06, -0.04);
+      const brimEdge = brim ? Math.max(0, (brim.edge - forehead.edge - 8) / 30) : 0;
+      out[18] = Math.max(0, Math.min(1, brimEdge));
+    } else {
+      out[18] = 0;
+    }
+    const earL = patchBox(234, 0.14, 0.18, -0.02, -0.15);
+    const earR = patchBox(454, 0.14, 0.18, -0.02, 0.15);
+    if (earL && earR && forehead) {
+      const earEdge = ((earL.edge + earR.edge) * 0.5) - forehead.edge;
+      const earSym = 1 - Math.min(1, Math.hypot(earL.r - earR.r, earL.g - earR.g, earL.b - earR.b) / 90);
+      out[19] = Math.max(0, Math.min(1, ((earEdge - 10) / 32) * earSym));
+    } else {
+      out[19] = 0;
+    }
+    return out;
+  }
+
   /** Every slot's points to .NET: x, then y in units of the frame's width, 478 per face. */
   async function send() {
     const now = performance.now();
@@ -298,21 +502,35 @@
     _lastSent = now;
     const slots = new Float64Array(_slots.length);
     const meshes = new Float64Array(_slots.reduce((n, s) => n + (s.points.length * 2), 0));
+    const depths = new Float64Array(_slots.reduce((n, s) => n + s.points.length, 0));
+    const appearance = new Float64Array(_slots.length * APP_STRIDE);
     let at = 0;
+    let dz = 0;
     _slots.forEach((s, i) => {
       slots[i] = s.slot;
-      for (const p of s.points) { meshes[at++] = p[0]; meshes[at++] = p[1] * _aspect; }
+      for (const p of s.points) {
+        meshes[at++] = p[0];
+        meshes[at++] = p[1] * _aspect;
+        depths[dz++] = p[2] ?? 0;
+      }
+      appearance.set(sampleAppearance(s), i * APP_STRIDE);
     });
     try {
       const exp = (await dotnetExports()).PoWatch.Client.Services.SensingSession;
       exp.OnFaceLandmarks(slots, meshes);
+      if (_slots.length > 0) {
+        exp.OnFaceDepths(slots, depths);
+        exp.OnFaceAppearance(slots, appearance);
+      }
       if (_blendshapes.length === _slots.length && _slots.length > 0) {
-        // Five blendshape weights, then the blinks counted on this face so far.
-        const bs = new Float64Array(_slots.length * 6);
+        // Indices 0..4 core blendshapes, 5 counted blinks, 6..16 extended blendshape signals.
+        const stride = 17;
+        const bs = new Float64Array(_slots.length * stride);
         for (let i = 0; i < _slots.length; i++) {
-          const row = _blendshapes[i] ?? [0, 0, 0, 0, 0];
-          for (let j = 0; j < 5; j++) bs[(i * 6) + j] = row[j] ?? 0;
-          bs[(i * 6) + 5] = _slots[i].blinks;
+          const row = _blendshapes[i] ?? [];
+          for (let j = 0; j < 5; j++) bs[(i * stride) + j] = row[j] ?? 0;
+          bs[(i * stride) + 5] = _slots[i].blinks;
+          for (let j = 5; j < 16; j++) bs[(i * stride) + j + 1] = row[j] ?? 0;
         }
         exp.OnFaceBlendshapes(slots, bs);
       }
@@ -384,7 +602,7 @@
       if (now) now.reads++;
       (await dotnetExports()).PoWatch.Client.Services.SensingSession.OnFaceReading(
         face.slot, new Float64Array(r.age), new Float64Array(r.presentation), new Float64Array(r.descriptor),
-        new Float64Array(r.emotion ?? []), thumb);
+        new Float64Array(r.emotion ?? []), new Float64Array(r.style ?? []), thumb);
     } catch (err) {
       // A model that could not load is not asked again every 1.5 s; the Live models strip shows why.
       console.warn('Face reading failed:', err);

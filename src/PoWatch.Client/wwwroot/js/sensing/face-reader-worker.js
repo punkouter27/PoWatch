@@ -16,10 +16,47 @@ const MODELS = {
   presentation: 'onnx-community/gender-classification-ONNX',
   descriptor: 'Xenova/dinov2-small',
   emotion: 'Xenova/facial_emotions_image_detection',
+  style: 'Xenova/clip-vit-base-patch32',
 };
 // The order FaceReadings.Emotions expects; the model's own label order is mapped onto it.
 const EMOTIONS = ['happy', 'neutral', 'surprise', 'sad', 'angry', 'fear', 'disgust'];
+// Fixed prompt groups for optional zero-shot visible style classification (19 prompts total: 3 + 5 + 5 + 4 + 2).
+// Strictly observable styling/accessories only (never ethnicity, health, or personality).
+const STYLE_GROUPS = [
+  [
+    'a photo of a person not wearing glasses',
+    'a photo of a person wearing clear eyeglasses',
+    'a photo of a person wearing dark sunglasses',
+  ],
+  [
+    'a photo of a clean-shaven face with no facial hair',
+    'a photo of a face with short facial stubble',
+    'a photo of a person with a mustache',
+    'a photo of a person with a goatee',
+    'a photo of a person with a full beard',
+  ],
+  [
+    'a photo of a person wearing no hat and no headphones',
+    'a photo of a person wearing a knit hat or beanie',
+    'a photo of a person wearing a baseball cap',
+    'a photo of a person wearing a hoodie hood up',
+    'a photo of a person wearing over-ear headphones',
+  ],
+  [
+    'a photo of a person with short hair',
+    'a photo of a person with medium length hair',
+    'a photo of a person with long hair',
+    'a photo of a bald person with a shaved head',
+  ],
+  [
+    'a photo of a person with an uncovered forehead and no bangs',
+    'a photo of a person with bangs or hair fringe covering the forehead',
+  ],
+];
+const STYLE_PROMPTS = STYLE_GROUPS.flat();
+const CLIP_LOGIT_SCALE = 100.0;
 const EMOTION_RETRY_MS = 60000;
+const STYLE_RETRY_MS = 90000;
 const DEVICE = 'wasm';
 const DTYPE = 'q8';
 
@@ -29,6 +66,9 @@ let _readyStatus = null;
 let _emotion = null;
 let _emotionLoading = null;
 let _emotionRetryAt = 0;
+let _style = null;
+let _styleLoading = null;
+let _styleRetryAt = 0;
 
 function softmax(logits) {
   const values = Array.from(logits);
@@ -36,6 +76,15 @@ function softmax(logits) {
   const exps = values.map((v) => Math.exp(v - max));
   const sum = exps.reduce((a, b) => a + b, 0);
   return exps.map((v) => v / sum);
+}
+
+function l2Normalize(vec) {
+  let norm = 0;
+  for (let i = 0; i < vec.length; i++) norm += vec[i] * vec[i];
+  const inv = norm > 1e-12 ? 1 / Math.sqrt(norm) : 0;
+  const out = new Float32Array(vec.length);
+  for (let i = 0; i < vec.length; i++) out[i] = vec[i] * inv;
+  return out;
 }
 
 function load() {
@@ -95,6 +144,61 @@ async function readEmotion(image) {
   return _emotion.order.map((i) => probabilities[i]);
 }
 
+/**
+ * Starts the optional CLIP style attribute classifier once, in the background after the emotion model
+ * has settled. Pre-computes all 19 prompt text embeddings once and releases the text encoder, so per-face
+ * inference only runs the quantized vision encoder.
+ */
+function loadStyle(t) {
+  if (_style || _styleLoading || performance.now() < _styleRetryAt) return;
+  _styleLoading = (async () => {
+    const started = performance.now();
+    const options = { device: DEVICE, dtype: DTYPE, progress_callback: status.progress('style model', DEVICE, DTYPE) };
+    const [tokenizer, processor, textModel, visionModel] = await Promise.all([
+      t.AutoTokenizer.from_pretrained(MODELS.style),
+      t.AutoProcessor.from_pretrained(MODELS.style),
+      t.CLIPTextModelWithProjection.from_pretrained(MODELS.style, options),
+      t.CLIPVisionModelWithProjection.from_pretrained(MODELS.style, options),
+    ]);
+    const textInputs = tokenizer(STYLE_PROMPTS, { padding: true, truncation: true });
+    const textOut = await textModel(textInputs);
+    const embeds = textOut.text_embeds;
+    const dim = embeds.dims[embeds.dims.length - 1];
+    const promptVectors = [];
+    for (let i = 0; i < STYLE_PROMPTS.length; i++) {
+      promptVectors.push(l2Normalize(embeds.data.subarray(i * dim, (i + 1) * dim)));
+    }
+    try { await textModel.dispose?.(); } catch { /* ignore disposal errors */ }
+    _style = { processor, vision: visionModel, promptVectors, dim };
+    status.report({ phase: 'ready', model: 'style model', device: DEVICE, dtype: DTYPE, loadMs: Math.round(performance.now() - started) });
+  })().catch((err) => {
+    console.warn('Style attribute model did not load:', err);
+    _styleRetryAt = performance.now() + STYLE_RETRY_MS;
+    if (_readyStatus) status.report(_readyStatus);
+  }).finally(() => { _styleLoading = null; });
+}
+
+async function readStyle(image) {
+  if (!_style) return [];
+  const visOut = await _style.vision(await _style.processor(image));
+  const imgVec = l2Normalize(visOut.image_embeds.data);
+  const flat = [];
+  let offset = 0;
+  for (const group of STYLE_GROUPS) {
+    const logits = new Float64Array(group.length);
+    for (let i = 0; i < group.length; i++) {
+      const pv = _style.promptVectors[offset + i];
+      let dot = 0;
+      for (let d = 0; d < pv.length; d++) dot += imgVec[d] * pv[d];
+      logits[i] = dot * CLIP_LOGIT_SCALE;
+    }
+    const probs = softmax(logits);
+    for (const p of probs) flat.push(p);
+    offset += group.length;
+  }
+  return flat;
+}
+
 async function read(bitmap) {
   const m = await load();
   const { image } = bitmapToRawImage(m.RawImage, bitmap);
@@ -105,8 +209,13 @@ async function read(bitmap) {
   // DINOv2's pooled output is its class token after the last norm; the first 384 values either way.
   const descriptor = Array.from((out.pooler_output ?? out.last_hidden_state).data.slice(0, 384));
   const emotion = await readEmotion(image);
-  if (!_emotion && !_emotionLoading) loadEmotion(await loadTransformers());
-  return { age, presentation, descriptor, emotion, latencyMs: Math.round(performance.now() - started) };
+  const style = await readStyle(image);
+  if (!_emotion && !_emotionLoading) {
+    loadEmotion(await loadTransformers());
+  } else if (_emotion && !_style && !_styleLoading) {
+    loadStyle(await loadTransformers());
+  }
+  return { age, presentation, descriptor, emotion, style, latencyMs: Math.round(performance.now() - started) };
 }
 
 self.onmessage = async (event) => {
