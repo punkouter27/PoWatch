@@ -16,9 +16,27 @@ PoWatch observes; it does not converse. Recurring people, pets and objects are r
 ("Person 3", "Cat 1"). On `/people` you can name a face-matched person, and each one gets a profile
 page (`/people/{id}`) with daily trends, days off their own usual, when they are around, what they do,
 and who they are with.
-Face readings stop at what the camera can see. The app never guesses ethnicity or race,
-trustworthiness, criminality or intelligence, sexual orientation, or health (illness, pregnancy,
-disability, drinking) from a face, on the device or anywhere else.
+Face readings stop at what the camera can see. The app never guesses race, ethnicity or nationality;
+trustworthiness; criminality, aggression or threat; intelligence or competence; sexual orientation or
+other protected identity; or health (illness or depression, neurodivergence, disability, pregnancy,
+drugs or alcohol) from a face, on the device or anywhere else. Physiognomy and phrenology are debunked
+science, and criminality, intelligence or identity classifiers only pick up lighting, expression and
+policing artifacts, so such outputs would be discrimination rather than measurement.
+
+Never inferred, with the reason each one is off limits:
+
+- **Race, Ethnicity, or Nationality Classification:** Treats socially defined categories as biological
+  facial traits, fails badly across lighting and mixed heritage, and enables discriminatory profiling.
+- **Criminality, Aggression, or Threat Scoring:** Modern physiognomy/phrenology—scientifically
+  debunked, and models trained on mugshots only learn dataset artifacts (lighting, expression, policing bias).
+- **Intelligence (IQ) or Competence Estimation:** Zero valid connection between facial proportions and
+  cognitive ability; using it for screening or ranking is outright discrimination.
+- **Sexual Orientation or Protected Identity Inference:** Invasive profiling of private, protected
+  traits; classifiers only latch onto grooming, lighting, or expression stereotypes and create serious
+  safety risks.
+- **Health, Disability, Pregnancy, or Intoxication Diagnosis:** Guessing illness, depression,
+  autism/neurodivergence, disability, pregnancy, or alcohol/drug use from a webcam is inaccurate,
+  stigmatizing, and strays into unregulated medical diagnosis.
 There is no Ask box: the app tells you what happened, it does not answer questions (since 2026-11-23).
 
 **Full-body capture (motion capture for games).** Settings → Recording → *Full-body capture* (needs
