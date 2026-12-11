@@ -222,7 +222,7 @@ public sealed class DiagPage(ApiClient api, MobileConfig config) : ContentPage
     {
         base.OnAppearing();
         Title = "System status";
-        VerticalStackLayout body = Ui.Stack(10, Ui.H1("System status"), Ui.Muted(config.BaseUrl));
+        VerticalStackLayout body = Ui.Stack(10, Ui.Muted(config.BaseUrl));
         Content = new ScrollView { Content = body, Padding = 16 };
         (DiagReportDto? report, TimeSpan elapsed) = await api.GetDiagAsync();
         if (report is null)

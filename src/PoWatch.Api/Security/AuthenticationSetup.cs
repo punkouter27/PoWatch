@@ -54,10 +54,14 @@ public static class AuthenticationSetup
 
         auth.AddCookie(CookieScheme, options =>
         {
-            options.Cookie.Name = PoPlatform.SessionCookieName(secure: true);
+            // Secure (and __Host-) is pinned in Production. Local http:// runs keep SameAsRequest and
+            // the plain name: a Secure cookie is never sent back over http, so the Debug phone app's
+            // guest session (http://localhost via adb reverse) was dropped on every request.
+            var secureCookie = builder.Environment.IsProduction();
+            options.Cookie.Name = PoPlatform.SessionCookieName(secureCookie);
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SecurePolicy = secureCookie ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
             // Kiosk-durable session: an always-on wall display should survive a full unattended
             // day and slide forward on each authenticated poll, so it never blanks to /login
             // mid-session. Still HttpOnly + SameSite=Strict + Secure — no guardrail relaxed.

@@ -27,7 +27,6 @@ public sealed class JournalPage : ContentPage
     private async Task LoadAsync()
     {
         _body.Clear();
-        _body.Add(Ui.H1("Journal"));
         if (!ApiClient.Online)
         {
             _body.Add(Ui.Colored("You're offline — the journal lives on the server. Observing still works and sends later.", Ui.Warn));

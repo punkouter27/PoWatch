@@ -171,7 +171,7 @@ public sealed class SessionPage(ApiClient api) : ContentPage, IQueryAttributable
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        Title = SessionDto.Tag(_id);
+        Title = $"Session {SessionDto.Tag(_id)}";
         Content = new ScrollView { Content = _body };
         _body.Clear();
         _body.Add(new ActivityIndicator { IsRunning = true });
@@ -181,7 +181,6 @@ public sealed class SessionPage(ApiClient api) : ContentPage, IQueryAttributable
         Task<ObjectStatsDto?> objectsTask = api.GetObjectsAsync("session", _id);
         await Task.WhenAll(storyTask, momentsTask, presenceTask, objectsTask);
         _body.Clear();
-        _body.Add(Ui.H1($"Session {SessionDto.Tag(_id)}"));
 
         if (await storyTask is { } story)
         {
@@ -191,7 +190,7 @@ public sealed class SessionPage(ApiClient api) : ContentPage, IQueryAttributable
                 box.Add(Ui.Text(text));
             }
 
-            foreach (StoryChapterDto chapter in story.Chapters)
+            foreach (StoryChapterDto chapter in story.Chapters.Where(c => !string.Equals(c.Text.Trim(), story.Story?.Trim(), StringComparison.Ordinal)))
             {
                 box.Add(Ui.Muted($"{chapter.FromUtc.LocalDateTime:t}–{chapter.ToUtc.LocalDateTime:t}"));
                 box.Add(Ui.Text(chapter.Text));

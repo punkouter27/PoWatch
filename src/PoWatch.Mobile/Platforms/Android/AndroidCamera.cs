@@ -116,21 +116,31 @@ public sealed class AndroidCamera : ICameraSource, IDisposable
 
     private void OnImage(ImageReader reader)
     {
+        // Image.Close() returns the buffer to the reader (maxImages = 2). Disposing the .NET wrapper
+        // only drops the JNI handle and does NOT close it, so the third frame threw
+        // "maxImages (2) has already been acquired" and killed the app as soon as observing began.
         using Android.Media.Image? image = reader.AcquireLatestImage();
-        long now = SystemClock.ElapsedRealtime();
-        if (image is null || _onFrame is null || now - _lastFrameMs < MinFrameGapMs || Interlocked.Exchange(ref _busy, 1) == 1)
-        {
-            return;
-        }
-
-        _lastFrameMs = now;
         try
         {
-            _onFrame(ToRgba(image, _rotation));
+            long now = SystemClock.ElapsedRealtime();
+            if (image is null || _onFrame is null || now - _lastFrameMs < MinFrameGapMs || Interlocked.Exchange(ref _busy, 1) == 1)
+            {
+                return;
+            }
+
+            _lastFrameMs = now;
+            try
+            {
+                _onFrame(ToRgba(image, _rotation));
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _busy, 0);
+            }
         }
         finally
         {
-            Interlocked.Exchange(ref _busy, 0);
+            image?.Close();
         }
     }
 
