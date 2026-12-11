@@ -98,6 +98,17 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
 
+  function pickGlbFile() {
+    return new Promise((resolve) => {
+      const el = document.createElement('input');
+      el.type = 'file';
+      el.accept = '.glb,model/gltf-binary';
+      el.onchange = () => resolve(el.files?.[0] ?? null);
+      el.oncancel = () => resolve(null);
+      el.click();
+    });
+  }
+
   /**
    * Exports from..to as `format` ('bvh', 'glb', or 'character' with the .glb chosen in `input`) under
    * `name` (no extension). Resolves with a line for the page: what was saved, or why not.
@@ -114,10 +125,10 @@
         download(window.powatchMocapGlb.mannequin(anim), `${name}.glb`, 'model/gltf-binary');
         return `Saved ${name}.glb · a mannequin with ${anim.count} frames, ${seconds} s.`;
       }
-      const file = input?.files?.[0];
+      const file = input?.files?.[0] ?? await pickGlbFile();
       if (!file) return 'Choose a character .glb first.';
       const bytes = await file.arrayBuffer();
-      input.value = '';
+      if (input) input.value = '';
       const result = window.powatchMocapGlb.retarget(anim, bytes);
       const base = file.name.replace(/\.glb$/i, '');
       download(result.bytes, `${base}-${name}.glb`, 'model/gltf-binary');

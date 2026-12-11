@@ -50,10 +50,10 @@ else if (_takes.Count > 0)
                 <div class="mocap-actions">
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button term-button--primary" Disabled="@_busy" Click="@(() => ExportAsync("bvh"))" data-test="mocap-bvh">Export BVH</RadzenButton>
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Disabled="@_busy" Click="@(() => ExportAsync("glb"))" data-test="mocap-glb">Export GLB mannequin</RadzenButton>
-                    <label class="pw-plain term-button mocap-character" title="Pick a rigged character .glb (Mixamo, Unreal, VRM bone names): the take is added to it as an animation">
-                        On my character (.glb)…
-                        <input type="file" accept=".glb,model/gltf-binary" class="mocap-file" disabled="@_busy" @ref="_file" @onchange="CharacterChosenAsync" data-test="mocap-character" />
-                    </label>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button mocap-character"
+                                  Disabled="@_busy" Click="@(() => ExportAsync("character"))"
+                                  title="Pick a rigged character .glb (Mixamo, Unreal, VRM bone names): the take is added to it as an animation"
+                                  data-test="mocap-character">On my character (.glb)…</RadzenButton>
                 </div>
                 @if (_message is not null)
                 {
@@ -83,7 +83,6 @@ else if (_takes.Count > 0)
     private int _take;
     private IEnumerable<int> _range = [0, 0];
     private ElementReference _canvas;
-    private ElementReference _file;
     private (DateTimeOffset, DateTimeOffset)? _loaded;
     private bool _previewDue;
     private bool _busy;
@@ -182,7 +181,7 @@ else if (_takes.Count > 0)
         _busy = true;
         try
         {
-            _message = await JS.TryInvokeAsync<string>("powatchMocap.exportTake", format, Start, End, FileName, _file)
+            _message = await JS.TryInvokeAsync<string>("powatchMocap.exportTake", format, Start, End, FileName)
                 ?? "Could not export: this browser could not run the exporter.";
         }
         finally
@@ -190,8 +189,6 @@ else if (_takes.Count > 0)
             _busy = false;
         }
     }
-
-    private Task CharacterChosenAsync(ChangeEventArgs _) => ExportAsync("character");
 
     private static string Clock(long ms, bool seconds = false) =>
         DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString(seconds ? "HH:mm:ss.f" : "HH:mm:ss", CultureInfo.InvariantCulture);
