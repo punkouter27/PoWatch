@@ -243,14 +243,11 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
     }
 
     [Fact]
-    public async Task Without_an_AI_model_the_assistant_endpoints_check_input_then_say_there_is_no_model()
+    public async Task Free_form_ask_and_rule_draft_routes_are_removed()
     {
         using var client = ClientFor($"assist-{Guid.NewGuid():N}");
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = " " }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = new string('a', RuleDraftRequestDto.MaxLength + 1) }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsJsonAsync("/api/ask/rule", new RuleDraftRequestDto { Text = "a dog at night" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ask/rule", new { Text = "a dog at night" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ask", new { Question = "When is it busiest?" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 

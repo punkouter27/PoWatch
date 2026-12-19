@@ -31,7 +31,7 @@
     <AwayCard />
 
     <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null) @(_opticalFocus ? "dash-grid--optical-pulse" : null)" @ref="_grid" data-test="live-grid">
-        @foreach (var (id, index) in LivePanels.DefaultOrder.Select((id, i) => (id, i + 1)))
+        @foreach (var (id, index) in LivePanels.DefaultOrder.Where(id => id != "pulse" || _opticalFocus).Select((id, i) => (id, i + 1)))
         {
             <div @key="id" class="live-slot @(id == LivePanels.Camera && _cameraExpanded ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
                 @switch (id)

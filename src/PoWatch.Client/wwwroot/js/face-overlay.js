@@ -1,7 +1,7 @@
 // Draws the face model's landmarks straight over the camera view, about five times a second, so the
 // reading is something you can see rather than infer. It also follows each face from frame to frame
 // (a slot number per face) and hands .NET two things, both kept in memory for the session only
-// (SensingSession.Faces, docs/adr/0001-* and 0002-*):
+// (SensingSession.Faces):
 //   - every half second, each face's 478 points, which .NET scores for traditional beauty;
 //   - every 1.5 s, one face's reading from face-reader-worker.js (age band, presentation, emotion mix,
 //     and a descriptor for its temporary "Person N" label), read from a crop cut around its landmarks;

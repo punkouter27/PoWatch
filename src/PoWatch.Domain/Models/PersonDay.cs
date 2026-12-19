@@ -12,7 +12,7 @@ public sealed record CompanyTally
 /// One person's day (in the user's local time zone): how long they were in view and when, what their face and
 /// body readings averaged, what they were doing, and who they were with. The profile's
 /// <see cref="PersonProfile.Stats"/> are lifetime totals; these rows are what trends, baselines and presence
-/// patterns are drawn from (docs/adr/0005-person-history.md).
+/// patterns are drawn from.
 /// </summary>
 public sealed record PersonDay
 {

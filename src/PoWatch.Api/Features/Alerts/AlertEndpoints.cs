@@ -1,35 +1,17 @@
 using Microsoft.AspNetCore.SignalR;
 using PoWatch.Api.Features.Stats;
 using PoWatch.Api.Security;
-using PoWatch.Application.Features.Alerts;
 using PoWatch.Shared.Models;
-using PoWatch.Shared.Validation;
 
 namespace PoWatch.Api.Features.Alerts;
 
-/// <summary>Watch-rule drafting and alert relay. There is no free-form Ask: PoWatch answers no questions.</summary>
+/// <summary>Alert relay. There is no free-form Ask: PoWatch answers no questions.</summary>
 internal static class AlertEndpoints
 {
     public const string AlertMethod = "alert";
 
     internal static IEndpointRouteBuilder MapAlertsFeature(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/ask/rule", async (RuleDraftRequestDto request, UserId _, AssistService assist, IFormValidator<RuleDraftRequestDto> rules, CancellationToken ct) =>
-            {
-                if (ApiParsing.Invalid(rules, request) is { } invalid) return invalid;
-                var text = request.Text.Trim();
-                if (!assist.IsAvailable)
-                    return Results.Problem("No AI provider is configured on this server.", statusCode: StatusCodes.Status503ServiceUnavailable);
-
-                return await assist.DraftRuleAsync(text, ct) is { } draft
-                    ? Results.Ok(draft)
-                    : Results.UnprocessableEntity(new { message = "That did not read as a watch rule. Try: \"a person between 22 and 6\"." });
-            })
-            .WithTags("Ask")
-            .RequireAuthorization()
-            .WithName("DraftWatchRule")
-            .WithSummary("Draft a watch rule from a sentence; the caller confirms it before keeping it.");
-
         app.MapPost("/api/alerts", async (AlertDto alert, UserId userId, IHubContext<StatsHub> hub, TimeProvider time, CancellationToken ct) =>
             {
                 if (string.IsNullOrWhiteSpace(alert.Text) || alert.Text.Length > AlertDto.MaxLength)

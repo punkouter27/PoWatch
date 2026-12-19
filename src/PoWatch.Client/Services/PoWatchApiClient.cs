@@ -70,10 +70,6 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<AiModelsDto?> SelectAiModelAsync(string modelId, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PutAsJsonAsync("api/ai/models", new SelectAiModelDto(modelId), Json.SelectAiModelDto, ct), Json.AiModelsDto, cancellationToken);
 
-    /// <summary>A watch rule drafted from a sentence, or null when there is no model or the sentence is not a rule.</summary>
-    public async Task<RuleDraftDto?> DraftRuleAsync(string text, CancellationToken cancellationToken = default) =>
-        await ReadAsync(ct => httpClient.PostAsJsonAsync("api/ask/rule", new RuleDraftRequestDto { Text = text }, Json.RuleDraftRequestDto, ct), Json.RuleDraftDto, cancellationToken);
-
     /// <summary>Relays a fired watch rule to every open tab; best effort (offline, the sensing tab already showed it).</summary>
     public Task RaiseAlertAsync(string text, CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.PostAsJsonAsync("api/alerts", new AlertDto { Text = text }, Json.AlertDto, ct), cancellationToken);
@@ -190,12 +186,6 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
 
     public Task<ProfileDto?> UpdateProfileAsync(UpdateProfileDto update, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PutAsJsonAsync("api/profile", update, Json.UpdateProfileDto, ct), Json.ProfileDto, cancellationToken);
-
-    public Task<LiveLayoutDto?> GetLiveLayoutAsync(CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync("api/profile/layout", ct), Json.LiveLayoutDto, cancellationToken);
-
-    public Task<LiveLayoutDto?> SaveLiveLayoutAsync(LiveLayoutDto layout, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.PutAsJsonAsync("api/profile/layout", layout, Json.LiveLayoutDto, ct), Json.LiveLayoutDto, cancellationToken);
 
     public Task<DiagnosticsSnapshotDto?> GetDiagnosticsAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.GetAsync("api/diag/runtime", ct), Json.DiagnosticsSnapshotDto, cancellationToken);

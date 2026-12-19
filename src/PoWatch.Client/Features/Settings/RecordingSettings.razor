@@ -36,9 +36,6 @@
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Captions ? "true" : "false")" Click="() => Sensing.SetCaptionsAsync(!Sensing.Captions)" data-test="captions-toggle">
                 <span>Captions <i>on-device vision model describing what is in view (turn off on Desk mode to save GPU)</i></span><b>@(Sensing.Captions ? "ON" : "OFF")</b>
             </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Listening ? "true" : "false")" Click="() => Sensing.SetListeningAsync(!Sensing.Listening)" data-test="listening-toggle">
-                <span>Listening <i>the microphone, heard on this machine: words, sounds, loudness (never the audio itself)</i></span><b>@(Sensing.Listening ? "ON" : "OFF")</b>
-            </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.ReadFaces ? "true" : "false")" Click="() => Sensing.SetFacesAsync(!Sensing.ReadFaces)" data-test="faces-toggle">
                 <span>Faces <i>on-device face landmarks and desk focus (turn off for pets or windows)</i></span><b>@(Sensing.ReadFaces ? "ON" : "OFF")</b>
             </RadzenButton>

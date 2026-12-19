@@ -14,9 +14,12 @@
                     @if (!L.Demo)
                     {
                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showFaces ? "true" : "false")" Click="ToggleFaceOverlayAsync" title="Toggle face points and labels" data-test="cam-toggle-faces"><span>Faces</span><b>@OnOff(_showFaces)</b></RadzenButton>
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showHud ? "true" : "false")" Click="ToggleHudOverlayAsync" title="Toggle tactical face reticule, FOREHEAD/SKIN ROI boxes and ΔG callout" data-test="cam-toggle-hud"><span>ROI HUD</span><b>@OnOff(_showHud)</b></RadzenButton>
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_pulseGlow ? "true" : "false")" Click="TogglePulseGlowAsync" title="Temporally amplify green skin reflectance glow in sync with the pulse wave" data-test="cam-toggle-pulse-glow"><span>Pulse glow</span><b>@OnOff(_pulseGlow)</b></RadzenButton>
                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showPose ? "true" : "false")" Click="TogglePoseOverlayAsync" title="Toggle pose skeleton" data-test="cam-toggle-pose"><span>Pose</span><b>@OnOff(_showPose)</b></RadzenButton>
+                        @if (OpticalFocus)
+                        {
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showHud ? "true" : "false")" Click="ToggleHudOverlayAsync" title="Toggle tactical face reticule, FOREHEAD/SKIN ROI boxes and ΔG callout" data-test="cam-toggle-hud"><span>ROI HUD</span><b>@OnOff(_showHud)</b></RadzenButton>
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_pulseGlow ? "true" : "false")" Click="TogglePulseGlowAsync" title="Temporally amplify green skin reflectance glow in sync with the pulse wave" data-test="cam-toggle-pulse-glow"><span>Pulse glow</span><b>@OnOff(_pulseGlow)</b></RadzenButton>
+                        }
                     }
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
                 </div>

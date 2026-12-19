@@ -2,7 +2,7 @@
 // about five times a second, follows each body from frame to frame (a slot number per body) and every
 // half second hands .NET each body's 33 points: x, y (units of the frame's width), visibility, then the
 // world point in metres (x, y, z). .NET turns them into activity, posture, energy, left/right balance
-// and body language for this session only (SensingSession.Bodies, docs/adr/0003-*). Nothing is posted
+// and body language for this session only (SensingSession.Bodies). Nothing is posted
 // to the server.
 //
 // Full-body capture (setCapture, a Settings switch that is off by default) swaps in the larger pose model

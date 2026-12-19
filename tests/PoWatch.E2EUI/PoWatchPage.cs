@@ -103,9 +103,8 @@ internal static class PoWatchPage
         await Assertions.Expect(page.GetByTestId("health-overall")).ToBeVisibleAsync(new() { Timeout = BootTimeoutMs });
     }
 
-    /// <summary>/diag's signed-in operator details are three tabs (Server, Engine, Pipeline); this opens one by its label.</summary>
-    public static Task OpenSystemTabAsync(this IPage page, string tab) =>
-        page.Locator("[data-test=system-tabs] [role=tab]").Filter(new() { HasText = tab }).ClickAsync();
+    /// <summary>Operator details on /diag are stacked directly (no tabs), so this is a no-op kept for readability.</summary>
+    public static Task OpenSystemTabAsync(this IPage page, string tab) => Task.CompletedTask;
 
     /// <summary>The active key in the header names the section (there is no separate page title).</summary>
     public static Task ExpectSectionAsync(this IPage page, string section, int timeoutMs = 5_000) =>

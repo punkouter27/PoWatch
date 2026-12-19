@@ -15,9 +15,9 @@ name: Build & Deploy
 on:
   push:
     branches: [master]
-    # `*` does not cross `/` in path filters, so `*.md` alone misses every nested Markdown file (docs/,
-    # .github/skills/). Local-only dev scripts and skills never change production builds.
-    paths-ignore: ['**/*.md', '.github/skills/**', 'scripts/screenshots.ps1', 'scripts/setup.ps1', 'scripts/mobile-dev.ps1']
+    # `*` does not cross `/` in path filters, so `*.md` alone misses nested Markdown files.
+    # Local-only dev scripts never change production builds.
+    paths-ignore: ['**/*.md', 'scripts/screenshots.ps1', 'scripts/setup.ps1', 'scripts/mobile-dev.ps1', 'scripts/dev.ps1']
   workflow_dispatch:
 
 concurrency:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # the build stamp and MinVer read git history
+          fetch-depth: 0   # PoBuildStamp reads git history for the yyMMdd version badge
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -108,6 +108,7 @@ jobs:
   mobile:
     name: Build Android client (src/*.Mobile)
     needs: []   # runs beside the deploy and never blocks it
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -115,43 +116,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # the build stamp reads git history
-
-      # The Android build takes most of the run (workload, SDK, build); skip it when this push touched
-      # nothing it compiles. A manual run, or a push whose base is unknown, always builds.
-      - name: Did the mobile or shared code change?
-        id: changes
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != push ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          if git diff --name-only "$BEFORE" "$GITHUB_SHA" | grep -qE '^(src/PoWatch\.(Mobile|Shared|Domain)/|Directory\.(Build|Packages)\.props$|global\.json$|\.github/workflows/)'; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=false" >> "$GITHUB_OUTPUT"; echo "No mobile or shared changes: skipping the Android build."
-          fi
+          fetch-depth: 0   # PoBuildStamp reads git history for the yyMMdd version badge
 
       - uses: actions/setup-dotnet@v6
-        if: steps.changes.outputs.build == 'true'
         with:
           global-json-file: global.json
 
       - uses: actions/setup-java@v5
-        if: steps.changes.outputs.build == 'true'
         with:
           distribution: microsoft
           java-version: '21'
 
       - name: Install the maui-android workload
-        if: steps.changes.outputs.build == 'true'
         run: dotnet workload install maui-android
 
       - name: Install Android SDK packages the project needs
-        if: steps.changes.outputs.build == 'true'
         run: dotnet build src/*.Mobile/*.csproj -t:InstallAndroidDependencies -f net10.0-android -p:AndroidSdkDirectory="$ANDROID_SDK_ROOT" -p:AcceptAndroidSDKLicenses=True
 
       - name: Build the Android target
-        if: steps.changes.outputs.build == 'true'
         run: dotnet build src/*.Mobile/*.csproj -f net10.0-android -c Release -p:AndroidSdkDirectory="$ANDROID_SDK_ROOT"

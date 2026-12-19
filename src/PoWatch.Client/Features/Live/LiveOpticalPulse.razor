@@ -214,18 +214,6 @@
                         }
                     </div>
                     <canvas id="pulse-behavior-canvas" class="pulse-canvas pulse-canvas--behavior" aria-label="Aligned BPM, blink, expression and posture strip"></canvas>
-                    @if (face is not null)
-                    {
-                        <div class="pulse-cue-strip">
-                            <span>Blinks <b>@(face.BlinkRatePerMin is { } br ? $"{br:0}/m" : "—")</b></span>
-                            <span>Smile <b>@(face.SmileScore is { } sm ? $"{sm:0}" : "—")</b></span>
-                            <span>Brow <b>@(face.ConcentrationScore is { } cc ? $"{cc:0}" : "—")</b></span>
-                            <span>Gaze <b>@(face.AttentionShare is { } att ? $"{att:P0}" : "—")</b></span>
-                            @if (face.IsTalking) { <span class="is-flag"><b>Talking</b></span> }
-                            @if (face.Expressions?.ActiveQuirk is { } q) { <span class="is-flag"><b>@q</b></span> }
-                            @if (latestBehav?.BodyCueSummary is { } bc) { <span class="is-flag"><b>@bc</b></span> }
-                        </div>
-                    }
                 </section>
 
                 <p class="pulse-guardrail" data-test="pulse-guardrail">

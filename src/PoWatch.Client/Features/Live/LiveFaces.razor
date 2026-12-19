@@ -134,20 +134,9 @@
                                             @if (face.Fifths is { } fi) { <span>Fifths <b>@($"{fi:P0}")</b></span> }
                                             @if (face.Features is { } g)
                                             {
-                                                <span>Canthal tilt <b>@($"{g.CanthalTiltDeg:+0.0;-0.0;0.0}° · {g.CanthalTiltLabel}")</b></span>
-                                                <span>Eyes <b>@($"{g.EyeShapeLabel} · {g.EyeSpacingLabel} ({g.EyeSpacingRatio:0.00}×)")</b></span>
-                                                <span>Brows <b>@($"{g.BrowArchLabel} · {g.BrowApexLabel} · gap {g.BrowGapRatio:0.00}×")</b></span>
-                                                <span>Lips <b>@($"{FaceFeatures.FormatLipRatio(g.LipRatio)} · {g.LipFullnessLabel} · {g.CupidsBowLabel} bow")</b></span>
-                                                <span>Philtrum <b>@($"{g.PhiltrumToChinRatio:0.00}× chin")</b></span>
-                                                <span>Nose <b>@($"{g.NoseWidthLabel} ({g.NasalIndex:0.00}) · {g.NoseBridgeLabel} bridge · {g.NoseTipLabel} tip")</b></span>
-                                                <span>Jaw &amp; chin <b>@($"{g.JawLabel} ({g.JawAngleDeg:0}°) · taper {g.JawTaperRatio:0.00} · {g.ChinShapeLabel}")</b></span>
-                                                <span>Cheekbones <b>@($"{g.CheekboneHeightLabel} · fWHR {g.Fwhr:0.00} · midface {g.MidfaceRatio:0.00}")</b></span>
-                                                <span>Zone sym <b>@($"E {g.EyeSymmetry:P0} · B {g.BrowSymmetry:P0} · N {g.NoseSymmetry:P0} · M {g.MouthSymmetry:P0} · J {g.JawSymmetry:P0}")</b></span>
-                                                @if (g.SmileLiftSide != "Even") { <span>Smile lift <b>@g.SmileLiftSide</b></span> }
-                                                @if (g.FacialDepthScore is { } ds && g.FacialDepthLabel is { } dl)
-                                                {
-                                                    <span>3D depth <b>@($"{ds:0} · {dl}")</b></span>
-                                                }
+                                                <span>Eyes <b>@g.EyeShapeLabel</b></span>
+                                                <span>Jaw <b>@g.JawLabel</b></span>
+                                                <span>Zone sym <b>@($"E {g.EyeSymmetry:P0} · M {g.MouthSymmetry:P0} · J {g.JawSymmetry:P0}")</b></span>
                                             }
                                         </div>
                                     </div>
@@ -155,80 +144,28 @@
                                     @if (face.Appearance is { } a)
                                     {
                                         <div class="face-drawer-group" data-test="face-group-style">
-                                            <span class="face-drawer-title">COLOR &amp; STYLE · @(a.StyleModelReady ? "CLIP ONNX" : "PIXEL EST.")</span>
+                                            <span class="face-drawer-title">STYLE &amp; LIGHTING</span>
                                             <div class="face-drawer-grid">
                                                 @if (a.EyeColorLabel is { } ec)
                                                 {
                                                     <span>
                                                         Eyes @if (a.EyeColorHex is { } eh) { <span class="face-swatch" style="@($"background:{eh}")" title="@eh"></span> }
-                                                        <b>@ec@(a.LimbalRingScore is { } lr ? $" · limbal {lr:0}" : "")</b>
+                                                        <b>@ec</b>
                                                     </span>
                                                 }
                                                 @if (a.HairColorLabel is not null || a.HairLengthLabel is not null)
                                                 {
                                                     <span>
                                                         Hair @if (a.HairColorHex is { } hh) { <span class="face-swatch" style="@($"background:{hh}")" title="@hh"></span> }
-                                                        <b>@string.Join(" · ", new[] { a.HairColorLabel, a.HairLengthLabel, a.FringeLabel }.Where(x => !string.IsNullOrEmpty(x)))</b>
+                                                        <b>@string.Join(" · ", new[] { a.HairColorLabel, a.HairLengthLabel }.Where(x => !string.IsNullOrEmpty(x)))</b>
                                                     </span>
                                                 }
-                                                @if (a.FacialHairLabel is { } fh) { <span>Facial hair <b>@fh</b></span> }
-                                                @if (a.EyewearLabel is { } ewl)
-                                                {
-                                                    <span>Eyewear <b>@ewl@(a.EyewearShare is { } ews && ews > 0 ? $" ({ews:P0})" : "")</b></span>
-                                                }
-                                                @if (a.HeadwearLabel is { } hw) { <span>Headwear <b>@hw</b></span> }
-                                                @if (a.UndertoneLabel is { } ut)
-                                                {
-                                                    <span>
-                                                        Undertone @if (a.SkinHex is { } sh) { <span class="face-swatch" style="@($"background:{sh}")" title="@sh"></span> }
-                                                        <b>@ut</b>
-                                                    </span>
-                                                }
+                                                @if (a.EyewearLabel is { } ewl && ewl != "None") { <span>Eyewear <b>@ewl</b></span> }
+                                                @if (a.LightingLabel is { } ll) { <span>Lighting <b>@ll</b></span> }
+                                                @if (face.Social is { } soc) { <span>Social <b>@soc.FacingLabel</b></span> }
                                             </div>
                                         </div>
                                     }
-
-                                    @if (face.Expressions is { } ex)
-                                    {
-                                        <div class="face-drawer-group" data-test="face-group-expressions">
-                                            <span class="face-drawer-title">EXPRESSIONS &amp; QUIRKS</span>
-                                            <div class="face-drawer-grid">
-                                                <span>Smile type <b>@ex.SmileType@(ex.DuchenneSmileShare is { } dss ? $" · {dss:P0} genuine" : "")</b></span>
-                                                @if (ex.ExpressivenessScore is { } es && ex.ExpressivenessLabel is { } el)
-                                                {
-                                                    <span>Expressiveness <b>@($"{es:0} · {el}")</b></span>
-                                                }
-                                                <span>Quirks <b>@($"Smirks {ex.SmirkCount} · Winks {ex.WinkCount} · Brows {ex.BrowRaiseCount}")</b></span>
-                                                @if (ex.LipPurseCount > 0 || ex.CheekPuffCount > 0)
-                                                {
-                                                    <span>Mouth <b>@($"Purses {ex.LipPurseCount} · Puffs {ex.CheekPuffCount}")</b></span>
-                                                }
-                                                <span>Head motion <b>@($"Nods {ex.NodCount} · Shakes {ex.ShakeCount} · {ex.PreferredSideLabel}")</b></span>
-                                            </div>
-                                        </div>
-                                    }
-
-                                    <div class="face-drawer-group" data-test="face-group-camera">
-                                        <span class="face-drawer-title">CAMERA &amp; SOCIAL</span>
-                                        <div class="face-drawer-grid">
-                                            @if (face.Appearance?.LightingLabel is { } ll)
-                                            {
-                                                <span>Lighting <b>@ll@(face.Appearance.LightingEvDelta is { } ev && Math.Abs(ev) >= 0.25 ? $" ({ev:+0.0;-0.0} EV)" : "")</b></span>
-                                            }
-                                            @if (face.Appearance?.GlareShare is { } gl)
-                                            {
-                                                <span>Glare <b>@($"{gl:P0}")</b></span>
-                                            }
-                                            @if (face.Social is { } soc)
-                                            {
-                                                <span>Social <b>@soc.FacingLabel@(soc.SharedSmileShare is { } sss ? $" · shared smiles {sss:P0}" : "")</b></span>
-                                            }
-                                            else
-                                            {
-                                                <span>Social <b>Single face in view</b></span>
-                                            }
-                                        </div>
-                                    </div>
                                 </div>
                             }
                         </li>
@@ -282,8 +219,10 @@
                 </div>
             }
         }
-        <p class="term-stat-hint">Beauty, geometry &amp; 3D depth are read directly from landmarks; eye/hair/undertone swatches are camera-lit colorimetric reads. Age, presentation, mood &amp; style attributes are local model estimates and can vary with lighting, makeup and ethnicity. Heart rate is experimental (skin colour changes; needs good light and a still head). Session aggregates may be saved to your Journal; raw face descriptors never leave this device.</p>
-        <p class="term-stat-hint" data-test="faces-never-inferred">Never inferred: race, ethnicity or nationality; trustworthiness; criminality, aggression or threat; intelligence or competence; sexual orientation or other protected identity; or health (illness or depression, neurodivergence, disability, pregnancy, drugs or alcohol). Race, ethnicity or nationality classification treats socially defined categories as biological facial traits, fails badly across lighting and mixed heritage, and enables discriminatory profiling. Criminality, aggression or threat scoring is modern physiognomy/phrenology—scientifically debunked, and models trained on mugshots only learn dataset artifacts (lighting, expression, policing bias). Intelligence (IQ) or competence estimation has zero valid connection between facial proportions and cognitive ability; using it for screening or ranking is outright discrimination. Sexual orientation or protected identity inference is invasive profiling of private, protected traits; classifiers only latch onto grooming, lighting, or expression stereotypes and create serious safety risks. Health, disability, pregnancy or intoxication diagnosis—guessing illness, depression, autism/neurodivergence, disability, pregnancy, or alcohol/drug use from a webcam—is inaccurate, stigmatizing, and strays into unregulated medical diagnosis.</p>
+        <details class="term-stat-hint" data-test="faces-never-inferred">
+            <summary>On-device estimates &amp; privacy limits</summary>
+            <p>Readings are local model/landmark estimates (experimental heart rate needs good light and a still head); raw descriptors never leave this device. Never inferred: race/ethnicity/nationality, trustworthiness, criminality/threat, intelligence/competence, sexual orientation/protected identity, or health/disability/pregnancy/intoxication.</p>
+        </details>
     </ChildContent>
 </TerminalPanel>
 

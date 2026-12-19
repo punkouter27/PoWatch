@@ -108,8 +108,8 @@ public sealed class ViewportFitE2ETests
 
         // Leaving Live must not stop sensing: the camera element lives in the layout, and System
         // (reached from Settings) shows the frame rate this browser is sampling at.
-        await page.OpenSettingsAsync("advanced");
-        await page.GetByTestId("nav-system").ClickAsync();
+        await page.Locator("[data-test=account-menu] > summary").ClickAsync();
+        await page.GetByTestId("account-diag").ClickAsync();
         await page.OpenSystemTabAsync("Pipeline");
         await Assertions.Expect(page.GetByTestId("stat-pixel-hz")).Not.ToContainTextAsync("0.0", new() { Timeout = 30_000 });
         await page.GetByTestId("nav-live").ClickAsync();

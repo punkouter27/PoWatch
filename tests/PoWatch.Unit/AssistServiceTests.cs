@@ -42,16 +42,9 @@ public sealed class AssistServiceTests
     private static AssistService With(string reply) => new([new Canned(reply)], NullLogger<AssistService>.Instance);
 
     [Fact]
-    public async Task A_model_drafts_only_rules_and_headlines_that_survive_the_checks()
+    public async Task A_model_writes_only_headlines_that_survive_the_checks()
     {
         var ct = CancellationToken.None;
-
-        // A rule must name something the detector can see, with real hours.
-        var dog = await With("""{"class":"Dog","fromHour":22,"toHour":6}""").DraftRuleAsync("a dog at night", ct);
-        Assert.Equal(("dog", 22, 6), (dog!.Class, dog.FromHour, dog.ToHour));
-        Assert.Null(await With("""{"class":"burglar","fromHour":22,"toHour":6}""").DraftRuleAsync("a burglar at night", ct));
-        Assert.Null(await With("""{"class":"cat","fromHour":25,"toHour":6}""").DraftRuleAsync("a cat at 25", ct));
-        Assert.Null(await With("not json").DraftRuleAsync("a cat", ct));
 
         // A headline may only use the summary's numbers.
         const string summary = "The room was occupied 62% of the time, with 251 visits.";

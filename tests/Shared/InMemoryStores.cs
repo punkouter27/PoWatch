@@ -31,7 +31,6 @@ public sealed class InMemoryStorageState
     public ConcurrentDictionary<(string UserId, string PersonId), PersonProfile> PersonProfiles { get; } = new();
     public ConcurrentDictionary<(string UserId, string PersonId, DateOnly Day), PersonDay> PersonDays { get; } = new();
     public ConcurrentDictionary<string, UserProfile> Profiles { get; } = new(StringComparer.Ordinal);
-    public ConcurrentDictionary<string, LiveLayout> Layouts { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<(string UserId, Guid SessionId, int Index), StoryChapter> Chapters { get; } = new();
     public ConcurrentDictionary<(string UserId, Guid SessionId), SessionStory> Stories { get; } = new();
     public Lock RollupLock { get; } = new();
@@ -341,16 +340,6 @@ public sealed class InMemoryProfileStore(InMemoryStorageState state) : IProfileS
         }
         await Task.CompletedTask;
     }
-
-    public Task<LiveLayout?> GetLayoutAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(state.Layouts.TryGetValue(userId, out var layout) ? layout : null);
-
-    public Task SaveLayoutAsync(string userId, LiveLayout layout, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(layout);
-        state.Layouts[userId] = layout;
-        return Task.CompletedTask;
-    }
 }
 
 public sealed class InMemoryStoryStore(InMemoryStorageState state) : IStoryStore
@@ -403,7 +392,6 @@ public sealed class InMemoryUserDataStore(InMemoryStorageState state) : IUserDat
         foreach (var key in state.PersonDays.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.PersonDays.TryRemove(key, out _);
         state.Profiles.TryRemove(userId, out _);
-        state.Layouts.TryRemove(userId, out _);
         foreach (var key in state.Chapters.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.Chapters.TryRemove(key, out _);
         foreach (var key in state.Stories.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())

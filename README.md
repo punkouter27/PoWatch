@@ -37,7 +37,7 @@ Never inferred, with the reason each one is off limits:
 - **Health, Disability, Pregnancy, or Intoxication Diagnosis:** Guessing illness, depression,
   autism/neurodivergence, disability, pregnancy, or alcohol/drug use from a webcam is inaccurate,
   stigmatizing, and strays into unregulated medical diagnosis.
-There is no Ask box: the app tells you what happened, it does not answer questions (since 2026-11-23).
+There is no Ask box: the app tells you what happened, it does not answer questions.
 
 **Full-body capture (motion capture for games).** Settings → Recording → *Full-body capture* (needs
 Posture; off by default). While a session runs, the larger MediaPipe pose model follows one person at up
@@ -59,7 +59,7 @@ feet, so jumps flatten. The maths is `wwwroot/js/mocap-solve.js` and `mocap-glb.
 
 ### Phone sensor (`src/PoWatch.Mobile`)
 
-A native .NET MAUI app (Android/iOS; not in `PoWatch.slnx`, not built by CI) turns a phone — an old
+A native .NET MAUI app (Android/iOS; not in `PoWatch.slnx`, manual CI dispatch only) turns a phone — an old
 one on a shelf is the point — into the same sensor, posting the same ticks:
 
 - **Native camera + on-device ML.** Camera2 (Android) / AVCapture (iOS) frames go through a C# port
@@ -129,7 +129,7 @@ Diagnostics: `/diag` ("System status") is a plain-language status page (API, dat
 environment) that works signed out, fed by the anonymous `GET /api/diag`, which checks every external service with a live call
 (services switched off on purpose show "Off"); signed in, it also shows the
 server runtime, inference engine and pipeline. `GET /api/diag/boot` is the boot-readiness
-probe (it was `/diag/boot` until 2026-11-17). On a phone, the sections are a bottom tab bar (`BottomNav`).
+probe. On a phone, the sections are a bottom tab bar (`BottomNav`).
 
 Session and day recaps (and their PDFs) are written by a template by default. Set
 `AiProvider:Provider` to `AzureOpenAi` to let a model rewrite the
@@ -145,8 +145,8 @@ whole session — rather than from the chapters' finished sentences, so it reads
 list of facts; the same number check falls back to the joined chapters.
 Pushing to `master` deploys to production through `.github/workflows/deploy.yml` (the only workflow):
 format check, build, repo checks (hygiene, test caps, the standalone JS tests), Unit and Integration tests,
-publish, deploy, then wait for `/health/live` to serve the pushed commit; a `mobile` job builds the Android
-client beside it, only when the mobile or shared code changed. Run the E2E tiers and
+publish, deploy, then wait for `/health/live` to serve the pushed commit (a `mobile` job builds the Android
+client on manual `workflow_dispatch`). Run the E2E tiers and
 `scripts/ci-checks.ps1` locally before pushing. Bicep reads
 resource names from `infra/deployment.json`; CI reads the app and resource group from the repo
 variables `AZURE_WEBAPP_NAME` and `AZURE_RESOURCE_GROUP`. A subscription owner sets those up once with

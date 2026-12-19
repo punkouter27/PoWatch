@@ -128,18 +128,8 @@ public sealed class EndpointContractTests(TestWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task Forms_that_break_the_shared_rules_get_a_validation_problem_per_field()
+    public async Task Regulars_have_no_rename_or_merge_route()
     {
-        foreach (var (route, payload, field) in new (string, object, string)[]
-        {
-            ("/api/ask/rule", new RuleDraftRequestDto { Text = new string('a', RuleDraftRequestDto.MaxLength + 1) }, "Text"),
-        })
-        {
-            var response = await _client.PostAsJsonAsync(route, payload, cancellationToken: TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains($"\"{field}\"", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
-        }
-
         // Regulars are never named: there is no rename or merge route.
         Assert.Equal(HttpStatusCode.NotFound, (await _client.PatchAsJsonAsync("/api/regulars/anyone", new { Name = "Bob" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }

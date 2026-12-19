@@ -223,8 +223,8 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
 
-        await page.OpenSettingsAsync("advanced");
-        await page.GetByTestId("sign-out").ClickAsync();
+        await page.Locator("[data-test=account-menu] > summary").ClickAsync();
+        await page.GetByTestId("header-sign-out").ClickAsync();
 
         await Assertions.Expect(page.GetByTestId("login-shell")).ToBeVisibleAsync(new() { Timeout = 60000 });
 

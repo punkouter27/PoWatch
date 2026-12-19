@@ -23,7 +23,4 @@ public static class WatchRules
             return [];
         }
     }
-
-    public static Task SaveAsync(IJSRuntime js, List<WatchRule> rules) =>
-        js.TryInvokeVoidAsync("localStorage.setItem", Key, JsonSerializer.Serialize(rules, PoWatchJsonContext.Default.ListWatchRule));
 }

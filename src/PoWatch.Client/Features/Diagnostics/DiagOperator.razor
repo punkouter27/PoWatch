@@ -9,10 +9,7 @@
 
 <section class="po-diag__group" data-group="operator" aria-labelledby="diag-operator">
 <h2 id="diag-operator">Operator details</h2>
-<RadzenTabs @bind-SelectedIndex="_tab" RenderMode="TabRenderMode.Server" class="sys-tabs" data-test="system-tabs">
-    <Tabs>
-        <RadzenTabsItem Text="Server">
-<div class="term-grid">
+<div class="term-grid" data-test="system-tabs">
     <TerminalPanel Title="Server" Class="term-span-4">
         <Aside>@(_lastRefreshed is { } at ? $"UPDATED {at:HH:mm:ss} · EVERY {RefreshInterval.TotalSeconds:0} S" : "CHECKING…")</Aside>
         <ChildContent>
@@ -34,11 +31,7 @@
         }
         </ChildContent>
     </TerminalPanel>
-</div>
-        </RadzenTabsItem>
 
-        <RadzenTabsItem Text="Engine">
-<div class="term-grid">
     <TerminalPanel Title="Inference engine" Class="term-span-4">
         @if (_inference is { } inf)
         {
@@ -80,20 +73,16 @@
             </p>
         }
     </TerminalPanel>
-</div>
-        </RadzenTabsItem>
 
-        <RadzenTabsItem Text="Pipeline">
-            <PipelineTab Query="@_pipelineQuery" />
-        </RadzenTabsItem>
-    </Tabs>
-</RadzenTabs>
+    <div class="term-span-4">
+        <PipelineTab Query="@_pipelineQuery" />
+    </div>
+</div>
 </section>
 
 @code {
     private DiagnosticsSnapshotDto? _snapshot;
     private bool _snapshotLoaded;
-    private int _tab;
     private InferenceDiagnosticsDto? _inference;
     private StatsQuery _pipelineQuery = StatsQuery.For("today");
     private DateTime? _lastRefreshed;

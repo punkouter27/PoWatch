@@ -19,8 +19,8 @@ public sealed record BodyReadout(int Slot, BodyActivity Activity, double Energy,
 /// <summary>
 /// The bodies in front of the camera during one session (MediaPipe Pose, body-overlay.js) and what they
 /// add up to: activity, posture score, limb energy, left/right balance and body language. Person-time is
-/// summed over everyone in view. It lives in memory for the session and is never stored or sent
-/// (docs/adr/0003-body-readings-on-device.md). One instance per session: not thread-safe.
+/// summed over everyone in view. It lives in memory for the session and is never stored or sent.
+/// One instance per session: not thread-safe.
 /// </summary>
 public sealed class BodyReadings
 {

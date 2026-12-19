@@ -98,7 +98,6 @@ if (!builder.Environment.IsEnvironment("Test"))
 }
 // Request validators, registered by type (no assembly scanning) and injected into the endpoints.
 builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();
-builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.RuleDraftRequestDto>, PoWatch.Shared.Validation.RuleDraftRequestValidator>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, CurrentUserIdProvider>();
 

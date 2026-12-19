@@ -45,7 +45,7 @@ if (Test-Cmd git) {
     Write-Host "Git hooks installed (core.hooksPath = scripts/hooks)." -ForegroundColor Green
 }
 
-# 6. Restore + build
+# 5. Restore + build
 Push-Location $repo
 dotnet restore PoWatch.slnx
 dotnet build PoWatch.slnx -c Debug --nologo

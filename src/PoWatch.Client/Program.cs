@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using PoWatch.Client;
 using PoWatch.Client.Services;
-using PoWatch.Shared.Validation;
 using Radzen;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -29,9 +28,6 @@ builder.Services.AddScoped<LiveHeaderState>();
 // Small or large Live panels: one choice per browser tab, switched from the header.
 builder.Services.AddScoped<LiveSize>();
 builder.Services.AddRadzenComponents();
-// Form rules (PoWatch.Shared/Validation), registered by type and injected where a form needs them.
-builder.Services.AddScoped<IFormValidator<PoWatch.Shared.Models.WatchRuleInputDto>, WatchRuleInputValidator>();
-builder.Services.AddScoped<IFormValidator<PoWatch.Shared.Models.RuleDraftRequestDto>, RuleDraftRequestValidator>();
 
 // BFF auth: server cookie holds the session; client derives state from /auth/me.
 builder.Services.AddAuthorizationCore();
