@@ -33,13 +33,15 @@
   const DOT_COLOR = 'rgba(94, 234, 212, 0.25)';
   // MediaPipe's eyeBlink weight above this is a closed eye; a closed-after-open frame is one blink.
   const BLINK_CLOSED = 0.45;
-  // Skin colour samples for the heart rate: ~15 a second, from three small patches per face.
-  const PULSE_EVERY_MS = 66;
-  const PULSE_PATCH = 8;
+  // Skin colour samples for the optical pulse: frame-locked up to ~30 fps, from three independent patches per face.
+  const PULSE_MIN_MS = 30;
+  const PULSE_SEND_MS = 300;
+  const PULSE_STRIDE = 15;
+  const PULSE_PATCH = 10;
   const PULSE_MIN_PX = 4;
   // Forehead (between landmarks 108/337 across, 10 down to 9) and cheek centres (50, 280).
   const FOREHEAD_L = 108, FOREHEAD_R = 337, FOREHEAD_TOP = 10, FOREHEAD_BOTTOM = 9;
-  const CHEEK_L = 50, CHEEK_R = 280, FACE_L = 234, FACE_R = 454;
+  const CHEEK_L = 50, CHEEK_R = 280, FACE_L = 234, FACE_R = 454, NOSE_TIP = 1;
 
   let _worker = null;
   let _reader = null;
@@ -52,19 +54,29 @@
   let _timer = null;
   let _readTimer = null;
   let _pulseTimer = null;
+  let _pulseFlushTimer = null;
+  let _vfcId = null;
+  let _lastPulseAt = 0;
+  let _sampleFps = 0;
   let _pulseCtx = null;
   let _appCtx = null;
   let _lastSent = 0;
   let _exports = null;
   let _nextSlot = 1;
-  /** The faces in view: { slot, cx, cy, points, reads, blinks, closed, pulse }. */
+  /** The faces in view: { slot, cx, cy, prevCx, prevCy, points, reads, blinks, closed, pulseMulti, gFast, gSlow, localDeltaG, glowPhase }. */
   let _slots = [];
   /** Each face's temporary label, by slot, as .NET last handed it over. */
   let _labels = new Map();
+  /** Latest .NET optical pulse visuals by slot: { bpm, deltaG, phase, state }. */
+  let _pulseVisuals = new Map();
   /** The label chips on screen, by slot, reused rather than rebuilt every frame. */
   const _chips = new Map();
   let _aspect = 9 / 16;
   let _visible = true;
+  let _hudOverlay = true;
+  let _pulseGlow = false;
+  let _lockedSlot = null;
+  let _activeSlot = null;
   let _highlightedSlot = null;
   let _blendshapes = [];
 
@@ -157,15 +169,25 @@
       const [x, y] = place([(x0 + x1) / 2, y0]);
       let chip = _chips.get(face.slot);
       if (!chip) {
-        chip = document.createElement('span');
+        chip = document.createElement('button');
+        chip.type = 'button';
         chip.className = 'live-face-tag';
+        chip.title = 'Click to lock Optical Pulse onto this face';
+        chip.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          selectFaceSlot(face.slot);
+        });
         layer.appendChild(chip);
         _chips.set(face.slot, chip);
       }
       const name = _labels.get(face.slot);
-      chip.textContent = name || '…';
+      const pv = _pulseVisuals.get(face.slot);
+      const bpmText = pv && pv.bpm > 0 ? ` · ${Math.round(pv.bpm)} BPM` : '';
+      const isLockedTarget = (_lockedSlot ?? _activeSlot) === face.slot;
+      chip.textContent = `${name || '…'}${bpmText}`;
       chip.dataset.reading = name ? 'false' : 'true';
       chip.classList.toggle('is-highlighted', _highlightedSlot === face.slot);
+      chip.classList.toggle('is-locked', isLockedTarget);
       chip.style.left = `${Math.round(x)}px`;
       // On the hairline, but never off the top of the picture (the chip is drawn 19px tall above its point).
       chip.style.top = `${Math.max(20, Math.round(y) - 4)}px`;
@@ -179,14 +201,189 @@
     }
   }
 
+  async function selectFaceSlot(slot) {
+    _lockedSlot = _lockedSlot === slot ? null : slot;
+    draw();
+    try {
+      const exp = (await dotnetExports()).PoWatch.Client.Services.SensingSession;
+      exp.OnFaceSelected(slot);
+    } catch (err) {
+      console.warn('Face select failed:', err);
+    }
+  }
+
   function clearTags() {
     for (const chip of _chips.values()) chip.remove();
     _chips.clear();
     _labels = new Map();
+    _pulseVisuals = new Map();
     if (_tags) {
       _tags.replaceChildren();
       _tags.style.visibility = 'hidden';
     }
+  }
+
+  /** Computes normalized [x0, y0, x1, y1] ROI boxes for forehead and both cheeks on a 478-point face mesh. */
+  function faceRois(points) {
+    if (points.length < 478) return null;
+    const fx0 = Math.min(points[FOREHEAD_L][0], points[FOREHEAD_R][0]);
+    const fx1 = Math.max(points[FOREHEAD_L][0], points[FOREHEAD_R][0]);
+    const fyTop = points[FOREHEAD_TOP][1];
+    const fyBot = points[FOREHEAD_BOTTOM][1];
+    const fhSpan = Math.max(0.01, fyBot - fyTop);
+    const fh = [fx0, fyTop + (fhSpan * 0.14), fx1, fyBot - (fhSpan * 0.10)];
+
+    const faceW = Math.abs(points[FACE_R][0] - points[FACE_L][0]);
+    const cheekW = faceW * 0.13;
+    const cheekH = cheekW / Math.max(0.3, _aspect);
+    const lc = [
+      points[CHEEK_L][0] - (cheekW * 0.5), points[CHEEK_L][1] - (cheekH * 0.5),
+      points[CHEEK_L][0] + (cheekW * 0.5), points[CHEEK_L][1] + (cheekH * 0.5),
+    ];
+    const rc = [
+      points[CHEEK_R][0] - (cheekW * 0.5), points[CHEEK_R][1] - (cheekH * 0.5),
+      points[CHEEK_R][0] + (cheekW * 0.5), points[CHEEK_R][1] + (cheekH * 0.5),
+    ];
+    return { fh, lc, rc };
+  }
+
+  function drawCornerBrackets(ctx, x0, y0, x1, y1, color, len, lineWidth) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x0, y0 + len); ctx.lineTo(x0, y0); ctx.lineTo(x0 + len, y0);
+    // Top-right
+    ctx.moveTo(x1 - len, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + len);
+    // Bottom-left
+    ctx.moveTo(x0, y1 - len); ctx.lineTo(x0, y1); ctx.lineTo(x0 + len, y1);
+    // Bottom-right
+    ctx.moveTo(x1 - len, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - len);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPulseGlow(ctx, place, rois, phase) {
+    const intensity = Math.min(1, Math.abs(phase));
+    if (intensity < 0.04) return;
+    // Positive capillary reflectance surge -> emerald/mint pulse glow; diastole dip -> subtle warm tint.
+    const rgb = phase >= 0 ? '52, 211, 153' : '244, 63, 94';
+    const alpha = 0.10 + (intensity * 0.36);
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (const box of [rois.fh, rois.lc, rois.rc]) {
+      const [ax, ay] = place([box[0], box[1]]);
+      const [bx, by] = place([box[2], box[3]]);
+      const cx = (ax + bx) * 0.5;
+      const cy = (ay + by) * 0.5;
+      const rx = Math.max(8, (bx - ax) * 0.72);
+      const ry = Math.max(8, (by - ay) * 0.72);
+      const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, Math.max(rx, ry));
+      grad.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawOpticalHud(ctx, w, place, face, isTarget) {
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (const [x, y] of face.points) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const padX = (x1 - x0) * 0.18;
+    const padY = (y1 - y0) * 0.16;
+    const [bx0, by0] = place([Math.max(0, x0 - padX), Math.max(0, y0 - padY)]);
+    const [bx1, by1] = place([Math.min(1, x1 + padX), Math.min(1, y1 + padY)]);
+    const bracketLen = Math.max(12, Math.min(24, (bx1 - bx0) * 0.14));
+    const bracketColor = isTarget ? 'rgba(236, 253, 245, 0.88)' : 'rgba(94, 234, 212, 0.45)';
+    drawCornerBrackets(ctx, bx0, by0, bx1, by1, bracketColor, bracketLen, isTarget ? 1.8 : 1.2);
+
+    const rois = faceRois(face.points);
+    if (!rois) return;
+
+    if (_pulseGlow) {
+      const pv = _pulseVisuals.get(face.slot);
+      const phase = face.glowPhase || pv?.phase || 0;
+      drawPulseGlow(ctx, place, rois, phase);
+    }
+
+    if (!isTarget) return;
+
+    const roiStroke = 'rgba(74, 222, 160, 0.92)';
+    const roiFill = 'rgba(74, 222, 160, 0.12)';
+    const [fhX0, fhY0] = place([rois.fh[0], rois.fh[1]]);
+    const [fhX1, fhY1] = place([rois.fh[2], rois.fh[3]]);
+    const [lcX0, lcY0] = place([rois.lc[0], rois.lc[1]]);
+    const [lcX1, lcY1] = place([rois.lc[2], rois.lc[3]]);
+    const [rcX0, rcY0] = place([rois.rc[0], rois.rc[1]]);
+    const [rcX1, rcY1] = place([rois.rc[2], rois.rc[3]]);
+
+    ctx.save();
+    ctx.strokeStyle = roiStroke;
+    ctx.fillStyle = roiFill;
+    ctx.lineWidth = 1.4;
+    for (const [rx0, ry0, rx1, ry1] of [[fhX0, fhY0, fhX1, fhY1], [lcX0, lcY0, lcX1, lcY1], [rcX0, rcY0, rcX1, rcY1]]) {
+      const rw = Math.max(2, rx1 - rx0);
+      const rh = Math.max(2, ry1 - ry0);
+      ctx.fillRect(rx0, ry0, rw, rh);
+      ctx.strokeRect(rx0, ry0, rw, rh);
+    }
+
+    // Crisp micro-tag above FOREHEAD ROI.
+    ctx.font = '600 10px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    const fhLabel = 'FOREHEAD ROI';
+    const fhTw = ctx.measureText(fhLabel).width + 8;
+    const fhTagY = Math.max(16, fhY0 - 15);
+    ctx.fillStyle = 'rgba(10, 22, 18, 0.84)';
+    ctx.fillRect(fhX0, fhTagY, fhTw, 14);
+    ctx.strokeStyle = 'rgba(74, 222, 160, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(fhX0, fhTagY, fhTw, 14);
+    ctx.fillStyle = '#5eead4';
+    ctx.fillText(fhLabel, fhX0 + 4, fhTagY + 10.5);
+
+    // Subtle SKIN ROI label under left cheek.
+    ctx.fillStyle = 'rgba(94, 234, 212, 0.88)';
+    ctx.fillText('SKIN ROI', lcX0, lcY1 + 11);
+
+    // Leader line + ΔG reflectance badge to the right (or left if near right edge).
+    const pv = _pulseVisuals.get(face.slot);
+    const dg = Number.isFinite(face.localDeltaG) && Math.abs(face.localDeltaG) > 0.001
+      ? face.localDeltaG
+      : (pv?.deltaG ?? 0);
+    const sign = dg >= 0 ? '+' : '';
+    const dgText = `ΔG ${sign}${dg.toFixed(2)}%`;
+    ctx.font = '600 11px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    const badgeW = ctx.measureText(dgText).width + 14;
+    const badgeH = 22;
+    const placeRight = fhX1 + 26 + badgeW < w - 8;
+    const badgeX = placeRight ? fhX1 + 26 : Math.max(8, fhX0 - 26 - badgeW);
+    const badgeY = Math.max(14, fhY0 - 4);
+    const anchorX = placeRight ? fhX1 : fhX0;
+    const elbowX = placeRight ? badgeX : badgeX + badgeW;
+
+    ctx.strokeStyle = 'rgba(94, 234, 212, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, fhY0 + 6);
+    ctx.lineTo(elbowX, badgeY + (badgeH * 0.5));
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(10, 18, 16, 0.88)';
+    ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+    ctx.strokeStyle = dg >= 0 ? 'rgba(74, 222, 160, 0.85)' : 'rgba(251, 113, 133, 0.85)';
+    ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+    ctx.fillStyle = '#f0fdf4';
+    ctx.fillText(dgText, badgeX + 7, badgeY + 14.5);
+    ctx.restore();
   }
 
   function draw() {
@@ -204,13 +401,21 @@
     }
 
     const place = placer(w, h);
-    ctx.fillStyle = DOT_COLOR;
-    for (const face of _slots) {
-      for (const point of face.points) {
-        const [x, y] = place(point);
-        ctx.beginPath();
-        ctx.arc(x, y, DOT_RADIUS, 0, Math.PI * 2);
-        ctx.fill();
+    const targetSlot = _lockedSlot ?? _activeSlot ?? _slots[0].slot;
+
+    if (!_hudOverlay) {
+      ctx.fillStyle = DOT_COLOR;
+      for (const face of _slots) {
+        for (const point of face.points) {
+          const [x, y] = place(point);
+          ctx.beginPath();
+          ctx.arc(x, y, DOT_RADIUS, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      for (const face of _slots) {
+        drawOpticalHud(ctx, w, place, face, face.slot === targetSlot);
       }
     }
     paintTags(place);
@@ -238,7 +443,13 @@
         reads: known?.reads ?? 0,
         blinks: known?.blinks ?? 0,
         closed: known?.closed ?? false,
-        pulse: known?.pulse ?? [],
+        pulseMulti: known?.pulseMulti ?? [],
+        gFast: known?.gFast ?? 0,
+        gSlow: known?.gSlow ?? 0,
+        localDeltaG: known?.localDeltaG ?? 0,
+        glowPhase: known?.glowPhase ?? 0,
+        prevCx: known?.cx ?? cx,
+        prevCy: known?.cy ?? cy,
         cx, cy, points,
       };
     });
@@ -255,41 +466,124 @@
     });
   }
 
+  function readRoiRgbGlare(sx, sy, sw, sh, slotIdx) {
+    const vw = _video.videoWidth, vh = _video.videoHeight;
+    if (sw < PULSE_MIN_PX || sh < PULSE_MIN_PX || sx < 0 || sy < 0 || sx + sw > vw || sy + sh > vh) {
+      return [0, 0, 0, 1];
+    }
+    _pulseCtx.drawImage(_video, sx, sy, sw, sh, slotIdx * PULSE_PATCH, 0, PULSE_PATCH, PULSE_PATCH);
+    const data = _pulseCtx.getImageData(slotIdx * PULSE_PATCH, 0, PULSE_PATCH, PULSE_PATCH).data;
+    let r = 0, g = 0, b = 0, glare = 0, n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
+      r += pr; g += pg; b += pb;
+      const y = (0.2126 * pr) + (0.7152 * pg) + (0.0722 * pb);
+      const mx = Math.max(pr, pg, pb), mn = Math.min(pr, pg, pb);
+      const sat = mx > 0 ? (mx - mn) / mx : 0;
+      if (y > 232 && sat < 0.16) glare++;
+      n++;
+    }
+    return n > 0 ? [r / n, g / n, b / n, glare / n] : [0, 0, 0, 1];
+  }
+
   /**
-   * Adds one [seconds, r, g, b] sample per face: the mean colour of its forehead and both cheeks, each
-   * patch shrunk to PULSE_PATCH pixels square by the browser (which averages it) on one small canvas.
+   * Adds one 15-value multi-ROI sample per face (forehead + left cheek + right cheek RGB & glare,
+   * head motion, and approximate yaw) at camera frame cadence (up to ~30 fps).
    */
-  function samplePulse() {
+  function samplePulse(atSec) {
     if (!_video || !_slots.length || _video.readyState < 2 || !_video.videoWidth) return;
+    const nowMs = atSec * 1000;
+    if (nowMs - _lastPulseAt < PULSE_MIN_MS) return;
+    if (_lastPulseAt > 0) {
+      const instFps = 1000 / Math.max(1, nowMs - _lastPulseAt);
+      _sampleFps = _sampleFps > 0 ? (_sampleFps * 0.85) + (instFps * 0.15) : instFps;
+    }
+    _lastPulseAt = nowMs;
+
     const vw = _video.videoWidth, vh = _video.videoHeight;
     if (!_pulseCtx) {
       const canvas = new OffscreenCanvas(PULSE_PATCH * 3, PULSE_PATCH);
       _pulseCtx = canvas.getContext('2d', { willReadFrequently: true });
     }
-    const at = performance.now() / 1000;
+
     for (const face of _slots) {
+      const rois = faceRois(face.points);
+      if (!rois) continue;
+      const fh = readRoiRgbGlare(rois.fh[0] * vw, rois.fh[1] * vh, (rois.fh[2] - rois.fh[0]) * vw, (rois.fh[3] - rois.fh[1]) * vh, 0);
+      const lc = readRoiRgbGlare(rois.lc[0] * vw, rois.lc[1] * vh, (rois.lc[2] - rois.lc[0]) * vw, (rois.lc[3] - rois.lc[1]) * vh, 1);
+      const rc = readRoiRgbGlare(rois.rc[0] * vw, rois.rc[1] * vh, (rois.rc[2] - rois.rc[0]) * vw, (rois.rc[3] - rois.rc[1]) * vh, 2);
+      if (fh[1] <= 1 && lc[1] <= 1 && rc[1] <= 1) continue;
+
+      const motion = Math.min(1, Math.hypot(face.cx - face.prevCx, face.cy - face.prevCy) * 28);
       const p = face.points;
-      if (p.length < 478) continue;
-      const faceW = Math.abs(p[FACE_R][0] - p[FACE_L][0]) * vw;
-      const cheek = faceW * 0.12;
-      const patches = [
-        [Math.min(p[FOREHEAD_L][0], p[FOREHEAD_R][0]) * vw, p[FOREHEAD_TOP][1] * vh,
-          Math.abs(p[FOREHEAD_R][0] - p[FOREHEAD_L][0]) * vw, (p[FOREHEAD_BOTTOM][1] - p[FOREHEAD_TOP][1]) * vh],
-        [(p[CHEEK_L][0] * vw) - (cheek / 2), (p[CHEEK_L][1] * vh) - (cheek / 2), cheek, cheek],
-        [(p[CHEEK_R][0] * vw) - (cheek / 2), (p[CHEEK_R][1] * vh) - (cheek / 2), cheek, cheek],
-      ];
-      let r = 0, g = 0, b = 0, n = 0;
-      patches.forEach(([sx, sy, sw, sh], k) => {
-        if (sw < PULSE_MIN_PX || sh < PULSE_MIN_PX || sx < 0 || sy < 0 || sx + sw > vw || sy + sh > vh) return;
-        _pulseCtx.drawImage(_video, sx, sy, sw, sh, k * PULSE_PATCH, 0, PULSE_PATCH, PULSE_PATCH);
-        const data = _pulseCtx.getImageData(k * PULSE_PATCH, 0, PULSE_PATCH, PULSE_PATCH).data;
-        for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; n++; }
-      });
-      if (n === 0) continue;
-      face.pulse.push(at, r / n, g / n, b / n);
-      // Never more than ~15 s waiting if .NET is not taking them.
-      if (face.pulse.length > 4 * 240) face.pulse.splice(0, face.pulse.length - (4 * 240));
+      const midX = (p[FACE_L][0] + p[FACE_R][0]) * 0.5;
+      const halfW = Math.max(0.01, Math.abs(p[FACE_R][0] - p[FACE_L][0]) * 0.5);
+      const yawDeg = Math.max(-60, Math.min(60, ((p[NOSE_TIP][0] - midX) / halfW) * 45));
+
+      face.pulseMulti.push(
+        atSec,
+        fh[0], fh[1], fh[2], fh[3],
+        lc[0], lc[1], lc[2], lc[3],
+        rc[0], rc[1], rc[2], rc[3],
+        motion, yawDeg,
+      );
+      // Never buffer more than ~15 s at 30 fps if .NET is busy.
+      if (face.pulseMulti.length > PULSE_STRIDE * 480) {
+        face.pulseMulti.splice(0, face.pulseMulti.length - (PULSE_STRIDE * 480));
+      }
+
+      // Fast 30 fps local green-channel bandpass for live ΔG callout and Eulerian Pulse-Glow.
+      const gVals = [fh[1], lc[1], rc[1]].filter((v) => v > 1);
+      if (gVals.length > 0) {
+        const gNow = gVals.reduce((a, b) => a + b, 0) / gVals.length;
+        if (face.gSlow <= 1) {
+          face.gSlow = gNow;
+          face.gFast = gNow;
+        } else {
+          face.gSlow = (face.gSlow * 0.94) + (gNow * 0.06);
+          face.gFast = (face.gFast * 0.60) + (gNow * 0.40);
+        }
+        const dgPct = face.gSlow > 1 ? ((face.gFast - face.gSlow) / face.gSlow) * 100 : 0;
+        face.localDeltaG = Math.max(-2.5, Math.min(2.5, dgPct));
+        face.glowPhase = Math.max(-1, Math.min(1, dgPct * 3.2));
+      }
     }
+
+    if (_pulseGlow && _hudOverlay && _visible) draw();
+  }
+
+  async function flushPulse() {
+    if (!_slots.length) return;
+    const total = _slots.reduce((sum, s) => sum + s.pulseMulti.length, 0);
+    if (total === 0) return;
+    const slots = new Float64Array(_slots.length);
+    const counts = new Float64Array(_slots.length);
+    const samples = new Float64Array(total);
+    let k = 0;
+    _slots.forEach((s, i) => {
+      slots[i] = s.slot;
+      counts[i] = s.pulseMulti.length / PULSE_STRIDE;
+      samples.set(s.pulseMulti, k);
+      k += s.pulseMulti.length;
+      s.pulseMulti.length = 0;
+    });
+    try {
+      const exp = (await dotnetExports()).PoWatch.Client.Services.SensingSession;
+      exp.OnFacePulseMultiRoi(slots, counts, samples);
+    } catch (err) {
+      console.warn('Pulse batch handover failed:', err);
+    }
+  }
+
+  function scheduleVideoFrame() {
+    if (!_video || typeof _video.requestVideoFrameCallback !== 'function') return;
+    _vfcId = _video.requestVideoFrameCallback((now, metadata) => {
+      _vfcId = null;
+      if (!_video) return;
+      const atSec = (metadata?.presentationTime ?? now) / 1000;
+      samplePulse(Number.isFinite(atSec) && atSec > 0 ? atSec : performance.now() / 1000);
+      scheduleVideoFrame();
+    });
   }
 
   const APP_PATCH = 12;
@@ -534,19 +828,6 @@
         }
         exp.OnFaceBlendshapes(slots, bs);
       }
-      const counts = new Float64Array(_slots.length);
-      const total = _slots.reduce((sum, s) => sum + s.pulse.length, 0);
-      if (total > 0) {
-        const samples = new Float64Array(total);
-        let k = 0;
-        _slots.forEach((s, i) => {
-          counts[i] = s.pulse.length / 4;
-          samples.set(s.pulse, k);
-          k += s.pulse.length;
-          s.pulse.length = 0;
-        });
-        exp.OnFacePulse(slots, counts, samples);
-      }
     } catch (err) {
       console.warn('Face landmarks were not handed over:', err);
     }
@@ -648,7 +929,14 @@
     _reader?.keep();
     _timer = setInterval(tick, EVERY_MS);
     _readTimer = setInterval(readOne, READ_EVERY_MS);
-    _pulseTimer = setInterval(samplePulse, PULSE_EVERY_MS);
+    _pulseFlushTimer = setInterval(flushPulse, PULSE_SEND_MS);
+    _lastPulseAt = 0;
+    _sampleFps = 0;
+    if (typeof video.requestVideoFrameCallback === 'function') {
+      scheduleVideoFrame();
+    } else {
+      _pulseTimer = setInterval(() => samplePulse(performance.now() / 1000), 33);
+    }
     tick();
   }
 
@@ -656,12 +944,20 @@
     if (_timer) { clearInterval(_timer); _timer = null; }
     if (_readTimer) { clearInterval(_readTimer); _readTimer = null; }
     if (_pulseTimer) { clearInterval(_pulseTimer); _pulseTimer = null; }
+    if (_pulseFlushTimer) { clearInterval(_pulseFlushTimer); _pulseFlushTimer = null; }
+    if (_vfcId != null && _video && typeof _video.cancelVideoFrameCallback === 'function') {
+      try { _video.cancelVideoFrameCallback(_vfcId); } catch { /* ignore */ }
+      _vfcId = null;
+    }
     if (_worker) { _worker.terminate(); _worker = null; }
     // The face models stay loaded for a quick restart, then their worker is let go (worker-rpc.js).
     _reader?.releaseAfter(window.powatchWorkerRpc.IDLE_MS);
     _busy = false;
     _video = null;
     _slots = [];
+    _lockedSlot = null;
+    _activeSlot = null;
+    _sampleFps = 0;
     _readPausedUntil = 0;
     clearTags();
     if (_canvas) {
@@ -680,6 +976,36 @@
     }
   }
 
+  function setHudMode(enabled) {
+    _hudOverlay = Boolean(enabled);
+    if (_video && _visible) draw();
+  }
+
+  function setPulseGlow(enabled) {
+    _pulseGlow = Boolean(enabled);
+    if (_video && _visible) draw();
+  }
+
+  function setLockedSlot(slot) {
+    _lockedSlot = slot == null ? null : Math.round(slot);
+    if (_video && _visible) draw();
+  }
+
+  function setPulseVisuals(slots, bpms, deltaGs, phases, states, activeSlot) {
+    const next = new Map();
+    for (let i = 0; i < (slots?.length ?? 0); i++) {
+      next.set(Math.round(slots[i]), {
+        bpm: bpms?.[i] ?? -1,
+        deltaG: deltaGs?.[i] ?? 0,
+        phase: phases?.[i] ?? 0,
+        state: states?.[i] ?? 'SEARCHING',
+      });
+    }
+    _pulseVisuals = next;
+    _activeSlot = activeSlot == null ? null : Math.round(activeSlot);
+    if (_video && _visible) draw();
+  }
+
   function highlight(slot) {
     _highlightedSlot = slot == null ? null : Math.round(slot);
     for (const [s, chip] of _chips) {
@@ -687,5 +1013,10 @@
     }
   }
 
-  window.powatchFaces = { start, stop, labels, setVisible, highlight };
+  function getFps() { return Math.round(_sampleFps); }
+
+  window.powatchFaces = {
+    start, stop, labels, setVisible, highlight,
+    setHudMode, setPulseGlow, setLockedSlot, setPulseVisuals, getFps,
+  };
 })();

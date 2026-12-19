@@ -6,6 +6,25 @@ using PoWatch.Shared.Services;
 
 namespace PoWatch.Client.Services;
 
+/// <summary>One aligned on-device multi-modal behavioral telemetry sample (never uploaded).</summary>
+public sealed record BehavioralTelemetryPoint(
+    double ElapsedSeconds,
+    double? Bpm,
+    double? DeltaBpm,
+    double DeltaGreenPct,
+    double SnrDb,
+    double? RespirationBpm,
+    double? HrvRmssdMs,
+    double? BlinkRatePerMin,
+    bool BlinksHalted,
+    double? SmileScore,
+    double? ConcentrationScore,
+    double? AttentionShare,
+    bool IsTalking,
+    string? ActiveQuirk,
+    string? BodyCueSummary,
+    string? AlignmentTag);
+
 /// <summary>
 /// What the camera reads from the faces in front of it (face-overlay.js): landmarks scored for
 /// traditional beauty, age band, presentation, and cross-session matching against Azure Table Storage
@@ -29,9 +48,44 @@ public sealed partial class SensingSession
 
     /// <summary>A face's portrait, kept until its person has one (a new person is only saved with a portrait).</summary>
     private readonly Dictionary<int, string> _thumbBySlot = [];
+    private readonly List<BehavioralTelemetryPoint> _behavioralHistory = [];
+    private double _lastBehavioralSampleSec = double.NegativeInfinity;
+    private double? _baselineBlinkRate;
+    private int? _lockedPulseSlot;
 
     /// <summary>The faces in view right now, in slot order.</summary>
     public IReadOnlyList<FaceReadout> Faces => _faces.InView;
+
+    /// <summary>Pinned face slot for the Optical Pulse console; null auto-selects the primary face.</summary>
+    public int? LockedPulseSlot => _lockedPulseSlot;
+
+    /// <summary>The face currently feeding the Optical Pulse telemetry console.</summary>
+    public FaceReadout? ActivePulseFace
+    {
+        get
+        {
+            var faces = _faces.InView;
+            if (faces.Count == 0) return null;
+            if (_lockedPulseSlot is { } locked && faces.FirstOrDefault(f => f.Slot == locked) is { } match)
+                return match;
+            return faces.OrderByDescending(f => f.Pulse?.SnrDb ?? double.NegativeInfinity).First();
+        }
+    }
+
+    /// <summary>Rolling on-device multi-modal behavioral telemetry strip (last ~90 samples, never uploaded).</summary>
+    public IReadOnlyList<BehavioralTelemetryPoint> BehavioralHistory => _behavioralHistory;
+
+    /// <summary>Locks the Optical Pulse console and HUD reticule onto a specific face slot (or null for auto).</summary>
+    public void SelectPulseSlot(int? slot)
+    {
+        if (_lockedPulseSlot == slot) return;
+        _lockedPulseSlot = slot;
+        _behavioralHistory.Clear();
+        _baselineBlinkRate = null;
+        _lastBehavioralSampleSec = double.NegativeInfinity;
+        _ = js.TryInvokeVoidAsync("powatchFaces.setLockedSlot", slot);
+        Notify();
+    }
 
     /// <summary>Matched persistent anonymous person profile for a face slot, if matched in Azure Table Storage.</summary>
     public PersonProfileDto? PersonProfileFor(int slot) => _personBySlot.GetValueOrDefault(slot);
@@ -59,6 +113,10 @@ public sealed partial class SensingSession
         _returningSlots.Clear();
         _lastPersonSync.Clear();
         _thumbBySlot.Clear();
+        _behavioralHistory.Clear();
+        _baselineBlinkRate = null;
+        _lastBehavioralSampleSec = double.NegativeInfinity;
+        _lockedPulseSlot = null;
         s_faces = this;
     }
 
@@ -72,6 +130,10 @@ public sealed partial class SensingSession
         _returningSlots.Clear();
         _lastPersonSync.Clear();
         _thumbBySlot.Clear();
+        _behavioralHistory.Clear();
+        _baselineBlinkRate = null;
+        _lastBehavioralSampleSec = double.NegativeInfinity;
+        _lockedPulseSlot = null;
     }
 
     /// <summary>
@@ -172,6 +234,136 @@ public sealed partial class SensingSession
     {
         if (s_faces is not { IsRunning: true, Paused: false } session) return;
         session._faces.OnPulse(slots, counts, samples);
+        session.AfterPulseUpdated();
+    }
+
+    /// <summary>Multi-ROI (forehead + left/right cheek + glare + motion + yaw) samples at up to 30 fps.</summary>
+    [JSExport]
+    [SupportedOSPlatform("browser")]
+    internal static void OnFacePulseMultiRoi(
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] slots,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] counts,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] samples)
+    {
+        if (s_faces is not { IsRunning: true, Paused: false } session) return;
+        session._faces.OnPulseMultiRoi(slots, counts, samples);
+        session.AfterPulseUpdated();
+    }
+
+    /// <summary>Called when the user clicks a face chip on the video overlay to lock the Optical Pulse console onto it.</summary>
+    [JSExport]
+    [SupportedOSPlatform("browser")]
+    internal static void OnFaceSelected(double slot)
+    {
+        if (s_faces is not { IsRunning: true } session) return;
+        var id = (int)Math.Round(slot);
+        session.SelectPulseSlot(session._lockedPulseSlot == id ? null : id);
+    }
+
+    private void AfterPulseUpdated()
+    {
+        var faces = _faces.InView;
+        if (faces.Count == 0) return;
+
+        // If the locked slot left the frame, release lock back to auto.
+        if (_lockedPulseSlot is { } locked && faces.All(f => f.Slot != locked))
+            _lockedPulseSlot = null;
+
+        var active = ActivePulseFace;
+        RecordBehavioralPoint(active);
+        PushFacePulseVisuals(faces, active?.Slot);
+        Notify();
+    }
+
+    private void PushFacePulseVisuals(IReadOnlyList<FaceReadout> faces, int? activeSlot)
+    {
+        var slotArr = new double[faces.Count];
+        var bpmArr = new double[faces.Count];
+        var dgArr = new double[faces.Count];
+        var phaseArr = new double[faces.Count];
+        var stateArr = new string[faces.Count];
+        for (var i = 0; i < faces.Count; i++)
+        {
+            var f = faces[i];
+            slotArr[i] = f.Slot;
+            bpmArr[i] = f.Pulse?.Bpm ?? -1;
+            dgArr[i] = f.Pulse?.DeltaGreenPct ?? 0;
+            phaseArr[i] = f.Pulse?.InstantPulsePhase ?? 0;
+            stateArr[i] = f.Pulse?.LockState.ToString().ToUpperInvariant() ?? "SEARCHING";
+        }
+        _ = js.TryInvokeVoidAsync("powatchFaces.setPulseVisuals", slotArr, bpmArr, dgArr, phaseArr, stateArr, activeSlot);
+    }
+
+    private void RecordBehavioralPoint(FaceReadout? face)
+    {
+        if (face is null) return;
+        var elapsed = Stopwatch.GetElapsedTime(_facesStarted).TotalSeconds;
+        if (elapsed - _lastBehavioralSampleSec < 0.9) return;
+        _lastBehavioralSampleSec = elapsed;
+
+        var p = face.Pulse;
+        if (face.BlinkRatePerMin is { } br && br >= 4 && _baselineBlinkRate is null)
+            _baselineBlinkRate = br;
+        else if (face.BlinkRatePerMin is { } br2 && _baselineBlinkRate is { } baseBr)
+            _baselineBlinkRate = (_baselineBlinkRate.Value * 0.95) + (br2 * 0.05);
+
+        var blinksHalted = face.BlinkRatePerMin is { } curBr
+            && ((_baselineBlinkRate is { } b && b >= 8 && curBr <= b * 0.45) || curBr < 3);
+
+        var bodyCues = Bodies.InView.Count > 0 ? Bodies.InView[0].Cues : BodyCues.None;
+        var bodyText = FormatBodyCues(bodyCues);
+        var quirk = face.Expressions?.ActiveQuirk;
+
+        var tags = new List<string>(4);
+        if (p?.DeltaBpm is { } db && Math.Abs(db) >= 8)
+            tags.Add($"BPM {(db >= 0 ? "+" : "")}{db:0}");
+        if (blinksHalted)
+            tags.Add("blinks halted");
+        else if (face.BlinkRatePerMin is { } highBr && _baselineBlinkRate is { } b2 && highBr >= b2 * 1.5 && highBr >= 24)
+            tags.Add("rapid blinks");
+        if (!string.IsNullOrEmpty(quirk))
+            tags.Add(quirk.ToLowerInvariant());
+        else if (face.ConcentrationScore is >= 65)
+            tags.Add("brow furrow");
+        if (face.AttentionShare is < 0.45)
+            tags.Add("gaze away");
+        if (face.IsTalking)
+            tags.Add("talking");
+        if (!string.IsNullOrEmpty(bodyText))
+            tags.Add(bodyText);
+
+        _behavioralHistory.Add(new BehavioralTelemetryPoint(
+            Math.Round(elapsed, 1),
+            p?.Bpm,
+            p?.DeltaBpm,
+            p?.DeltaGreenPct ?? 0,
+            p?.SnrDb ?? 0,
+            p?.RespirationBpm,
+            p?.HrvRmssdMs,
+            face.BlinkRatePerMin,
+            blinksHalted,
+            face.SmileScore,
+            face.ConcentrationScore,
+            face.AttentionShare,
+            face.IsTalking,
+            quirk,
+            bodyText,
+            tags.Count > 0 ? string.Join(" · ", tags.Take(3)) : null));
+
+        if (_behavioralHistory.Count > 90)
+            _behavioralHistory.RemoveAt(0);
+    }
+
+    private static string? FormatBodyCues(BodyCues cues)
+    {
+        if (cues == BodyCues.None) return null;
+        if (cues.HasFlag(BodyCues.HandToFace)) return "hand to face";
+        if (cues.HasFlag(BodyCues.ArmsCrossed)) return "arms crossed";
+        if (cues.HasFlag(BodyCues.LeaningIn)) return "leaning in";
+        if (cues.HasFlag(BodyCues.LeaningBack)) return "leaning back";
+        if (cues.HasFlag(BodyCues.HandsBehindHead)) return "hands behind head";
+        if (cues.HasFlag(BodyCues.HandsOnHips)) return "hands on hips";
+        return null;
     }
 
     /// <summary>The face models' reading of one slot's face (<see cref="FaceReadings.OnReading"/>).</summary>

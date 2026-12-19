@@ -21,6 +21,7 @@ public sealed partial class Live
     private bool _layoutChanged;
     private bool _privacyBlur;
     private bool _cameraExpanded;
+    private bool _opticalFocus;
     private string _narrationSearch = string.Empty;
     private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
@@ -137,6 +138,15 @@ public sealed partial class Live
     private async Task ToggleCameraExpandAsync()
     {
         _cameraExpanded = !_cameraExpanded;
+        if (_cameraExpanded) _opticalFocus = false;
+        _layoutChanged = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleOpticalFocusAsync()
+    {
+        _opticalFocus = !_opticalFocus;
+        if (_opticalFocus) _cameraExpanded = false;
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
     }

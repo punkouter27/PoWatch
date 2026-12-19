@@ -41,7 +41,8 @@ public sealed record FaceReadout(
     FaceGeometryProfile? Features = null,
     FaceAppearanceReadout? Appearance = null,
     FaceExpressionsReadout? Expressions = null,
-    FaceSocialReadout? Social = null)
+    FaceSocialReadout? Social = null,
+    PulseTelemetry? Pulse = null)
 {
     /// <summary>Mean of the φ, thirds and fifths proportion scores (0–1); null before any was read.</summary>
     public double? Proportions
@@ -279,6 +280,54 @@ public sealed class FaceReadings
                 if (count > 0) face.Pulse.Estimate();
             }
             at += count * 4;
+        }
+    }
+
+    /// <summary>
+    /// Multi-ROI skin colour samples for the optical pulse estimator: per slot a count, then that many
+    /// 15-value samples [t, fhR, fhG, fhB, fhGlare, lcR, lcG, lcB, lcGlare, rcR, rcG, rcB, rcGlare, motion, yawDeg].
+    /// </summary>
+    public void OnPulseMultiRoi(IReadOnlyList<double> slots, IReadOnlyList<double> counts, IReadOnlyList<double> samples)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        ArgumentNullException.ThrowIfNull(counts);
+        ArgumentNullException.ThrowIfNull(samples);
+        const int stride = 15;
+        var at = 0;
+        for (var i = 0; i < slots.Count && i < counts.Count; i++)
+        {
+            var count = (int)counts[i];
+            if (count < 0 || at + (count * stride) > samples.Count) return;
+            if (_faces.TryGetValue((int)slots[i], out var face))
+            {
+                for (var k = 0; k < count; k++)
+                {
+                    var o = at + (k * stride);
+                    face.Pulse.AddMultiRoi(
+                        samples[o],
+                        samples[o + 1], samples[o + 2], samples[o + 3], samples[o + 4],
+                        samples[o + 5], samples[o + 6], samples[o + 7], samples[o + 8],
+                        samples[o + 9], samples[o + 10], samples[o + 11], samples[o + 12],
+                        samples[o + 13], samples[o + 14]);
+                }
+                if (count > 0) face.Pulse.Estimate();
+            }
+            at += count * stride;
+        }
+    }
+
+    /// <summary>Feeds normalized shoulder Y from MediaPipe Pose into the active face's optical respiration estimator.</summary>
+    public void OnShoulderRise(double seconds, double normalizedShoulderY, int? targetSlot = null)
+    {
+        if (_faces.Count == 0) return;
+        if (targetSlot is { } slot && _faces.TryGetValue(slot, out var target))
+        {
+            target.Pulse.AddShoulderRise(seconds, normalizedShoulderY);
+            return;
+        }
+        if (_faces.Count == 1)
+        {
+            _faces.Values.First().Pulse.AddShoulderRise(seconds, normalizedShoulderY);
         }
     }
 
@@ -888,7 +937,8 @@ public sealed class FaceReadings
                 Features,
                 ReadAppearance(),
                 ReadExpressions(),
-                ReadSocial());
+                ReadSocial(),
+                Pulse.Telemetry);
         }
     }
 

@@ -121,5 +121,86 @@ public sealed class FaceMetricTrendsTests
         Assert.Null(noise.Bpm);
     }
 
+    [Fact]
+    public void Multi_roi_pulse_reports_spectrum_hrv_respiration_motion_and_low_light_warning()
+    {
+        var pulse = new PulseEstimator();
+        var random = new Random(19);
+        // 30 fps for 16 s: clean 96 BPM (1.6 Hz) cardiac signal with slight natural IBI jitter + 15 breaths/min (0.25 Hz) respiration.
+        // Right cheek is glare-clipped (glare=0.85, noisy); forehead + left cheek carry clean skin reflectance.
+        for (var i = 0; i < 480; i++)
+        {
+            var t = i / 30.0;
+            var phase = (2 * Math.PI * 1.6 * t) + (0.14 * Math.Sin(2 * Math.PI * 0.25 * t));
+            var beat = Math.Sin(phase) + (0.25 * Math.Sin(2 * phase));
+            var resp = 1.6 * Math.Sin(2 * Math.PI * 0.25 * t);
+            var fhR = 165 + (0.3 * beat) + (0.5 * resp) + (0.15 * Noise(random));
+            var fhG = 128 + (1.4 * beat) + resp + (0.15 * Noise(random));
+            var fhB = 104 + (0.2 * beat) + (0.4 * resp) + (0.15 * Noise(random));
+            var lcR = 162 + (0.25 * beat) + (0.4 * resp) + (0.15 * Noise(random));
+            var lcG = 124 + (1.25 * beat) + resp + (0.15 * Noise(random));
+            var lcB = 100 + (0.2 * beat) + (0.3 * resp) + (0.15 * Noise(random));
+            // Corrupted right cheek with specular glare.
+            var rcR = 240 + (12 * Noise(random));
+            var rcG = 240 + (12 * Noise(random));
+            var rcB = 240 + (12 * Noise(random));
+
+            pulse.AddMultiRoi(t, fhR, fhG, fhB, 0.02, lcR, lcG, lcB, 0.04, rcR, rcG, rcB, 0.85, motionScore: 0.02, yawDeg: 4);
+            if (i % 6 == 0) pulse.AddShoulderRise(t, 0.42 + (0.015 * Math.Sin(2 * Math.PI * 0.25 * t)));
+            if (i % 10 == 0) pulse.Estimate();
+        }
+        pulse.Estimate();
+
+        var tel = pulse.Telemetry;
+        Assert.Equal(PulseLockState.Locked, tel.LockState);
+        Assert.NotNull(tel.Bpm);
+        Assert.InRange(tel.Bpm!.Value, 92, 100);
+        Assert.InRange(tel.PeakHz, 1.50, 1.70);
+        Assert.True(tel.SnrDb >= PulseEstimator.MinHrvSnrDb, $"Expected SNR >= 8 dB, got {tel.SnrDb}");
+        Assert.Equal(PulseEstimator.SpectrumBins, tel.Spectrum.Count);
+        Assert.Equal(PulseEstimator.SpectrumBins, tel.NoiseCurve.Count);
+        Assert.NotEmpty(tel.Waveform);
+        Assert.NotEmpty(tel.PeakIndices);
+        Assert.NotNull(tel.BaselineBpm);
+        Assert.True(tel.ForeheadWeight > tel.RightCheekWeight);
+        Assert.NotNull(tel.RespirationBpm);
+        Assert.InRange(tel.RespirationBpm!.Value, 12, 18);
+        Assert.NotNull(tel.HrvRmssdMs);
+        Assert.NotNull(tel.MeanIbiMs);
+        Assert.InRange(tel.MeanIbiMs!.Value, 580, 680);
+
+        // Ambient lux warning triggers below 40 lux and clears in good light.
+        pulse.SetAmbientLux(18);
+        Assert.True(pulse.LowLightWarning);
+        Assert.True(pulse.Telemetry.LowLightWarning);
+        pulse.SetAmbientLux(180);
+        Assert.False(pulse.LowLightWarning);
+
+        // High motion flags Motion lock state.
+        for (var i = 0; i < 45; i++)
+        {
+            var t = 16.0 + ((i + 1) / 30.0);
+            pulse.AddMultiRoi(t, 160, 125, 100, 0, 160, 125, 100, 0, 160, 125, 100, 0, motionScore: 0.85, yawDeg: 0);
+        }
+        pulse.Estimate();
+        Assert.Equal(PulseLockState.Motion, pulse.Telemetry.LockState);
+
+        // FaceReadings.OnPulseMultiRoi wires telemetry onto FaceReadout.Pulse.
+        var faces = new FaceReadings();
+        faces.OnLandmarks([1], new double[FaceReadings.MeshValues]);
+        var batch = new double[15 * 10];
+        for (var k = 0; k < 10; k++)
+        {
+            var o = k * 15;
+            batch[o] = k / 30.0;
+            batch[o + 1] = 160; batch[o + 2] = 125; batch[o + 3] = 100;
+            batch[o + 5] = 160; batch[o + 6] = 125; batch[o + 7] = 100;
+            batch[o + 9] = 160; batch[o + 10] = 125; batch[o + 11] = 100;
+        }
+        faces.OnPulseMultiRoi([1], [10], batch);
+        faces.OnShoulderRise(0.5, 0.42, 1);
+        Assert.NotNull(faces.InView[0].Pulse);
+    }
+
     private static double Noise(Random random) => (random.NextDouble() - 0.5) * 0.4;
 }

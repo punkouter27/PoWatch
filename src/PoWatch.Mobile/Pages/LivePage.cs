@@ -13,6 +13,9 @@ public sealed class LivePage : ContentPage
     private readonly Image _preview = new() { HeightRequest = 260, Aspect = Aspect.AspectFit, BackgroundColor = Colors.Black };
     private readonly Button _start;
     private readonly Label _status = Ui.Muted(null);
+    private readonly Label _pulseHeadline = Ui.Text("— BPM · SEARCHING", 18);
+    private readonly Label _pulseDetail = Ui.Muted("SNR — · RESP — · HRV —", 12);
+    private readonly Label _pulseLightWarn = new() { TextColor = Color.FromArgb("#F0B84F"), FontSize = 12, IsVisible = false };
     private readonly Grid _stats = new() { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star)], ColumnSpacing = 10, RowSpacing = 6 };
     private IDispatcherTimer? _timer;
     private byte[]? _shown;
@@ -33,6 +36,12 @@ public sealed class LivePage : ContentPage
                 _preview,
                 _start,
                 _status,
+                Ui.Card(Ui.Stack(4,
+                    Ui.H2("Optical pulse · on-device"),
+                    _pulseHeadline,
+                    _pulseDetail,
+                    _pulseLightWarn,
+                    Ui.Muted("Experimental optical reflectance telemetry — not medical diagnosis or lie detection.", 11))),
                 Ui.Card(_stats),
                 Ui.Card(Ui.Stack(6,
                     Ui.H2("Sensor mode"),
@@ -105,6 +114,24 @@ public sealed class LivePage : ContentPage
         }
 
         string battery = Battery.Default.ChargeLevel >= 0 ? $"{Battery.Default.ChargeLevel:P0}{(Battery.Default.PowerSource == BatteryPowerSource.Battery ? " · on battery" : " · charging")}" : "—";
+        if (l.Pulse is { } p)
+        {
+            string bpmTxt = p.Bpm is { } bpm ? $"{bpm:0} BPM" : "— BPM";
+            string deltaTxt = p.DeltaBpm is { } db ? $" (Δ {(db >= 0 ? "+" : string.Empty)}{db:0})" : string.Empty;
+            _pulseHeadline.Text = $"{bpmTxt}{deltaTxt} · {p.LockState.ToString().ToUpperInvariant()}";
+            string respTxt = p.RespirationBpm is { } resp ? $"{resp:0.0}/m" : "—";
+            string hrvTxt = p.HrvRmssdMs is { } hrv ? $"{hrv:0} ms" : "needs ≥8 dB";
+            _pulseDetail.Text = $"SNR {p.SnrDb:0.0} dB · {p.Algorithm} · ΔG {(p.DeltaGreenPct >= 0 ? "+" : string.Empty)}{p.DeltaGreenPct:0.00}% · RESP {respTxt} · HRV {hrvTxt}";
+        }
+        else
+        {
+            _pulseHeadline.Text = _engine.IsRunning ? "— BPM · WAITING FOR PERSON" : "— BPM · STANDBY";
+            _pulseDetail.Text = "SNR — · POS/CHROM · RESP — · HRV —";
+        }
+
+        _pulseLightWarn.IsVisible = !string.IsNullOrEmpty(l.PulseLightWarning);
+        _pulseLightWarn.Text = l.PulseLightWarning ?? string.Empty;
+
         (string, string)[] rows =
         [
             ("Motion", $"{l.Motion:P0}"),

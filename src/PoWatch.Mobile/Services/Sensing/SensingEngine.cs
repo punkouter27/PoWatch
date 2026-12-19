@@ -23,6 +23,8 @@ public sealed class LiveState
     public byte[]? Thumbnail { get; set; }
     public int Ticks { get; set; }
     public DateTimeOffset? StartedUtc { get; set; }
+    public PulseTelemetry? Pulse { get; set; }
+    public string? PulseLightWarning { get; set; }
 }
 
 /// <summary>
@@ -36,6 +38,8 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
     private const string RulesKey = "powatch_watch_rules";
     private const string PendingStopsKey = "powatch_pending_stops";
     private static readonly TimeSpan PixelEvery = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan PulseEvery = TimeSpan.FromMilliseconds(33);
+    private static readonly TimeSpan PulseEstimateEvery = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan ThumbnailEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RecogniseAfter = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan AlertCooldown = TimeSpan.FromMinutes(5);
@@ -52,8 +56,11 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
     private CentroidTracker _tracker = CentroidTracker.ForLive();
     private HighlightRules _highlights = new(TimeProvider.System);
     private readonly SensorProtectionFsm _protection = new();
+    private PulseEstimator _pulse = new();
+    private Detection? _primaryPersonBox;
     private CancellationTokenSource? _run;
-    private DateTimeOffset _lastPixel, _lastDetect, _lastThumb, _lastAccel = DateTimeOffset.UtcNow;
+    private DateTimeOffset _lastPixel, _lastPulse, _lastPulseEstimate, _lastDetect, _lastThumb, _lastAccel = DateTimeOffset.UtcNow;
+    private long _pulseOriginTicks = System.Diagnostics.Stopwatch.GetTimestamp();
     private double _movedSince;
     private bool _detecting, _capturing;
     private RgbaFrame? _latest;
@@ -134,11 +141,16 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
             _regularOfTrack.Clear();
             _observing.Clear();
             _pixels.Reset();
+            _pulse = new PulseEstimator();
+            _primaryPersonBox = null;
+            _pulseOriginTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         }
 
         SessionId = id;
         Live.StartedUtc = DateTimeOffset.UtcNow;
         Live.Ticks = 0;
+        Live.Pulse = null;
+        Live.PulseLightWarning = null;
         _run = new CancellationTokenSource();
         host.SetKeepAlive(true, "Observing");
 
@@ -261,6 +273,12 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
         }
 
         _latest = frame;
+        if (frame.AtUtc - _lastPulse >= PulseEvery)
+        {
+            _lastPulse = frame.AtUtc;
+            SampleOpticalPulse(frame);
+        }
+
         if (frame.AtUtc - _lastPixel >= PixelEvery)
         {
             _lastPixel = frame.AtUtc;
@@ -314,6 +332,15 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
             Live.DetectorMs = ms;
             Live.Detections = found.Count;
             Live.InFrame = [.. tracked.Active.Select(t => t.Label)];
+            Detection? person = tracked.Active
+                .Where(t => string.Equals(t.Label, "person", StringComparison.OrdinalIgnoreCase))
+                .Select(t => t.Box)
+                .OrderByDescending(b => (b.X1 - b.X0) * (b.Y1 - b.Y0))
+                .FirstOrDefault();
+            lock (_gate)
+            {
+                _primaryPersonBox = person;
+            }
             foreach (TrackEntered entered in tracked.Entered)
             {
                 Announce(entered);
@@ -330,6 +357,107 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
         {
             _detecting = false;
         }
+    }
+
+    private void SampleOpticalPulse(RgbaFrame frame)
+    {
+        Detection? box;
+        lock (_gate)
+        {
+            box = _primaryPersonBox;
+        }
+
+        if (box is null || frame.Width < 32 || frame.Height < 32)
+        {
+            return;
+        }
+
+        // Upper-head region inside the detected person box: forehead + left/right cheek skin patches.
+        double bw = box.X1 - box.X0;
+        double bh = box.Y1 - box.Y0;
+        if (bw < 0.08 || bh < 0.12)
+        {
+            return;
+        }
+
+        double cx = (box.X0 + box.X1) * 0.5;
+        double headH = Math.Min(bh * 0.28, bw * 0.85);
+        (double fhR, double fhG, double fhB, double fhGlare) = ReadPatch(frame, cx - (bw * 0.10), box.Y0 + (headH * 0.16), bw * 0.20, headH * 0.22);
+        (double lcR, double lcG, double lcB, double lcGlare) = ReadPatch(frame, cx - (bw * 0.14), box.Y0 + (headH * 0.46), bw * 0.11, headH * 0.20);
+        (double rcR, double rcG, double rcB, double rcGlare) = ReadPatch(frame, cx + (bw * 0.03), box.Y0 + (headH * 0.46), bw * 0.11, headH * 0.20);
+
+        double tSec = System.Diagnostics.Stopwatch.GetElapsedTime(_pulseOriginTicks).TotalSeconds;
+        double motion = Live.DeviceMoving ? 0.75 : Math.Min(0.5, Live.Motion * 1.4);
+
+        lock (_gate)
+        {
+            _pulse.SetAmbientLux(Live.Lux);
+            _pulse.AddMultiRoi(tSec, fhR, fhG, fhB, fhGlare, lcR, lcG, lcB, lcGlare, rcR, rcG, rcB, rcGlare, motion, 0);
+            if (frame.AtUtc - _lastPulseEstimate >= PulseEstimateEvery)
+            {
+                _lastPulseEstimate = frame.AtUtc;
+                _pulse.Estimate();
+                Live.Pulse = _pulse.Telemetry;
+                UpdatePulseWarning();
+            }
+        }
+    }
+
+    private void UpdatePulseWarning()
+    {
+        if (Live.Lux is { } lux && lux < PulseEstimator.LowLightLuxThreshold)
+        {
+            Live.PulseLightWarning = $"Low ambient light ({lux:N0} lux < {PulseEstimator.LowLightLuxThreshold:N0} lux) — add light for optical lock.";
+        }
+        else if (_pulse.LowLightWarning)
+        {
+            Live.PulseLightWarning = "Dim skin illumination — move closer to a light source for optical lock.";
+        }
+        else
+        {
+            Live.PulseLightWarning = null;
+        }
+    }
+
+    private static (double R, double G, double B, double Glare) ReadPatch(RgbaFrame frame, double nx, double ny, double nw, double nh)
+    {
+        int x0 = Math.Clamp((int)(nx * frame.Width), 0, frame.Width - 1);
+        int y0 = Math.Clamp((int)(ny * frame.Height), 0, frame.Height - 1);
+        int x1 = Math.Clamp((int)((nx + nw) * frame.Width), x0 + 1, frame.Width);
+        int y1 = Math.Clamp((int)((ny + nh) * frame.Height), y0 + 1, frame.Height);
+        int stepX = Math.Max(1, (x1 - x0) / 10);
+        int stepY = Math.Max(1, (y1 - y0) / 10);
+
+        double r = 0, g = 0, b = 0;
+        int glare = 0, n = 0;
+        for (int y = y0; y < y1; y += stepY)
+        {
+            for (int x = x0; x < x1; x += stepX)
+            {
+                int i = (y * frame.Width + x) * 4;
+                if (i + 2 >= frame.Pixels.Length)
+                {
+                    continue;
+                }
+
+                byte pr = frame.Pixels[i], pg = frame.Pixels[i + 1], pb = frame.Pixels[i + 2];
+                r += pr;
+                g += pg;
+                b += pb;
+                double luma = (0.2126 * pr) + (0.7152 * pg) + (0.0722 * pb);
+                int mx = Math.Max(pr, Math.Max(pg, pb));
+                int mn = Math.Min(pr, Math.Min(pg, pb));
+                double sat = mx > 0 ? (mx - mn) / (double)mx : 0;
+                if (luma > 232 && sat < 0.16)
+                {
+                    glare++;
+                }
+
+                n++;
+            }
+        }
+
+        return n > 0 ? (r / n, g / n, b / n, glare / (double)n) : (0, 0, 0, 1);
     }
 
     private void OnSound(double mean, double max)
@@ -353,7 +481,15 @@ public sealed class SensingEngine(ApiClient api, Outbox outbox, ICameraSource ca
     {
         if (light.IsSupported)
         {
-            light.Start(lux => Live.Lux = lux);
+            light.Start(lux =>
+            {
+                Live.Lux = lux;
+                lock (_gate)
+                {
+                    _pulse.SetAmbientLux(lux);
+                    UpdatePulseWarning();
+                }
+            });
         }
 
         try

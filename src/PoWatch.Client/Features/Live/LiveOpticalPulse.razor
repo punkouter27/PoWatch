@@ -1,0 +1,363 @@
+@* Optical Pulse telemetry console: live rPPG heart rate, baseline delta, 5 s green-channel PPG
+   oscilloscope, FFT frequency spectrum, SNR confidence meter, optical respiration (0.15–0.45 Hz),
+   beat-to-beat HRV (RMSSD when SNR ≥ 8 dB), multi-modal behavioral strip, and on-device HUD clip /
+   CSV / JSON export. Everything stays on-device; never medical diagnosis or lie detection. *@
+@using System.Globalization
+@using System.Text
+@using System.Text.Json
+@using PoWatch.Client.Services
+@using PoWatch.Shared.Services
+@implements IDisposable
+@inject SensingSession Sensing
+@inject IJSRuntime JS
+
+<TerminalPanel Title="@LivePanels.Title("pulse")" Class="cell-pulse" Test="live-pulse" Flush="true">
+    <Aside>
+        <span class="pulse-badge" data-test="pulse-no-sensors">NO SENSORS · ON DEVICE</span>
+    </Aside>
+    <ChildContent>
+        @if (!Sensing.IsRunning)
+        {
+            <div class="pulse-idle" data-test="pulse-idle">
+                <p class="term-empty">Start the camera to lock onto forehead &amp; cheek skin reflectance (POS/CHROM rPPG, 30 fps).</p>
+                <p class="pulse-guardrail">Experimental optical reflectance telemetry · 100% on-device · not medical or lie-detection advice.</p>
+            </div>
+        }
+        else if (Sensing.Live.Demo)
+        {
+            <div class="pulse-idle" data-test="pulse-idle">
+                <p class="term-empty">The synthetic demo has no camera skin signal to measure.</p>
+            </div>
+        }
+        else if (!Sensing.ReadFaces)
+        {
+            <div class="pulse-idle" data-test="pulse-off">
+                <p class="term-empty">Face reading is off in the current observation preset.</p>
+            </div>
+        }
+        else
+        {
+            var face = Sensing.ActivePulseFace;
+            var t = face?.Pulse;
+            var latestBehav = Sensing.BehavioralHistory.Count > 0 ? Sensing.BehavioralHistory[^1] : null;
+            var lockClass = t?.LockState switch
+            {
+                PulseLockState.Locked => "pulse-state--locked",
+                PulseLockState.Acquiring => "pulse-state--acquiring",
+                PulseLockState.Motion => "pulse-state--motion",
+                _ => "pulse-state--searching",
+            };
+
+            <div class="pulse-console" data-test="pulse-console">
+                <div class="pulse-toolbar">
+                    <div class="pulse-targets" role="group" aria-label="Target face selector">
+                        @if (Sensing.Faces.Count == 0)
+                        {
+                            <span class="pulse-meta-chip">WAITING FOR FACE…</span>
+                        }
+                        else
+                        {
+                            @foreach (var f in Sensing.Faces)
+                            {
+                                var slot = f.Slot;
+                                var isSelected = face?.Slot == slot;
+                                var isPinned = Sensing.LockedPulseSlot == slot;
+                                var label = Sensing.PersonProfileFor(slot)?.DisplayName ?? f.Label ?? $"Face {slot}";
+                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                                              class="@($"pw-plain pulse-target-btn {(isSelected ? "is-active" : "")}")"
+                                              Click="() => Sensing.SelectPulseSlot(isPinned ? null : slot)"
+                                              title="@(isPinned ? "Click to return to auto-target" : "Click to lock Optical Pulse onto this face")"
+                                              data-test="@($"pulse-target-{slot}")">
+                                    @(isPinned ? "◉ " : "")@label@(f.HeartRateBpm is { } fb ? $" · {fb:0}" : "")
+                                </RadzenButton>
+                            }
+                        }
+                    </div>
+                    <div class="pulse-actions">
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                                      class="@($"pw-plain pulse-action-btn {(_recording ? "is-recording" : "")}")"
+                                      Click="ToggleRecordAsync"
+                                      title="Record composited video + ROI + Optical Pulse HUD as a local WebM clip"
+                                      data-test="pulse-record-btn">
+                            @(_recording ? "■ Stop clip" : "● Record HUD")
+                        </RadzenButton>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                                      class="pw-plain pulse-action-btn"
+                                      Click="ExportCsvAsync"
+                                      Disabled="@(Sensing.BehavioralHistory.Count == 0)"
+                                      title="Download time-aligned optical pulse and behavioral telemetry as CSV"
+                                      data-test="pulse-export-csv">CSV</RadzenButton>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                                      class="pw-plain pulse-action-btn"
+                                      Click="ExportJsonAsync"
+                                      Disabled="@(Sensing.BehavioralHistory.Count == 0)"
+                                      title="Download time-aligned optical pulse and behavioral telemetry as JSON"
+                                      data-test="pulse-export-json">JSON</RadzenButton>
+                    </div>
+                </div>
+
+                @if (t?.LowLightWarning == true)
+                {
+                    <div class="pulse-warn" role="status" data-test="pulse-low-light">
+                        Low light detected — increase face illumination for a clean optical lock.
+                    </div>
+                }
+
+                @* 00 / HERO HEART RATE CARD *@
+                <section class="pulse-card pulse-card--hero" aria-label="Optical heart rate">
+                    <div class="pulse-card-head">
+                        <span class="pulse-section-label pulse-section-label--hr">HEART RATE</span>
+                        <span class="pulse-beat-led @(t?.LockState == PulseLockState.Locked ? "is-beating" : "")"
+                              style="@BeatStyle(t?.Bpm)" aria-hidden="true"></span>
+                    </div>
+                    <div class="pulse-hero-body">
+                        <div class="pulse-hero-readout">
+                            <div class="pulse-bpm-row">
+                                <span class="pulse-bpm-val" data-test="pulse-bpm-value">@(t?.Bpm is { } bpm ? bpm.ToString("0", CultureInfo.InvariantCulture) : "—")</span>
+                                <span class="pulse-bpm-unit">BPM</span>
+                            </div>
+                            <div class="pulse-delta-line" data-test="pulse-delta-line">
+                                @if (t?.DeltaBpm is { } db && t.BaselineBpm is { } baseBpm)
+                                {
+                                    <span>Δ @(db >= 0 ? "+" : "")@db.ToString("0", CultureInfo.InvariantCulture) BPM · BASELINE @baseBpm.ToString("0", CultureInfo.InvariantCulture)</span>
+                                }
+                                else if (t?.LockState == PulseLockState.Motion)
+                                {
+                                    <span>MOTION DETECTED — HOLD STILL</span>
+                                }
+                                else
+                                {
+                                    <span>ACQUIRING 8 s OPTICAL WINDOW…</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="pulse-baseline-box">
+                            <span class="pulse-micro-label">@(t?.BaselineBpm is { } bb ? $"BASELINE {bb:0}" : "TREND")</span>
+                            <canvas id="pulse-baseline-canvas" class="pulse-baseline-canvas" aria-label="BPM trend vs baseline"></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                @* 01 / SKIN REFLECTANCE (GREEN CH) *@
+                <section class="pulse-card" aria-label="Skin reflectance waveform">
+                    <div class="pulse-card-head">
+                        <span class="pulse-section-label">01 / SKIN REFLECTANCE (GREEN CH)</span>
+                        <span class="pulse-micro-label">5 s WINDOW · ΔG @(FormatSigned(t?.DeltaGreenPct ?? 0, "0.00"))%</span>
+                    </div>
+                    <canvas id="pulse-wave-canvas" class="pulse-canvas pulse-canvas--wave" aria-label="5 second skin reflectance waveform"></canvas>
+                    @if (t is not null)
+                    {
+                        <div class="pulse-roi-weights">
+                            <span>ROI WEIGHTS</span>
+                            <span>FH @($"{t.ForeheadWeight:P0}") · L-CHEEK @($"{t.LeftCheekWeight:P0}") · R-CHEEK @($"{t.RightCheekWeight:P0}")</span>
+                        </div>
+                    }
+                </section>
+
+                @* 02 / FREQUENCY SPECTRUM (FFT) *@
+                <section class="pulse-card" aria-label="Frequency spectrum">
+                    <div class="pulse-card-head">
+                        <span class="pulse-section-label">02 / FREQUENCY SPECTRUM (FFT)</span>
+                        <span class="pulse-micro-label">ALGO @(t?.Algorithm ?? "POS") · NOISE FLOOR</span>
+                    </div>
+                    <div class="pulse-fft-sub">
+                        <strong>@((t?.PeakHz ?? 0).ToString("0.00", CultureInfo.InvariantCulture)) Hz</strong>
+                        <span>·</span>
+                        <span>@(t?.Bpm is { } fBpm ? $"{fBpm:0} BPM" : t?.InstantBpm is { } iBpm ? $"~{iBpm:0} BPM" : "SEARCHING")</span>
+                    </div>
+                    <canvas id="pulse-fft-canvas" class="pulse-canvas pulse-canvas--fft" aria-label="Cardiac frequency spectrum from 0.75 to 3.5 Hz"></canvas>
+                </section>
+
+                @* 03 / CONFIDENCE · RESPIRATION · HRV *@
+                <section class="pulse-card" aria-label="Signal confidence, respiration and HRV">
+                    <div class="pulse-card-head">
+                        <span class="pulse-section-label">03 / CONFIDENCE</span>
+                        <span class="pulse-micro-label">@((t?.SampleHz ?? 0).ToString("0", CultureInfo.InvariantCulture)) FPS</span>
+                    </div>
+                    <div class="pulse-snr-row">
+                        <span class="pulse-snr-val" data-test="pulse-snr">SNR @((t?.SnrDb ?? 0).ToString("0.0", CultureInfo.InvariantCulture)) dB</span>
+                        <span class="pulse-state-pill @lockClass" data-test="pulse-lock-state">@((t?.LockState ?? PulseLockState.Searching).ToString().ToUpperInvariant())</span>
+                    </div>
+                    <div class="pulse-led-bar" role="meter" aria-label="Signal-to-noise confidence"
+                         aria-valuemin="0" aria-valuemax="14" aria-valuenow="@Math.Clamp(t?.SnrDb ?? 0, 0, 14).ToString("0.0", CultureInfo.InvariantCulture)">
+                        @{
+                            var lit = Math.Clamp((int)Math.Round(((t?.SnrDb ?? 0) / 14.0) * 20), 0, 20);
+                        }
+                        @for (var seg = 0; seg < 20; seg++)
+                        {
+                            <span class="pulse-led-seg @(seg < lit ? "is-lit" : "")"></span>
+                        }
+                    </div>
+                    <div class="pulse-vitals-grid">
+                        <div class="pulse-vital-box" data-test="pulse-respiration">
+                            <span class="pulse-micro-label">RESPIRATION (0.15–0.45 Hz)</span>
+                            <strong>@(t?.RespirationBpm is { } resp ? $"{resp:0.0} /min" : "Acquiring…")</strong>
+                        </div>
+                        <div class="pulse-vital-box" data-test="pulse-hrv">
+                            <span class="pulse-micro-label">HRV RMSSD (SNR ≥ 8 dB)</span>
+                            <strong>@(t?.HrvRmssdMs is { } hrv ? $"{hrv:0} ms · IBI {t.MeanIbiMs:0} ms" : "Needs ≥ 8 dB")</strong>
+                        </div>
+                    </div>
+                </section>
+
+                @* 04 / MULTI-MODAL BEHAVIORAL TELEMETRY STRIP *@
+                <section class="pulse-card" aria-label="Multi-modal behavioral telemetry strip" data-test="pulse-behavioral-strip">
+                    <div class="pulse-card-head">
+                        <span class="pulse-section-label">04 / BEHAVIORAL TELEMETRY STRIP</span>
+                        @if (latestBehav?.AlignmentTag is { } tag)
+                        {
+                            <span class="pulse-event-pill" data-test="pulse-alignment-tag">@tag</span>
+                        }
+                        else
+                        {
+                            <span class="pulse-micro-label">BLINK · EXPRESSION · POSTURE</span>
+                        }
+                    </div>
+                    <canvas id="pulse-behavior-canvas" class="pulse-canvas pulse-canvas--behavior" aria-label="Aligned BPM, blink, expression and posture strip"></canvas>
+                    @if (face is not null)
+                    {
+                        <div class="pulse-cue-strip">
+                            <span>Blinks <b>@(face.BlinkRatePerMin is { } br ? $"{br:0}/m" : "—")</b></span>
+                            <span>Smile <b>@(face.SmileScore is { } sm ? $"{sm:0}" : "—")</b></span>
+                            <span>Brow <b>@(face.ConcentrationScore is { } cc ? $"{cc:0}" : "—")</b></span>
+                            <span>Gaze <b>@(face.AttentionShare is { } att ? $"{att:P0}" : "—")</b></span>
+                            @if (face.IsTalking) { <span class="is-flag"><b>Talking</b></span> }
+                            @if (face.Expressions?.ActiveQuirk is { } q) { <span class="is-flag"><b>@q</b></span> }
+                            @if (latestBehav?.BodyCueSummary is { } bc) { <span class="is-flag"><b>@bc</b></span> }
+                        </div>
+                    }
+                </section>
+
+                <p class="pulse-guardrail" data-test="pulse-guardrail">
+                    ON DEVICE · Raw video frames, ROI patches &amp; waveforms never leave this browser. Experimental optical reflectance telemetry — not medical diagnosis or lie detection.
+                </p>
+            </div>
+        }
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    private DateTimeOffset _lastPush;
+    private bool _recording;
+    private bool _hudStarted;
+
+    protected override void OnInitialized() => Sensing.Changed += OnSensingChanged;
+
+    private void OnSensingChanged()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastPush < TimeSpan.FromMilliseconds(220)) return;
+        _lastPush = now;
+        InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            await PushHudAsync();
+        });
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Sensing.IsRunning && !Sensing.Live.Demo && Sensing.ReadFaces)
+        {
+            if (!_hudStarted)
+            {
+                _hudStarted = true;
+                await JS.TryInvokeVoidAsync("powatchPulseHud.start");
+            }
+            await PushHudAsync();
+        }
+        else if (_hudStarted)
+        {
+            _hudStarted = false;
+            _recording = false;
+            await JS.TryInvokeVoidAsync("powatchPulseHud.stop");
+        }
+    }
+
+    private async Task PushHudAsync()
+    {
+        if (!Sensing.IsRunning || Sensing.Live.Demo || !Sensing.ReadFaces) return;
+        var t = Sensing.ActivePulseFace?.Pulse;
+        var payload = new PulseHudPayload
+        {
+            Bpm = t?.Bpm,
+            BaselineBpm = t?.BaselineBpm,
+            DeltaBpm = t?.DeltaBpm,
+            PeakHz = t?.PeakHz ?? 0,
+            SnrDb = t?.SnrDb ?? 0,
+            DeltaGreenPct = t?.DeltaGreenPct ?? 0,
+            SampleHz = t?.SampleHz ?? 0,
+            LockState = (t?.LockState ?? PulseLockState.Searching).ToString(),
+            Algorithm = t?.Algorithm ?? "POS",
+            RespirationBpm = t?.RespirationBpm,
+            HrvRmssdMs = t?.HrvRmssdMs,
+            MeanIbiMs = t?.MeanIbiMs,
+            SpectrumMinHz = t?.SpectrumMinHz ?? PulseEstimator.SpectrumMinHz,
+            SpectrumMaxHz = t?.SpectrumMaxHz ?? PulseEstimator.SpectrumMaxHz,
+            Waveform = t?.Waveform ?? [],
+            PeakIndices = t?.PeakIndices ?? [],
+            Spectrum = t?.Spectrum ?? [],
+            NoiseCurve = t?.NoiseCurve ?? [],
+            BpmHistory = t?.BpmHistory ?? [],
+            Behavior = Sensing.BehavioralHistory,
+        };
+        var json = JsonSerializer.Serialize(payload, PoWatchJsonContext.Default.PulseHudPayload);
+        await JS.TryInvokeVoidAsync("powatchPulseHud.update", json);
+    }
+
+    private async Task ToggleRecordAsync()
+    {
+        if (_recording)
+        {
+            await JS.TryInvokeVoidAsync("powatchPulseHud.stopRecording");
+            _recording = false;
+        }
+        else
+        {
+            _recording = await JS.TryInvokeAsync<bool>("powatchPulseHud.startRecording", Sensing.Feed);
+        }
+    }
+
+    private async Task ExportCsvAsync()
+    {
+        var ic = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder();
+        sb.AppendLine("elapsed_s,bpm,delta_bpm,delta_green_pct,snr_db,respiration_bpm,hrv_rmssd_ms,blink_rate_per_min,blinks_halted,smile,concentration,attention,talking,quirk,body_cue,alignment_tag");
+        foreach (var p in Sensing.BehavioralHistory)
+        {
+            sb.AppendLine(string.Create(ic, $"{p.ElapsedSeconds:0.0},{p.Bpm:0.#},{p.DeltaBpm:0.#},{p.DeltaGreenPct:0.###},{p.SnrDb:0.#},{p.RespirationBpm:0.#},{p.HrvRmssdMs:0.#},{p.BlinkRatePerMin:0.#},{(p.BlinksHalted ? 1 : 0)},{p.SmileScore:0.#},{p.ConcentrationScore:0.#},{p.AttentionShare:0.##},{(p.IsTalking ? 1 : 0)},{CsvCell(p.ActiveQuirk)},{CsvCell(p.BodyCueSummary)},{CsvCell(p.AlignmentTag)}"));
+        }
+        var name = $"powatch-optical-pulse-{DateTime.Now:yyyyMMdd-HHmmss}.csv";
+        await JS.TryInvokeVoidAsync("powatchPulseHud.downloadText", name, "text/csv;charset=utf-8", sb.ToString());
+    }
+
+    private async Task ExportJsonAsync()
+    {
+        var list = Sensing.BehavioralHistory.ToList();
+        var json = JsonSerializer.Serialize(list, PoWatchJsonContext.Default.ListBehavioralTelemetryPoint);
+        var name = $"powatch-optical-pulse-{DateTime.Now:yyyyMMdd-HHmmss}.json";
+        await JS.TryInvokeVoidAsync("powatchPulseHud.downloadText", name, "application/json;charset=utf-8", json);
+    }
+
+    private static string CsvCell(string? v) =>
+        string.IsNullOrEmpty(v) ? "" : $"\"{v.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+
+    private static string FormatSigned(double val, string fmt) =>
+        (val >= 0 ? "+" : "") + val.ToString(fmt, CultureInfo.InvariantCulture);
+
+    private static string BeatStyle(double? bpm)
+    {
+        if (bpm is not { } v || v < 40) return string.Empty;
+        var period = Math.Clamp(60.0 / v, 0.32, 1.5);
+        return string.Create(CultureInfo.InvariantCulture, $"--beat-period:{period:0.00}s;");
+    }
+
+    public void Dispose()
+    {
+        Sensing.Changed -= OnSensingChanged;
+        if (_hudStarted || _recording)
+        {
+            _ = JS.TryInvokeVoidAsync("powatchPulseHud.stop");
+        }
+    }
+}

@@ -32,6 +32,15 @@ builder.WebHost.ConfigureKestrel((ctx, opts) =>
 // Two-stage Serilog initialisation — reads config from appsettings after host is built
 builder.Host.UseSerilog(TelemetrySetup.ConfigureSerilog, writeToProviders: true);
 
+// Development convenience: pin DefaultAzureCredential to powatchsa2's tenant when the shell didn't
+// already specify AZURE_TENANT_ID, so a work default in `az login` doesn't break local startup.
+if (builder.Environment.IsDevelopment()
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AZURE_TENANT_ID"))
+    && builder.Configuration["AzureStorage:TenantId"] is { Length: > 0 } devTenant)
+{
+    Environment.SetEnvironmentVariable("AZURE_TENANT_ID", devTenant);
+}
+
 // Feature flags are not secrets, so they are read before Key Vault joins the configuration.
 var featureFlags = builder.Configuration.GetSection("FeatureFlags").Get<FeatureFlagsOptions>() ?? new FeatureFlagsOptions();
 if (featureFlags.EnableKeyVault && Uri.TryCreate(builder.Configuration["KeyVault:Uri"], UriKind.Absolute, out var kvUri))

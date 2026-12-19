@@ -488,14 +488,21 @@
 .live-face-tag {
     position: absolute;
     transform: translate(-50%, -100%);
-    padding: 2px 6px;
-    border-radius: 2px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid transparent;
     background: var(--term-accent);
     color: var(--term-accent-ink);
     font: 600 11px/1.35 var(--term-mono);
     letter-spacing: 0.04em;
     white-space: nowrap;
     box-shadow: 0 1px 6px #00000059;
+    pointer-events: auto;
+    cursor: pointer;
+}
+.live-face-tag.is-locked {
+    border-color: #4ade80;
+    box-shadow: 0 0 0 1px #4ade8066, 0 2px 8px #00000080;
 }
 
 /* Not read yet: a quiet chip, so the face is counted without being named before it has been. */
@@ -1062,3 +1069,269 @@
 .regular-meta > *, .regular-meta { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .regular-more { min-width: 22px; padding: 0 4px; color: var(--term-dim); font: 14px/1 var(--term-mono); }
 .regular-more:hover { color: var(--term-text); }
+
+/* === Optical Pulse split-screen broadcast HUD & telemetry console === */
+.dash-grid--optical-pulse {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+.dash-grid--optical-pulse .live-slot[data-panel="camera"] { min-height: 460px; }
+@media (max-width: 860px) {
+    .dash-grid--optical-pulse { grid-template-columns: minmax(0, 1fr); }
+    .dash-grid--optical-pulse .live-slot[data-panel="camera"] { min-height: 260px; }
+}
+
+.cell-pulse .pulse-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--po-success);
+    color: var(--po-success);
+    font: 600 10px/1.4 var(--po-font-mono);
+    letter-spacing: 0.06em;
+}
+.pulse-idle { padding: 12px 14px; display: grid; gap: 8px; }
+.pulse-console {
+    display: grid;
+    gap: 8px;
+    padding: 10px;
+    background: #0b0e14;
+    color: #e8eef6;
+    border-radius: 0 0 var(--po-radius) var(--po-radius);
+    min-width: 0;
+}
+.pulse-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.pulse-targets, .pulse-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.pulse-meta-chip {
+    font: 600 10px/1.4 var(--po-font-mono);
+    color: #94a3b8;
+    letter-spacing: 0.06em;
+}
+.pulse-target-btn, .pulse-action-btn {
+    padding: 3px 8px !important;
+    min-height: 24px !important;
+    border-radius: 4px !important;
+    border: 1px solid #273042 !important;
+    background: #141923 !important;
+    color: #cbd5e1 !important;
+    font: 600 10px/1.2 var(--po-font-mono) !important;
+    letter-spacing: 0.04em;
+}
+.pulse-target-btn.is-active {
+    border-color: #34d399 !important;
+    color: #6ee7b7 !important;
+    background: #0f241c !important;
+}
+.pulse-action-btn.is-recording {
+    border-color: #fb7185 !important;
+    color: #fda4af !important;
+    background: #2b1318 !important;
+}
+.pulse-warn {
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #f0b84f;
+    background: #2c2312;
+    color: #fde68a;
+    font: 500 11px/1.35 var(--po-font);
+}
+.pulse-card {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #1f2634;
+    background: #11151e;
+    min-width: 0;
+}
+.pulse-card--hero { background: linear-gradient(180deg, #131823 0%, #0f131b 100%); }
+.pulse-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+.pulse-section-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 600 10px/1.2 var(--po-font-mono);
+    letter-spacing: 0.08em;
+    color: #5eead4;
+}
+.pulse-section-label::before {
+    content: "";
+    width: 2px;
+    height: 11px;
+    background: #5eead4;
+    border-radius: 1px;
+}
+.pulse-section-label--hr { color: #fb7185; }
+.pulse-section-label--hr::before { background: #fb7185; }
+.pulse-micro-label {
+    font: 600 10px/1.2 var(--po-font-mono);
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+.pulse-beat-led {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #475569;
+    flex: none;
+}
+.pulse-beat-led.is-beating {
+    background: #fb7185;
+    box-shadow: 0 0 10px #fb7185;
+    animation: pulse-led-beat var(--beat-period, 0.8s) ease-out infinite;
+}
+@keyframes pulse-led-beat {
+    0% { transform: scale(1.22); opacity: 1; }
+    65% { transform: scale(0.88); opacity: 0.55; }
+    100% { transform: scale(1.0); opacity: 0.9; }
+}
+.pulse-hero-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(90px, 128px);
+    align-items: end;
+    gap: 10px;
+}
+.pulse-hero-readout { display: grid; gap: 4px; min-width: 0; }
+.pulse-bpm-row { display: flex; align-items: baseline; gap: 8px; }
+.pulse-bpm-val {
+    font-family: var(--po-font-display);
+    font-size: clamp(36px, 4vw, 52px);
+    font-weight: 700;
+    line-height: 0.95;
+    font-variant-numeric: tabular-nums;
+    color: #f8fafc;
+}
+.pulse-bpm-unit {
+    font: 600 12px/1 var(--po-font-mono);
+    color: #94a3b8;
+    letter-spacing: 0.08em;
+}
+.pulse-delta-line {
+    font: 600 10px/1.3 var(--po-font-mono);
+    color: #fb7185;
+    letter-spacing: 0.04em;
+    overflow-wrap: anywhere;
+}
+.pulse-baseline-box { display: grid; gap: 3px; justify-items: end; }
+.pulse-baseline-canvas { width: 100%; height: 48px; display: block; }
+.pulse-canvas { width: 100%; display: block; border-radius: 4px; background: #0c1017; }
+.pulse-canvas--wave { height: 64px; }
+.pulse-canvas--fft { height: 74px; }
+.pulse-canvas--behavior { height: 56px; }
+.pulse-roi-weights {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font: 500 10px/1.2 var(--po-font-mono);
+    color: #94a3b8;
+}
+.pulse-fft-sub {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font: 600 12px/1.2 var(--po-font-mono);
+    color: #e2e8f0;
+}
+.pulse-snr-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.pulse-snr-val {
+    font: 600 12px/1.2 var(--po-font-mono);
+    color: #f1f5f9;
+}
+.pulse-state-pill {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font: 700 10px/1.2 var(--po-font-mono);
+    letter-spacing: 0.06em;
+}
+.pulse-state--locked { background: #103324; color: #4ade80; border: 1px solid #22c55e; }
+.pulse-state--acquiring { background: #13293d; color: #7dd3fc; border: 1px solid #38bdf8; }
+.pulse-state--motion { background: #361d14; color: #fb923c; border: 1px solid #f97316; }
+.pulse-state--searching { background: #1e2430; color: #94a3b8; border: 1px solid #334155; }
+.pulse-led-bar {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    gap: 3px;
+}
+.pulse-led-seg {
+    height: 10px;
+    border-radius: 2px;
+    background: #1e2532;
+}
+.pulse-led-seg.is-lit {
+    background: #34d399;
+    box-shadow: 0 0 6px #34d39966;
+}
+.pulse-vitals-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 2px;
+}
+.pulse-vital-box {
+    display: grid;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #0c1017;
+    border: 1px solid #1e2636;
+    min-width: 0;
+}
+.pulse-vital-box strong {
+    font: 600 12px/1.25 var(--po-font-mono);
+    color: #e2e8f0;
+    overflow-wrap: anywhere;
+}
+.pulse-event-pill {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #2b1620;
+    border: 1px solid #fb7185;
+    color: #fecdd3;
+    font: 600 10px/1.2 var(--po-font-mono);
+    max-width: 65%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pulse-cue-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    font: 500 11px/1.3 var(--po-font-mono);
+    color: #94a3b8;
+}
+.pulse-cue-strip b { color: #e2e8f0; }
+.pulse-cue-strip .is-flag b { color: #5eead4; }
+.pulse-guardrail {
+    margin: 0;
+    font: 500 10px/1.35 var(--po-font);
+    color: #94a3b8;
+}
+@media (max-width: 480px) {
+    .pulse-hero-body { grid-template-columns: minmax(0, 1fr); }
+    .pulse-vitals-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -56,3 +56,28 @@ public sealed class OutboxEntryPayload
     public string SessionId { get; init; } = string.Empty;
     public string Json { get; init; } = string.Empty;
 }
+
+/// <summary>Live Optical Pulse HUD payload pushed at ~4 Hz to pulse-hud.js for 60 fps canvas rendering.</summary>
+public sealed class PulseHudPayload
+{
+    public double? Bpm { get; init; }
+    public double? BaselineBpm { get; init; }
+    public double? DeltaBpm { get; init; }
+    public double PeakHz { get; init; }
+    public double SnrDb { get; init; }
+    public double DeltaGreenPct { get; init; }
+    public double SampleHz { get; init; }
+    public string LockState { get; init; } = "Searching";
+    public string Algorithm { get; init; } = "POS";
+    public double? RespirationBpm { get; init; }
+    public double? HrvRmssdMs { get; init; }
+    public double? MeanIbiMs { get; init; }
+    public double SpectrumMinHz { get; init; } = 0.75;
+    public double SpectrumMaxHz { get; init; } = 3.5;
+    public IReadOnlyList<double> Waveform { get; init; } = [];
+    public IReadOnlyList<int> PeakIndices { get; init; } = [];
+    public IReadOnlyList<double> Spectrum { get; init; } = [];
+    public IReadOnlyList<double> NoiseCurve { get; init; } = [];
+    public IReadOnlyList<double> BpmHistory { get; init; } = [];
+    public IReadOnlyList<BehavioralTelemetryPoint> Behavior { get; init; } = [];
+}

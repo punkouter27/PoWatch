@@ -50,6 +50,10 @@ public sealed partial class SensingSession
     {
         if (s_bodies is not { IsRunning: true, Paused: false } session) return;
         session.Bodies.OnLandmarks(slots, values, seconds);
+        if (session.Bodies.LatestShoulderY is { } shoulderY && session.ReadFaces)
+        {
+            session._faces.OnShoulderRise(seconds, shoulderY, session.LockedPulseSlot);
+        }
         session.Notify();
     }
 }

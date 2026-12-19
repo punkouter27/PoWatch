@@ -15,6 +15,7 @@ public static class LivePanels
     public static readonly IReadOnlyList<(string Id, string Title)> All =
     [
         (Camera, "Camera"),
+        ("pulse", "Optical pulse"),
         ("narration", "What happened"),
         ("metrics", "This session"),
         ("faces", "Faces"),

@@ -33,6 +33,7 @@ public static class SafeJsInterop
         ["powatchDetector"] = ["js/sensing/detector-bridge.js"],
         ["powatchInference"] = ["js/sensing/camera.js", "js/caption-index.js", "js/sensing/inference-bridge.js"],
         ["powatchFaces"] = ["js/face-overlay.js"],
+        ["powatchPulseHud"] = ["js/pulse-hud.js"],
         ["powatchBodies"] = ["js/mocap-store.js", "js/body-overlay.js"],
         ["powatchMocap"] = ["js/mocap-store.js", "js/mocap-solve.js", "js/mocap-glb.js", "js/mocap.js"],
         ["powatchReplay"] = ["js/cues.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],

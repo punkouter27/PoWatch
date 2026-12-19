@@ -14,6 +14,8 @@
                     @if (!L.Demo)
                     {
                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showFaces ? "true" : "false")" Click="ToggleFaceOverlayAsync" title="Toggle face points and labels" data-test="cam-toggle-faces"><span>Faces</span><b>@OnOff(_showFaces)</b></RadzenButton>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showHud ? "true" : "false")" Click="ToggleHudOverlayAsync" title="Toggle tactical face reticule, FOREHEAD/SKIN ROI boxes and ΔG callout" data-test="cam-toggle-hud"><span>ROI HUD</span><b>@OnOff(_showHud)</b></RadzenButton>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_pulseGlow ? "true" : "false")" Click="TogglePulseGlowAsync" title="Temporally amplify green skin reflectance glow in sync with the pulse wave" data-test="cam-toggle-pulse-glow"><span>Pulse glow</span><b>@OnOff(_pulseGlow)</b></RadzenButton>
                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showPose ? "true" : "false")" Click="TogglePoseOverlayAsync" title="Toggle pose skeleton" data-test="cam-toggle-pose"><span>Pose</span><b>@OnOff(_showPose)</b></RadzenButton>
                     }
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
@@ -27,6 +29,9 @@
         {
             <span>STANDBY</span>
         }
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(OpticalFocus ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="OnToggleOpticalFocus" title="@(OpticalFocus ? "Exit split-screen Optical Pulse HUD" : "Focus Camera + Optical Pulse split-screen HUD")" data-test="cam-optical-focus">
+            Pulse HUD
+        </RadzenButton>
         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain cam-ctrl" Click="OnToggleExpand" title="@(Expanded ? "Exit expanded view" : "Expand camera")" data-test="cam-expand">
             @(Expanded ? "⤡" : "⤢")
         </RadzenButton>
@@ -98,6 +103,8 @@
 @code {
     [Parameter] public bool Expanded { get; set; }
     [Parameter] public EventCallback OnToggleExpand { get; set; }
+    [Parameter] public bool OpticalFocus { get; set; }
+    [Parameter] public EventCallback OnToggleOpticalFocus { get; set; }
     [Parameter] public string? SelectedRegularId { get; set; }
     [Parameter] public bool PrivacyBlur { get; set; }
     [Parameter] public EventCallback<bool> PrivacyBlurChanged { get; set; }
@@ -106,6 +113,8 @@
 
     private bool _showBoxes = true;
     private bool _showFaces = true;
+    private bool _showHud = true;
+    private bool _pulseGlow;
     private bool _showPose = true;
 
     private LiveSensingState L => Sensing.Live;
@@ -121,6 +130,18 @@
     {
         _showFaces = !_showFaces;
         await JS.TryInvokeVoidAsync("powatchFaces.setVisible", _showFaces);
+    }
+
+    private async Task ToggleHudOverlayAsync()
+    {
+        _showHud = !_showHud;
+        await JS.TryInvokeVoidAsync("powatchFaces.setHudMode", _showHud);
+    }
+
+    private async Task TogglePulseGlowAsync()
+    {
+        _pulseGlow = !_pulseGlow;
+        await JS.TryInvokeVoidAsync("powatchFaces.setPulseGlow", _pulseGlow);
     }
 
     private async Task TogglePoseOverlayAsync()

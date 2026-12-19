@@ -100,6 +100,9 @@ public sealed class BodyReadings
     /// <summary>Whether anyone has been seen with knees and ankles too.</summary>
     public bool FullBodySeen { get; private set; }
 
+    /// <summary>Latest normalized shoulder midpoint Y (in trunk-length units) for optical respiration fusion.</summary>
+    public double? LatestShoulderY { get; private set; }
+
     private double _energySeconds, _energySum;
 
     /// <summary>
@@ -151,6 +154,10 @@ public sealed class BodyReadings
         FullBodySeen |= pose.FullBody;
 
         var now = new BodyGeometry.Body(body.Values, 0);
+        if (now.Seen(BodyGeometry.LeftShoulder) && now.Seen(BodyGeometry.RightShoulder) && pose.TrunkLength > 1e-4)
+        {
+            LatestShoulderY = ((now.Y(BodyGeometry.LeftShoulder) + now.Y(BodyGeometry.RightShoulder)) * 0.5) / pose.TrunkLength;
+        }
         double? energy = null;
         if (previous is not null && dt > 0)
         {
