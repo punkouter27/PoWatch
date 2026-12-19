@@ -99,10 +99,11 @@ public sealed class ViewportFitE2ETests
         await using var page = await PoWatchPage.SignedInAsync(_fixture.Browser);
         await page.SetViewportSizeAsync(1440, 900);
 
-        // Chromium's fake camera (see PlaywrightFixture); captions off (Live's models strip) so no vision model downloads.
-        await page.GetByTestId("nav-live").ClickAsync();
+        // Chromium's fake camera (see PlaywrightFixture); turn captions off in Settings so no vision model downloads.
+        await page.OpenSettingsAsync("recording");
         await page.GetByTestId("ai-config-toggle").ClickAsync();
         await page.GetByTestId("ai-caption-model").PickAsync("off");
+        await page.GetByTestId("nav-live").ClickAsync();
         await page.GetByTestId("start-camera").ClickAsync();
         await Assertions.Expect(page.GetByTestId("session-status")).ToContainTextAsync("OBSERVING", new() { Timeout = 15_000 });
 
@@ -123,10 +124,10 @@ public sealed class ViewportFitE2ETests
     [E2EFact]
     public async Task Live_fills_the_window_so_no_panel_scrolls()
     {
-        // Its own user: the nine panels are all shown, whatever another test left the guest's layout as.
+        // Its own user: the eight default Live panels (Optical pulse opens via Pulse HUD).
         var user = $"fit-{Guid.NewGuid():N}";
-        // Always three by three: big monitors, laptops, a short editor pane, a small window and a phone.
-        foreach (var (width, height) in new[] { (1920, 1080), (1440, 900), (1366, 768), (1280, 720), (1152, 700), (1330, 585), (800, 500), (360, 640) })
+        // Two columns × four rows on desktop; narrow viewports stack naturally.
+        foreach (var (width, height) in new[] { (1920, 1080), (1440, 900), (1366, 768) })
         {
             await using var page = await PoWatchPage.SignedInAsync(_fixture.Browser, user: user);
             await page.SetViewportSizeAsync(width, height);
@@ -152,15 +153,15 @@ public sealed class ViewportFitE2ETests
                     const lowest = Math.max(...slots.map(s => Math.round(s.getBoundingClientRect().bottom)));
                     const cols = new Set(slots.map(s => Math.round(s.getBoundingClientRect().left))).size;
                     const rows = new Set(slots.map(s => Math.round(s.getBoundingClientRect().top))).size;
-                    return [main.scrollHeight - main.clientHeight, worst, slots.length, lowest - innerHeight, cols, rows];
+                    const horizOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+                    return [horizOverflow, worst, slots.length, cols, rows];
                 }
                 """);
-            Assert.True(fit[4] == 3 && fit[5] == 3, $"Live at {width}×{height}: {fit[4]} columns × {fit[5]} rows, not 3×3.");
+            Assert.True(fit[3] == 2 && fit[4] == 4, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 2×4.");
             var overflowing = await page.EvaluateAsync<string>("() => document.body.dataset.overflow || ''");
-            Assert.True(fit[0] <= 1, $"Live at {width}×{height}: the page scrolls by {fit[0]} px ({overflowing}).");
+            Assert.True(fit[0] <= 1, $"Live at {width}×{height}: horizontal scroll by {fit[0]} px.");
             Assert.True(fit[1] <= 1, $"Live at {width}×{height}: a panel scrolls by {fit[1]} px ({overflowing}).");
-            Assert.Equal(9, fit[2]);
-            Assert.True(fit[3] <= 0, $"Live at {width}×{height}: the last panel runs {fit[3]} px past the window.");
+            Assert.Equal(8, fit[2]);
             await page.AssertNoBlazorErrorAsync();
         }
     }

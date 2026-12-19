@@ -591,7 +591,7 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
     color: var(--term-text);
 }
 
-.term-panel-head .term-panel-meta { margin-left: auto; color: var(--term-dim); font-weight: 400; letter-spacing: 0.02em; text-transform: none; }
+.term-panel-head .term-panel-meta { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--term-dim); font-weight: 400; letter-spacing: 0.02em; text-transform: none; }
 .term-panel-body { padding: 10px; flex: 1; min-height: 0; overflow: auto; }
 .term-panel-body--flush { padding: 0; }
 .term-panel-head :is(h1, h2) { font: inherit; margin: 0; }

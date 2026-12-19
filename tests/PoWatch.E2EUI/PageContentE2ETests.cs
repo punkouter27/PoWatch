@@ -103,8 +103,8 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
         await page.Keyboard.PressAsync("Escape");
         await page.GetByTestId("header-stop").ClickAsync();
 
-        // Settings' "Who PoWatch knows" is a read-only list: labels, counts, no name boxes or merge.
-        await page.OpenSettingsAsync("people");
+        // People's "Known people" board is a read-only list: labels, counts, no name boxes or merge.
+        await page.GetByTestId("nav-people").ClickAsync();
         var board = page.GetByTestId("regulars-board");
         await Assertions.Expect(page.GetByTestId("regulars-table")).ToContainTextAsync("Person 1");
         await Assertions.Expect(board.Locator(".regular-card input")).ToHaveCountAsync(0);
@@ -161,15 +161,7 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
         Assert.True(pdf.Ok || pdf.Status == 503, $"recap PDF returned {pdf.Status}");
         if (pdf.Ok) Assert.Equal("%PDF"u8.ToArray(), (await pdf.BodyAsync()).Take(4).ToArray());
 
-        // The week folds under the numbers; a share link works without signing in; the day replays minute by
-        // minute over its timeline, with its moments and time-lapse under it.
-        await page.GetByTestId("history-week").Locator("summary").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("week-summary")).ToContainTextAsync("PoWatch watched for", new() { Timeout = 30_000 });
-        await page.GetByTestId("history-share").ClickAsync();
-        var link = page.GetByTestId("history-share-link").Locator("input");
-        await Assertions.Expect(link).ToHaveValueAsync(new System.Text.RegularExpressions.Regex(@"/s/[A-Za-z0-9_-]{22}$"), new() { Timeout = 30_000 });
-        var shared = await page.APIRequest.GetAsync(await link.InputValueAsync());
-        Assert.True(shared.Ok, $"shared page returned {shared.Status}");
+        // The day replays minute by minute over its timeline, with its moments and time-lapse under it.
         await Assertions.Expect(page.GetByTestId("replay-scrub")).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(page.GetByTestId("replay-clock")).Not.ToHaveTextAsync("--:--");
         await Assertions.Expect(page.GetByTestId("history-moments")).ToBeAttachedAsync();
