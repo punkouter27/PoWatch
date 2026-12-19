@@ -126,7 +126,7 @@ public sealed class ViewportFitE2ETests
     {
         // Its own user: the eight default Live panels (Optical pulse opens via Pulse HUD).
         var user = $"fit-{Guid.NewGuid():N}";
-        // Two columns × four rows on desktop; narrow viewports stack naturally.
+        // Four columns × two rows on average laptops and desktops: all eight fit above the fold.
         foreach (var (width, height) in new[] { (1920, 1080), (1440, 900), (1366, 768) })
         {
             await using var page = await PoWatchPage.SignedInAsync(_fixture.Browser, user: user);
@@ -154,12 +154,13 @@ public sealed class ViewportFitE2ETests
                     const cols = new Set(slots.map(s => Math.round(s.getBoundingClientRect().left))).size;
                     const rows = new Set(slots.map(s => Math.round(s.getBoundingClientRect().top))).size;
                     const horizOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-                    return [horizOverflow, worst, slots.length, cols, rows];
+                    return [horizOverflow, worst, slots.length, cols, rows, main.scrollHeight - main.clientHeight];
                 }
                 """);
-            Assert.True(fit[3] == 2 && fit[4] == 4, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 2×4.");
+            Assert.True(fit[3] == 4 && fit[4] == 2, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 4×2.");
             var overflowing = await page.EvaluateAsync<string>("() => document.body.dataset.overflow || ''");
             Assert.True(fit[0] <= 1, $"Live at {width}×{height}: horizontal scroll by {fit[0]} px.");
+            Assert.True(fit[5] <= 1, $"Live at {width}×{height}: vertical scroll by {fit[5]} px ({overflowing}).");
             Assert.True(fit[1] <= 1, $"Live at {width}×{height}: a panel scrolls by {fit[1]} px ({overflowing}).");
             Assert.Equal(8, fit[2]);
             await page.AssertNoBlazorErrorAsync();

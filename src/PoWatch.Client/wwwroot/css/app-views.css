@@ -116,6 +116,29 @@
    the sparkline lettering and the camera's corner readout. */
 .dash--sm :is(.term-stat-hint, .desk-habits small, .regular-history, .term-spark-avg-label, .minimap-axis, .tl-axis, .narration-summary, .live-hud) { display: none; }
 
+/* Laptop-screen fit (1366×768+): default compact Live renders as 4×2 filling the viewport with zero scroll. */
+@media (min-width: 1100px) {
+    .dash--sm { height: 100%; min-height: 0; padding-bottom: 0; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) {
+        flex: 1 1 0;
+        min-height: 0;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+    }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot { min-height: 0; height: 100%; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot[data-panel="camera"] { min-height: 0; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-stage { min-height: 0; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot[data-panel="narration"] .cell-narration { max-height: none; height: 100%; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot[data-panel="narration"] .live-lines .moment-list { max-height: none; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .rz-chart { height: 96px; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .term-empty { padding: 8px; font-size: 12px; }
+    .dash--sm .live-steps { padding: 8px 10px 8px 24px; font-size: 11px; gap: 2px; }
+    .dash--sm .try-demo { padding: 4px 10px; font-size: 11px; }
+    .dash--sm .narration-controls .rz-selectbar { flex-wrap: wrap; max-width: 100%; }
+    .dash--sm .narration-controls .rz-button { padding: 3px 6px; font-size: 10px; min-height: 24px; white-space: nowrap; }
+}
+
 /* FactRow: small labelled numbers under a panel's headline; tabular digits so live numbers don't jitter. */
 .fact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px 12px; margin: 0; padding: 10px; border-top: 1px solid var(--term-line); }
 .fact { min-width: 0; }
@@ -704,7 +727,27 @@
 .sys-raw { margin-top: 8px; }
 .sys-raw pre { margin: 4px 0 0; padding: 8px; max-height: 200px; overflow: auto; white-space: pre-wrap; font-size: 11px; background: var(--term-bg); border: 1px solid var(--term-line); border-radius: 2px; }
 
-/* /diag (System status) is drawn by po-tokens.css (.po-diag); the signed-in operator tabs reuse the terminal panels. */
+/* /diag (System status) is drawn by po-tokens.css (.po-diag); the signed-in operator panels reuse the terminal panels. */
+@media (min-width: 960px) {
+    .po-diag { max-width: 1320px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 8px 14px; align-items: start; }
+    .po-diag__head, .po-diag__banner, .po-diag__group[data-group="service"], .po-diag__about, .po-diag__group[data-group="operator"] { grid-column: 1 / -1; }
+    .po-diag__head h1 { font-size: 1.25rem; }
+    .po-diag__banner { margin: 0; padding: 6px 12px; font-size: 0.875rem; }
+    .po-diag__group { gap: 5px; }
+    .po-diag__group h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--po-text-muted); }
+    .po-diag__group[data-group="service"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+    .po-diag__group[data-group="service"] > h2 { grid-column: 1 / -1; }
+    .po-diag__card { padding: 6px 10px; gap: 1px 8px; }
+    .po-diag__purpose { display: none; }
+    .po-diag__meta { font-size: 0.74rem; line-height: 1.25; }
+    .po-diag__about { font-size: 0.75rem; }
+    .po-diag__group[data-group="operator"] .term-panel-body { padding: 6px 10px; }
+    .po-diag__group[data-group="operator"] .term-stat-value { font-size: 16px; }
+    .po-diag__group[data-group="operator"] .term-stats { gap: 6px; }
+    .po-diag__group[data-group="operator"] .term-stat-hint { font-size: 11px; }
+    .po-diag__group[data-group="operator"] .sys-line { margin: 0; font-size: 11px; }
+    .po-diag__group[data-group="operator"] .term-grid { gap: 6px; }
+}
 
 /* Inline form errors (FormValidator + ValidationMessage) sit on their own line under the field. */
 

@@ -10,7 +10,7 @@
 <section class="po-diag__group" data-group="operator" aria-labelledby="diag-operator">
 <h2 id="diag-operator">Operator details</h2>
 <div class="term-grid" data-test="system-tabs">
-    <TerminalPanel Title="Server" Class="term-span-4">
+    <TerminalPanel Title="Server" Class="term-span-2">
         <Aside>@(_lastRefreshed is { } at ? $"UPDATED {at:HH:mm:ss} · EVERY {RefreshInterval.TotalSeconds:0} S" : "CHECKING…")</Aside>
         <ChildContent>
         @if (!_snapshotLoaded)
@@ -32,7 +32,7 @@
         </ChildContent>
     </TerminalPanel>
 
-    <TerminalPanel Title="Inference engine" Class="term-span-4">
+    <TerminalPanel Title="Inference engine" Class="term-span-2">
         @if (_inference is { } inf)
         {
             var state = inf.LoadState switch { "ready" => "ok", "loading" => "warn", "error" => "bad", _ => "idle" };
