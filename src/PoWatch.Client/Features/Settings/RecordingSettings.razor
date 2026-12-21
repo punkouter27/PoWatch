@@ -29,25 +29,10 @@
     </ChildContent>
 </TerminalPanel>
 
-<TerminalPanel Title="Recording" Test="settings-recording" Flush="true">
+<TerminalPanel Title="Preferences" Test="settings-recording" Flush="true">
     <Aside>REMEMBERED IN THIS BROWSER</Aside>
     <ChildContent>
         <div class="settings-list">
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.Captions ? "true" : "false")" Click="() => Sensing.SetCaptionsAsync(!Sensing.Captions)" data-test="captions-toggle">
-                <span>Captions <i>on-device vision model describing what is in view (turn off on Desk mode to save GPU)</i></span><b>@(Sensing.Captions ? "ON" : "OFF")</b>
-            </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.ReadFaces ? "true" : "false")" Click="() => Sensing.SetFacesAsync(!Sensing.ReadFaces)" data-test="faces-toggle">
-                <span>Faces <i>on-device face landmarks and desk focus (turn off for pets or windows)</i></span><b>@(Sensing.ReadFaces ? "ON" : "OFF")</b>
-            </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.ReadPosture ? "true" : "false")" Click="() => Sensing.SetPostureAsync(!Sensing.ReadPosture)" data-test="posture-toggle">
-                <span>Posture <i>sitting, standing or lying, read from body joints on this machine (never a face)</i></span><b>@(Sensing.ReadPosture ? "ON" : "OFF")</b>
-            </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Disabled="@(!Sensing.ReadPosture)" Click="CycleSitNudgeAsync" data-test="sit-nudge-toggle">
-                <span>Sitting nudge <i>"time to stand up" after this long sitting without a break: off · 30 · 45 · 60 · 90 minutes</i></span><b>@(Sensing.SitNudgeMinutes == 0 ? "OFF" : $"{Sensing.SitNudgeMinutes} MIN")</b>
-            </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "true" : "false")" Disabled="@(!Sensing.ReadPosture)" Click="() => Sensing.SetFullBodyCaptureAsync(!Sensing.FullBodyCapture)" data-test="mocap-toggle">
-                <span>Full-body capture <i>stand back so shoulders to feet are in view: the skeleton is kept in this browser for 7 days, to export from the Journal as BVH or GLB (needs Posture; uses more GPU)</i></span><b>@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "ON" : "OFF")</b>
-            </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="CycleSoundAsync" data-test="sound-toggle">
                 <span>Sound cues <i>off · low · mid · high</i></span><b>@_sound.ToUpperInvariant()</b>
             </RadzenButton>
@@ -96,12 +81,6 @@
         _camera = await JS.TryInvokeAsync<string>("powatchCamera.select", id is null or DefaultCamera ? string.Empty : id) ?? string.Empty;
 
     private string ActivePresetLabel => ObservationPresets.Find(Sensing.ActivePreset)?.Name.ToUpperInvariant() ?? "CUSTOM";
-
-    private Task CycleSitNudgeAsync()
-    {
-        var choices = SensingSession.SitNudgeChoices;
-        return Sensing.SetSitNudgeAsync(choices[(Array.IndexOf(choices, Sensing.SitNudgeMinutes) + 1) % choices.Length]);
-    }
 
     private async Task CycleSoundAsync() => _sound = await JS.TryInvokeAsync<string>("powatchCues.cycle") ?? _sound;
 }

@@ -3,13 +3,10 @@
 @inject DialogService Dialogs
 @inject LiveSize Size
 
-<TerminalPanel Title="Your data, browser and account" Test="your-data" Flush="true">
+<TerminalPanel Title="Data &amp; Reset" Test="your-data" Flush="true">
     <Aside>@_email</Aside>
     <ChildContent>
         <div class="settings-list">
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="@(() => JS.TryInvokeVoidAsync("powatchMenus.openPalette"))" data-test="open-palette">
-                <span>Commands and shortcuts</span><b>CTRL K</b>
-            </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="ResetBrowserDefaultsAsync" data-test="settings-reset">
                 <span>Reset browser defaults <i>low sound, captions, listening and posture on, sitting nudge at 45 minutes, small Live panels</i></span><b>↺</b>
             </RadzenButton>
