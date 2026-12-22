@@ -1,0 +1,166 @@
+@* The day as a little world, drawn only when asked for (it uses the GPU): a Blender-built room replaying
+   the day with coloured light, and a terrarium grown from the day's numbers that can be kept as a .glb. *@
+@using System.Text.Json.Nodes
+@inject PoWatchApiClient Api
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="extras-row">
+    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" role="switch" aria-checked="@(_room ? "true" : "false")" Click="ToggleRoomAsync" data-test="diorama-toggle">@(_room ? "Close 3D room" : "Replay in a 3D room")</RadzenButton>
+    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" role="switch" aria-checked="@(_garden ? "true" : "false")" Click="ToggleGardenAsync" data-test="terrarium-toggle">@(_garden ? "Close terrarium" : "Grow the day's terrarium")</RadzenButton>
+    @if (_message is not null)
+    {
+        <span class="term-stat-hint" role="status">@_message</span>
+    }
+</div>
+
+@if (_room)
+{
+    <canvas @ref="_roomCanvas" class="world-canvas" aria-label="The day replayed in a 3D room; drag to look around" data-test="diorama"></canvas>
+    <div class="extras-row">
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="PlayAsync">@(_playing ? "Pause" : "Play")</RadzenButton>
+        <label class="world-seek">
+            <span class="visually-hidden">Time of day</span>
+            <input type="range" min="0" max="1439" step="1" value="@_minute" @oninput="SeekAsync" />
+        </label>
+    </div>
+}
+
+@if (_garden)
+{
+    <canvas @ref="_gardenCanvas" class="world-canvas" aria-label="A terrarium grown from this day's numbers" data-test="terrarium"></canvas>
+    <div class="extras-row">
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="ExportAsync">Save .glb</RadzenButton>
+        <span class="term-stat-hint">Moss = presence · crystals = visits · fronds = movement · fireflies = moments · stones = hours</span>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Day { get; set; }
+
+    [Parameter, EditorRequired] public PresenceStatsDto Presence { get; set; } = default!;
+
+    private DateOnly _shown;
+    private ReplayDayDto? _replay;
+    private bool _room;
+    private bool _garden;
+    private bool _mountRoom;
+    private bool _mountGarden;
+    private bool _playing;
+    private int _minute;
+    private string? _message;
+    private ElementReference _roomCanvas;
+    private ElementReference _gardenCanvas;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Day == _shown) return;
+        await ReleaseAsync();
+        (_shown, _replay, _room, _garden, _playing, _message) = (Day, null, false, false, false, null);
+    }
+
+    private async Task ToggleRoomAsync()
+    {
+        if (_room)
+        {
+            await JS.TryInvokeVoidAsync("powatchDiorama.release", _roomCanvas);
+            (_room, _playing) = (false, false);
+            return;
+        }
+        if (await LoadAsync()) (_room, _mountRoom) = (true, true);
+    }
+
+    private async Task ToggleGardenAsync()
+    {
+        if (_garden)
+        {
+            await JS.TryInvokeVoidAsync("powatchTerrarium.release", _gardenCanvas);
+            _garden = false;
+            return;
+        }
+        if (await LoadAsync()) (_garden, _mountGarden) = (true, true);
+    }
+
+    private async Task<bool> LoadAsync()
+    {
+        var day = Day;
+        _replay ??= await Api.GetReplayAsync(day);
+        if (day != Day) return false;
+        _message = _replay is { Minutes.Count: > 0 } ? null : "There is nothing to build from on this day.";
+        // The room opens on the first observed minute, so the slider starts there too.
+        if (_message is null) _minute = MinuteOfDay(_replay!.Minutes[0].AtUtc);
+        return _message is null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_mountRoom && _room)
+        {
+            _mountRoom = false;
+            await JS.TryInvokeVoidAsync("powatchDiorama.mount", _roomCanvas, RoomJson(_replay!));
+        }
+        if (_mountGarden && _garden)
+        {
+            _mountGarden = false;
+            await JS.TryInvokeVoidAsync("powatchTerrarium.render", _gardenCanvas, GardenJson(_replay!));
+        }
+    }
+
+    private async Task PlayAsync() => _playing = await JS.TryInvokeAsync<bool>("powatchDiorama.toggle", _roomCanvas);
+
+    private async Task SeekAsync(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value as string, CultureInfo.InvariantCulture, out _minute)) return;
+        _playing = false;
+        await JS.TryInvokeVoidAsync("powatchDiorama.seek", _roomCanvas, _minute);
+    }
+
+    private async Task ExportAsync()
+    {
+        if (!await JS.TryInvokeAsync<bool>("powatchTerrarium.exportGlb", _gardenCanvas, $"powatch-terrarium-{DisplayText.DayKey(Day)}.glb"))
+            _message = "The .glb could not be written in this browser.";
+    }
+
+    private static int MinuteOfDay(DateTimeOffset at) => (int)at.ToLocalTime().TimeOfDay.TotalMinutes;
+
+    // Frame-to-frame motion is a small share of pixels; five times that reads as 0 (still) to 1 (lively).
+    private static double Liveliness(double motion) => Math.Clamp(motion * 5, 0, 1);
+
+    private static string RoomJson(ReplayDayDto replay) => new JsonObject
+    {
+        ["points"] = new JsonArray([.. replay.Minutes.Select(m => (JsonNode)new JsonObject
+        {
+            ["m"] = MinuteOfDay(m.AtUtc),
+            ["occ"] = m.Occupancy,
+            ["motion"] = Liveliness(m.Motion),
+            ["people"] = m.Peak,
+            ["light"] = m.Luminance,
+        })]),
+        ["moments"] = new JsonArray([.. replay.Events.Where(e => e.Kind == "moment").Select(e => (JsonNode)JsonValue.Create(MinuteOfDay(e.AtUtc)))]),
+    }.ToJsonString();
+
+    private string GardenJson(ReplayDayDto replay)
+    {
+        var hours = new double[24];
+        foreach (var hour in replay.Minutes.GroupBy(m => MinuteOfDay(m.AtUtc) / 60)) hours[hour.Key] = hour.Average(m => m.Occupancy);
+        return new JsonObject
+        {
+            ["seed"] = DisplayText.DayKey(Day),
+            ["occupancy"] = Presence.Occupancy,
+            ["visits"] = Presence.Visits,
+            ["motion"] = Liveliness(replay.Minutes.Average(m => m.Motion)),
+            ["peak"] = Presence.PeakConcurrency,
+            ["light"] = replay.Minutes.Average(m => m.Luminance),
+            ["hours"] = new JsonArray([.. hours.Select(h => (JsonNode)JsonValue.Create(h))]),
+            ["moments"] = replay.Events.Count(e => e.Kind == "moment"),
+        }.ToJsonString();
+    }
+
+    private async Task ReleaseAsync()
+    {
+        if (_room) await JS.TryInvokeVoidAsync("powatchDiorama.release", _roomCanvas);
+        if (_garden) await JS.TryInvokeVoidAsync("powatchTerrarium.release", _gardenCanvas);
+    }
+
+    public async ValueTask DisposeAsync() => await ReleaseAsync();
+}

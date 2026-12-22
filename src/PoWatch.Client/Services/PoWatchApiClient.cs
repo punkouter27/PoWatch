@@ -201,6 +201,40 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
         return (report, System.Diagnostics.Stopwatch.GetElapsedTime(started));
     }
 
+    public async Task<IReadOnlyList<AiUsageDto>> GetAiUsageAsync(CancellationToken cancellationToken = default) =>
+        await ReadAsync(ct => httpClient.GetAsync("api/diag/ai-usage", ct), Json.ListAiUsageDto, cancellationToken) ?? [];
+
+    /// <summary>Watch rules for a sentence the on-device reader could not take; null when the server did not answer.</summary>
+    public Task<ParsedAlertDto?> ParseAlertAsync(string text, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.PostAsJsonAsync("api/alerts/parse", new ParseAlertDto(text), Json.ParseAlertDto, ct), Json.ParsedAlertDto, cancellationToken);
+
+    public Task<BriefingDto?> GetBriefingAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/recaps/day/{Day(day)}/briefing?tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.BriefingDto, cancellationToken);
+
+    public Task<WeatherLinksDto?> GetWeatherLinksAsync(string city, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/stats/weather?city={Uri.EscapeDataString(city)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.WeatherLinksDto, cancellationToken);
+
+    /// <summary>Null when nothing was observed that week, or the server did not answer.</summary>
+    public Task<PostcardDto?> GetPostcardAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/postcard?{PostcardQuery(day, timeZoneId)}", ct), Json.PostcardDto, cancellationToken);
+
+    public static string PostcardArtUrl(DateOnly day, string timeZoneId) => $"api/postcard/art?{PostcardQuery(day, timeZoneId)}";
+
+    public Task<bool> PaintPostcardAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
+        SendAsync(ct => httpClient.PostAsync(PostcardArtUrl(day, timeZoneId), content: null, ct), cancellationToken);
+
+    public Task<bool> SendPostcardAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
+        SendAsync(ct => httpClient.PostAsync($"api/postcard/send?{PostcardQuery(day, timeZoneId)}", content: null, ct), cancellationToken);
+
+    public Task<PostcardSettingsDto?> GetPostcardSettingsAsync(CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync("api/postcard/settings", ct), Json.PostcardSettingsDto, cancellationToken);
+
+    public Task<PostcardSettingsDto?> UpdatePostcardSettingsAsync(bool weekly, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.PutAsJsonAsync($"api/postcard/settings?tz={Uri.EscapeDataString(timeZoneId)}",
+            new PostcardSettingsDto(weekly, null, false), Json.PostcardSettingsDto, ct), Json.PostcardSettingsDto, cancellationToken);
+
+    private static string PostcardQuery(DateOnly day, string timeZoneId) => $"date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}";
+
     public Task<bool> LogoutAsync(CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.PostAsync("auth/logout", content: null, ct), cancellationToken);
 

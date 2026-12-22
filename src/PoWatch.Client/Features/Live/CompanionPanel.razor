@@ -1,0 +1,40 @@
+@* The soft-body companion (js/three/companion.js): naps while the room is quiet, perks up with movement,
+   and can be poked. It reads the running session and nothing else. *@
+@inject SensingSession Sensing
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<TerminalPanel Title="Companion" Test="companion">
+    <ChildContent>
+        <canvas @ref="_canvas" class="companion-canvas" aria-label="A soft companion that reacts to movement; poke it"></canvas>
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    private ElementReference _canvas;
+    private DateTimeOffset _lastMood;
+    private bool _mounted;
+
+    protected override void OnInitialized() => Sensing.Changed += OnSensingChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _mounted = await JS.TryInvokeVoidAsync("powatchCompanion.mount", _canvas);
+    }
+
+    private void OnSensingChanged()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!_mounted || now - _lastMood < TimeSpan.FromMilliseconds(500)) return;
+        _lastMood = now;
+        var motion = Sensing.IsRunning && !Sensing.Paused ? Math.Clamp(Sensing.Live.Motion * 5, 0, 1) : 0;
+        _ = InvokeAsync(() => JS.TryInvokeVoidAsync("powatchCompanion.mood", _canvas, motion, Sensing.IsRunning ? Sensing.Live.PeopleNow : 0));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Sensing.Changed -= OnSensingChanged;
+        await JS.TryInvokeVoidAsync("powatchCompanion.release", _canvas);
+    }
+}

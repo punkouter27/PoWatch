@@ -148,6 +148,7 @@ public sealed partial class SensingSession
         Live.UpdateRegularPresence(now);
         foreach (var exited in frame.Exited) Live.ForgetTrack(exited.TrackId);
         foreach (var entered in frame.Entered) Announce(entered);
+        CallWhenMoving(atUtc, frame);
         Consider(_highlights.OnDetections(frame), atUtc);
         NudgeIfSittingLong(atUtc, frame);
         RecogniseStableTracks(frame);
@@ -163,17 +164,25 @@ public sealed partial class SensingSession
         Notify();
     }
 
-    /// <summary>A soft blip (or procedural bioacoustic animal call for tracked pets/wildlife) from the side of the frame it entered on, plus an alert for any watch rule it matches.</summary>
+    /// <summary>
+    /// A soft blip (or a synthesised animal call) from the side of the frame a person or animal entered on, plus
+    /// an alert for any watch rule the arrival matches, people, animals or things.
+    /// </summary>
     private void Announce(TrackEntered track)
     {
-        if (!CentroidTracker.IsPresence(track.Label)) return;
-        var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
-        var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
-        Cue("enter", pan, depth: 0, energy: energy);
+        var presence = CentroidTracker.IsPresence(track.Label);
+        if (presence)
+        {
+            var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
+            var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
+            Cue(IsAnimal(track.Label) ? $"animal:{track.Label.ToLowerInvariant()}" : "enter", pan, depth: 0, energy: energy);
+        }
 
         var now = time.GetLocalNow();
         foreach (var rule in Rules.Where(r => r.Matches(track.Label, now)))
         {
+            // "Anything" means a person or an animal, not every cup the detector notices.
+            if (!presence && rule.Class == WatchRule.Any) continue;
             if (_lastAlert.TryGetValue(rule, out var last) && now - last < AlertCooldown) continue;
             _lastAlert[rule] = now;
             var text = $"{char.ToUpperInvariant(track.Label[0])}{track.Label[1..]} seen at {now:HH:mm}";
@@ -182,6 +191,33 @@ public sealed partial class SensingSession
             // The hub relays it to every open tab of this user, this one included (the tray lists it).
             _ = api.RaiseAlertAsync(text);
         }
+    }
+
+    private static bool IsAnimal(string label) =>
+        CentroidTracker.IsPresence(label) && !string.Equals(label, "person", StringComparison.OrdinalIgnoreCase);
+
+    private readonly Dictionary<string, (double X, double Y, DateTimeOffset At)> _calledFrom = [];
+
+    /// <summary>A pet that has moved well away from where it last called speaks again: left or right by where it is, further by how small it looks.</summary>
+    private void CallWhenMoving(DateTimeOffset atUtc, TrackerFrame frame)
+    {
+        foreach (var track in frame.Active.Where(t => IsAnimal(t.Label)))
+        {
+            var (x, y) = (track.Box.CentreX, track.Box.CentreY);
+            if (!_calledFrom.TryGetValue(track.TrackId, out var last))
+            {
+                _calledFrom[track.TrackId] = (x, y, atUtc);
+                continue;
+            }
+
+            var moved = Math.Sqrt(((x - last.X) * (x - last.X)) + ((y - last.Y) * (y - last.Y)));
+            if (moved < 0.15 || atUtc - last.At < TimeSpan.FromSeconds(12)) continue;
+            _calledFrom[track.TrackId] = (x, y, atUtc);
+            Cue($"animal:{track.Label.ToLowerInvariant()}", pan: (x * 2) - 1,
+                depth: Math.Clamp(1 - ((track.Box.Y1 - track.Box.Y0) * 2), 0, 1), energy: Math.Clamp(moved * 3, 0.3, 1));
+        }
+
+        foreach (var exit in frame.Exited) _calledFrom.Remove(exit.TrackId);
     }
 
     /// <summary>Says once, and again after each further stretch, that someone has sat for <see cref="SitNudgeMinutes"/> minutes without a break.</summary>
@@ -216,7 +252,7 @@ public sealed partial class SensingSession
     private void Consider(Highlight? highlight, DateTimeOffset atUtc)
     {
         if (highlight is null) return;
-        if (_scene is not null || _capturing || _video is null)
+        if (_scene is not null || _capturing || _video is null || Effects.CoversPicture)
         {
             AddMoment(highlight, atUtc, imagePath: null);
             return;
@@ -337,7 +373,7 @@ public sealed partial class SensingSession
         Live.DetectorModel = info.ModelId;
         Live.DetectorDevice = info.Dtype is null ? info.Device : $"{info.Device} · {info.Dtype}";
         s_detecting = this;
-        await js.TryInvokeVoidAsync("powatchDetector.start", video, _self, 1000, 0.5, ReadPosture);
+        await js.TryInvokeVoidAsync("powatchDetector.start", video, _self, 1000, CentroidTracker.LowScore, ReadPosture);
         Notify();
     }
 }

@@ -39,12 +39,12 @@ public sealed class AiModelRegistryTests
         Assert.DoesNotContain(models.Models, m => m.ToString().Contains("not-a-real", StringComparison.Ordinal));
         Assert.Empty(models.Chain("unknown"));
 
-        // Ollama is down, so Auto picks Gemini with Azure OpenAI behind it; a chosen model gets the next
+        // Ollama is down, so Auto picks Azure OpenAI with Gemini behind it; a chosen model gets the next
         // available one as its only fallback, and Template gets none.
-        Assert.Equal([Client("Gemini"), Client("AzureOpenAi")], models.Chain("Auto"));
-        Assert.Equal([Client("Ollama"), Client("Gemini")], models.Chain("Ollama"));
+        Assert.Equal([Client("AzureOpenAi"), Client("Gemini")], models.Chain("Auto"));
+        Assert.Equal([Client("Ollama"), Client("AzureOpenAi")], models.Chain("Ollama"));
         Assert.Equal([Client("Gemini"), Client("AzureOpenAi")], models.Chain("Gemini"));
         Assert.Empty(models.Chain("Template"));
-        Assert.Equal("Gemini test-gemini", models.Describe().Single(m => m.Id == "Auto").Model);
+        Assert.Equal("Azure OpenAI test-deployment", models.Describe().Single(m => m.Id == "Auto").Model);
     }
 }

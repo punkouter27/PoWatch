@@ -93,6 +93,19 @@ internal static class DiagEndpoints
         .WithSummary("Get the masked server runtime snapshot (signed in).")
         .Produces<DiagnosticsSnapshotDto>(StatusCodes.Status200OK);
 
+        signedIn.MapGet("/ai-usage", async (IAiUsageStore usage, TimeProvider time, CancellationToken ct) =>
+        {
+            var rows = await usage.ListAsync(DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime).AddDays(-29), ct);
+            return Results.Ok(rows
+                .GroupBy(r => r.Model, StringComparer.Ordinal)
+                .Select(g => new AiUsageDto(g.Key, g.Sum(r => r.Requests), g.Sum(r => r.Calls), g.Sum(r => r.InputTokens), g.Sum(r => r.OutputTokens)))
+                .OrderByDescending(u => u.Calls)
+                .ToArray());
+        })
+        .WithName("AiUsage")
+        .WithSummary("Model calls and tokens over the last 30 days, and how many requests the saved answers covered.")
+        .Produces<AiUsageDto[]>(StatusCodes.Status200OK);
+
         // A browser that hit an unhandled error says so (js/error-report.js), so a crash on someone's
         // screen lands in the server log with its stack instead of vanishing with the tab.
         signedIn.MapPost("/client-error", (ClientErrorReport report, ILogger<Program> logger) =>

@@ -81,5 +81,15 @@ public sealed class CentroidTrackerTests
         var confirmed = live.Update(T0.AddSeconds(32), [Box("person", 0.04, 0.3, 0.14, 0.8)]);
         Assert.Equal("Left", Assert.Single(confirmed.Entered).Edge);
         Assert.Single(confirmed.Active);
+
+        // A fast walker is matched where their motion says they will be, though the last box is far behind.
+        var moving = new CentroidTracker();
+        var walker = Assert.Single(moving.Update(T0, [Box("person", 0.00, 0.3, 0.10, 0.8)]).Entered).TrackId;
+        moving.Update(T0.AddSeconds(1), [Box("person", 0.12, 0.3, 0.22, 0.8)]);
+        Assert.Empty(moving.Update(T0.AddSeconds(2.5), [Box("person", 0.30, 0.3, 0.40, 0.8)]).Entered);
+        // Half hidden, the box scores low: it keeps that track alive but never starts a new one.
+        var hidden = moving.Update(T0.AddSeconds(3), [Box("person", 0.34, 0.3, 0.44, 0.8, score: 0.35), Box("dog", 0.7, 0.3, 0.8, 0.8, score: 0.35)]);
+        Assert.Empty(hidden.Entered);
+        Assert.Equal([walker], hidden.Active.Select(t => t.TrackId));
     }
 }

@@ -15,4 +15,10 @@ public sealed record UserProfile
 
     /// <summary>Days of raw ticks, events and snapshots to keep; null keeps everything. Rollups are always kept.</summary>
     public int? RetentionDays { get; init; }
+
+    /// <summary>Where the weekly postcard is emailed (the sign-in's own address); null when not asked for.</summary>
+    public string? PostcardEmail { get; init; }
+
+    /// <summary>The Monday of the last week a postcard was emailed for.</summary>
+    public DateOnly? PostcardSentWeek { get; init; }
 }

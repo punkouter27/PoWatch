@@ -38,8 +38,11 @@ public static class AnomalyMath
         return varA <= 0 || varB <= 0 ? null : cov / Math.Sqrt(varA * varB);
     }
 
-    /// <summary>Z-score of <paramref name="today"/> against the sample of usual daily values.</summary>
-    public static Anomaly Compare(string metric, double today, IReadOnlyList<double> baseline)
+    /// <summary>Earlier days needed before a day is called unusual: a week, so every weekday has been seen.</summary>
+    public const int MinBaselineDays = 7;
+
+    /// <summary>Z-score of <paramref name="today"/> against the sample of usual daily values; none below <paramref name="minDays"/> of them.</summary>
+    public static Anomaly Compare(string metric, double today, IReadOnlyList<double> baseline, int minDays = 2)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         if (baseline.Count == 0) return new Anomaly(metric, today, 0, 0, null, false);
@@ -48,7 +51,7 @@ public static class AnomalyMath
         var sd = baseline.Count < 2
             ? 0
             : Math.Sqrt(baseline.Sum(v => (v - mean) * (v - mean)) / (baseline.Count - 1));
-        double? z = sd > 0 ? (today - mean) / sd : null;
+        double? z = sd > 0 && baseline.Count >= minDays ? (today - mean) / sd : null;
 
         return new Anomaly(metric, today, mean, sd, z, z is { } value && Math.Abs(value) >= FlagThreshold);
     }

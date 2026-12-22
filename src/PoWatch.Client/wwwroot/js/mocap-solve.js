@@ -15,6 +15,10 @@
 // elbow; the knuckles; where the foot points) that fixes its twist too. A bone with no twist reference
 // turns the least it can from its parent. The rest pose is a T-pose built from the clip's own median
 // bone lengths, so it fits the person who was filmed.
+//
+// Then the take is cleaned: knees and elbows are kept bending the way they can (limitJoints), a jump
+// (both feet off the floor in the picture) follows gravity's arc instead of standing on its feet, and a
+// foot that is down and still is planted there, the leg reaching for it (plantFeet), so it cannot skate.
 (function (root) {
   'use strict';
 
@@ -243,8 +247,11 @@
     return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
   }
 
-  /** Gaussian smoothing of `series` (frames × width, in place) with sigma in frames. */
-  function smooth(series, frames, width, sigma) {
+  /**
+   * Gaussian smoothing of `series` (frames × width, in place) with sigma in frames. With a `range`, a
+   * neighbour far from the sample counts for little, so a quick move (a landing, a kick) stays sharp.
+   */
+  function smooth(series, frames, width, sigma, range = Infinity) {
     if (sigma <= 0 || frames < 3) return;
     const radius = Math.ceil(sigma * 2.5);
     const kernel = [];
@@ -253,11 +260,14 @@
     for (let f = 0; f < frames; f++) {
       for (let c = 0; c < width; c++) {
         let sum = 0, weight = 0;
+        const own = copy[(f * width) + c];
         for (let k = -radius; k <= radius; k++) {
           const g = f + k;
           if (g < 0 || g >= frames) continue;
-          sum += copy[(g * width) + c] * kernel[k + radius];
-          weight += kernel[k + radius];
+          const value = copy[(g * width) + c];
+          const w = kernel[k + radius] * (range === Infinity ? 1 : Math.exp(-((value - own) ** 2) / (2 * range * range)));
+          sum += value * w;
+          weight += w;
         }
         series[(f * width) + c] = sum / weight;
       }
@@ -267,7 +277,8 @@
   /**
    * Resamples recorded frames (times ascending, data PER_FRAME floats each) to `fps`, linearly between
    * neighbours, then smooths. Returns { fps, count, points: Float64Array(count × 33 × 3) in glTF axes,
-   * root: Float64Array(count × 3) — hips x, y (unused here), depth along the camera, metres }.
+   * root: Float64Array(count × 3) — hips x, y (unused here), depth along the camera, metres; lift:
+   * Float64Array(count) — the hips' height in the picture, metres, barely smoothed (for jumps) }.
    */
   function resample(times, data, fps) {
     const n = times.length;
@@ -276,6 +287,7 @@
     const count = Math.max(2, Math.floor((times[n - 1] - start) / step) + 1);
     const points = new Float64Array(count * POINTS * 3);
     const rootRaw = new Float64Array(count * 3);
+    const lift = new Float64Array(count);
     let i = 0;
     for (let f = 0; f < count; f++) {
       const t = start + (f * step);
@@ -289,6 +301,7 @@
       rootRaw[(f * 3)] = (hx - 0.5) * m;
       rootRaw[(f * 3) + 1] = -hy * m;
       rootRaw[(f * 3) + 2] = -FOCAL * m;
+      lift[f] = (0.3 - hy) * m; // ~the picture's middle: a change of distance then moves this little
       for (let p = 0; p < POINTS; p++) {
         const k = HEADER + (p * PER_POINT);
         const o = ((f * POINTS) + p) * 3;
@@ -298,9 +311,10 @@
         points[o + 2] = -at(k + 2);
       }
     }
-    smooth(points, count, POINTS * 3, 1.2);
+    smooth(points, count, POINTS * 3, 1.2, 0.12);
     smooth(rootRaw, count, 3, 3);
-    return { fps, count, points, root: rootRaw };
+    smooth(lift, count, 1, 0.7);
+    return { fps, count, points, root: rootRaw, lift };
   }
 
   function pointsAt(clip, f) {
@@ -355,6 +369,245 @@
     return r;
   }
 
+  // --- anatomical limits -----------------------------------------------------------------------
+  /**
+   * Keeps the middle joint b of the limb a–b–c off the wrong side of the line a–c. `wanted` is the way it
+   * may point from that line; a cosine to it below `floor` is folded back (steeper with a larger `gain`),
+   * keeping both bone lengths and both ends where they were, and changing nothing at the limit itself.
+   */
+  function fold(p, a, b, c, wanted, floor, gain) {
+    const axis = normalize(sub(p[c], p[a]));
+    const limb = sub(p[b], p[a]);
+    const along = dot(limb, axis);
+    const off = sub(limb, scale(axis, along));
+    const reach = length(off);
+    const square = sub(wanted(axis), scale(axis, dot(wanted(axis), axis)));
+    if (reach < 1e-4 || length(square) < 0.3) return; // straight, or no saying which way is wrong
+    const d = normalize(square);
+    const cos = dot(off, d) / reach;
+    if (cos >= floor) return;
+    const next = Math.min(1, floor + (gain * (floor - cos)));
+    const side = normalize(sub(off, scale(d, dot(off, d))));
+    const bent = add(scale(d, next), scale(side, Math.sqrt(1 - (next * next))));
+    p[b] = add(add(p[a], scale(axis, along)), scale(bent, reach));
+  }
+
+  /** A knee or elbow folds no further than `degrees` from straight. */
+  function maxFlex(p, a, b, c, degrees) {
+    const u = sub(p[b], p[a]), v = sub(p[c], p[b]);
+    const angle = Math.acos(Math.max(-1, Math.min(1, dot(normalize(u), normalize(v)))));
+    const n = normalize(cross(u, v));
+    const max = degrees * Math.PI / 180;
+    if (angle <= max || length(n) === 0) return;
+    const s = Math.sin(max / 2);
+    p[c] = add(p[b], scale(qrot([n[0] * s, n[1] * s, n[2] * s, Math.cos(max / 2)], normalize(u)), length(v)));
+  }
+
+  /**
+   * One camera often puts a knee or elbow on the wrong side of its limb, bending it backwards. Knees bend
+   * forward (across the hips, turned with the foot); an elbow's bend stays within the shoulder's twist of
+   * forward-when-the-arm-hangs. Changes the frame's points.
+   */
+  function limitJoints(p) {
+    const up = normalize(sub(mid(p[P.leftShoulder], p[P.rightShoulder]), mid(p[P.leftHip], p[P.rightHip])));
+    const hipsLR = normalize(sub(p[P.leftHip], p[P.rightHip]));
+    const forward = normalize(cross(sub(p[P.leftShoulder], p[P.rightShoulder]), up));
+    for (const s of ['left', 'right']) {
+      const hip = P[`${s}Hip`], knee = P[`${s}Knee`], ankle = P[`${s}Ankle`];
+      const lateral = add(hipsLR, cross(up, normalize(sub(p[P[`${s}Toe`]], p[P[`${s}Heel`]]))));
+      fold(p, hip, knee, ankle, (axis) => cross(axis, lateral), 0, 1);
+      maxFlex(p, hip, knee, ankle, 155);
+
+      const shoulder = P[`${s}Shoulder`], elbow = P[`${s}Elbow`], wrist = P[`${s}Wrist`];
+      const upper = normalize(sub(p[elbow], p[shoulder]));
+      const down = scale(up, -1);
+      // Overhead, "forward when hanging" says nothing any more.
+      if (dot(upper, down) > -0.5) {
+        const back = scale(qrot(qbetween(down, upper), forward), -1); // the elbow points away from the bend
+        fold(p, shoulder, elbow, wrist, () => back, -0.5, 3);
+      }
+      maxFlex(p, shoulder, elbow, wrist, 155);
+    }
+  }
+
+  // --- jumps and planted feet ------------------------------------------------------------------
+  /**
+   * The stretches, as [first, last] frame, where both feet left the floor: `feet` (the lower foot's height
+   * in the picture) rose well above where it mostly is around then and came back, and the hips rose too.
+   */
+  function flights(feet, hips, fps) {
+    const n = feet.length, around = Math.round(fps);
+    const floor = Array.from({ length: n }, (_, f) => {
+      const near = Array.from(feet.slice(Math.max(0, f - around), f + around + 1)).sort((a, b) => a - b);
+      return near[Math.floor(near.length * 0.25)];
+    });
+    const above = (f) => feet[f] - floor[f];
+    const found = [];
+    for (let f = 0; f < n; f++) {
+      if (above(f) <= 0.07) continue;
+      let a = f, b = f;
+      while (a > 0 && above(a - 1) > 0.02) a--;
+      while (b < n - 1 && above(b + 1) > 0.02) b++;
+      f = b;
+      const seconds = (b - a + 1) / fps;
+      if (a === 0 || b === n - 1 || seconds < 0.15 || seconds > 1.2) continue;
+      let peak = 0, top = -Infinity;
+      for (let k = a; k <= b; k++) { peak = Math.max(peak, above(k)); top = Math.max(top, hips[k]); }
+      if (peak >= 0.1 && top - Math.max(hips[a - 1], hips[b + 1]) >= 0.06) found.push([a, b]);
+    }
+    return found;
+  }
+
+  const LEGS = ['Left', 'Right'].map((side) => ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map((part) => NAMES.indexOf(`${side}${part}`)));
+  /** Frames over which a plant takes hold and lets go, outside the contact itself. */
+  const RAMP = 4;
+  /** How much of its length a leg may stretch to (a hair short of straight, where the knee's way is lost). */
+  const STRAIGHT = 0.999999;
+
+  const worldAt = (anim, f, b) => Array.from(anim.world.subarray(((f * BONES.length) + b) * 4, ((f * BONES.length) + b + 1) * 4));
+  const setWorld = (anim, f, b, q) => anim.world.set(q, ((f * BONES.length) + b) * 4);
+
+  /** Where one foot is down and (nearly) still: [first, last] frames. */
+  function contacts(ankles, lows, floors, airborne, fps) {
+    const n = ankles.length;
+    const speed = (f) => {
+      const from = Math.max(0, f - 2), to = Math.min(n - 1, f + 2);
+      return Math.hypot(ankles[to][0] - ankles[from][0], ankles[to][2] - ankles[from][2]) * fps / Math.max(1, to - from);
+    };
+    const found = [];
+    let start = -1, x = 0, z = 0, resume = 0;
+    for (let f = 0; f <= n; f++) {
+      const inside = start >= 0;
+      const low = f < n && f >= resume && !airborne[f] && lows[f] - floors[f] < (inside ? 0.07 : 0.04) && speed(f) < (inside ? 0.6 : 0.35);
+      // A slow slide is not a plant: let go, and leave room to ease into the next one.
+      const slid = low && inside && Math.hypot(ankles[f][0] - (x / (f - start)), ankles[f][2] - (z / (f - start))) > 0.1;
+      if (low && !slid) {
+        if (!inside) { start = f; x = 0; z = 0; }
+        x += ankles[f][0];
+        z += ankles[f][2];
+        continue;
+      }
+      if (slid) resume = f + RAMP;
+      if (inside && f - start >= 4) found.push([start, f - 1]);
+      start = -1;
+    }
+    return found;
+  }
+
+  /**
+   * Locks each contact: the ankle stays at one place on the floor with the foot at one angle. The hips
+   * take up the difference (and drop if a leg cannot reach), then two-bone IK bends each leg to it.
+   */
+  function plantFeet(anim, airborne) {
+    const n = anim.count;
+    const poses = Array.from({ length: n }, (_, f) => pose(anim, f));
+    const lows = LEGS.map(([, , foot, toe]) => poses.map(({ joints: j, tips }) => Math.min(j[toe][1], tips[toe][1], j[foot][1] - anim.rest[anim.names[foot]][1])));
+    const floors = poses.map((_, f) => Math.min(lows[0][f], lows[1][f]));
+
+    const plants = LEGS.map((leg, side) => {
+      const [, , foot, toe] = leg;
+      const ankles = poses.map((p) => p.joints[foot]);
+      const weight = new Float64Array(n), lock = new Array(n);
+      for (const [a, b] of contacts(ankles, lows[side], floors, airborne, anim.fps)) {
+        const average = (bone) => {
+          const first = worldAt(anim, a, bone);
+          const sum = [0, 0, 0, 0];
+          for (let f = a; f <= b; f++) {
+            const q = worldAt(anim, f, bone);
+            const sign = (q[0] * first[0]) + (q[1] * first[1]) + (q[2] * first[2]) + (q[3] * first[3]) < 0 ? -1 : 1;
+            for (let k = 0; k < 4; k++) sum[k] += sign * q[k];
+          }
+          return qnorm(sum);
+        };
+        const footQ = average(foot), toeQ = average(toe);
+        const ball = qrot(footQ, anim.offsets[toe]);
+        const end = add(ball, qrot(toeQ, sub(anim.rest[anim.tips[toe]], anim.rest[anim.names[toe]])));
+        const held = ankles.slice(a, b + 1);
+        // The ankle height that puts the toes on the floor at this foot angle.
+        const at = [median(held.map((v) => v[0])), -Math.min(0, ball[1], end[1]), median(held.map((v) => v[2]))];
+        for (let f = Math.max(0, a - RAMP + 1); f <= Math.min(n - 1, b + RAMP - 1); f++) {
+          const t = 1 - (Math.max(0, a - f, f - b) / RAMP);
+          const w = airborne[f] ? 0 : t * t * (3 - (2 * t));
+          if (w > weight[f]) { weight[f] = w; lock[f] = { at, footQ, toeQ }; }
+        }
+      }
+      return { leg, weight, lock };
+    });
+
+    for (let f = 0; f < n; f++) {
+      const active = plants.filter((p) => p.weight[f] > 0);
+      if (active.length === 0) continue;
+      let dx = 0, dz = 0, total = 0;
+      for (const { leg, weight, lock } of active) {
+        const ankle = poses[f].joints[leg[2]];
+        dx += weight[f] * (lock[f].at[0] - ankle[0]);
+        dz += weight[f] * (lock[f].at[2] - ankle[2]);
+        total += weight[f];
+      }
+      anim.root[f * 3] += dx / Math.max(1, total);
+      anim.root[(f * 3) + 2] += dz / Math.max(1, total);
+
+      let drop = 0;
+      let now = pose(anim, f);
+      for (const { leg: [up, knee, foot], weight, lock } of active) {
+        const hip = now.joints[up], target = lerp(now.joints[foot], lock[f].at, weight[f]);
+        const reach = (length(anim.offsets[knee]) + length(anim.offsets[foot])) * STRAIGHT;
+        const vertical = Math.sqrt(Math.max(0, (reach * reach) - ((hip[0] - target[0]) ** 2) - ((hip[2] - target[2]) ** 2)));
+        drop = Math.max(drop, weight[f] * (hip[1] - target[1] - vertical));
+      }
+      anim.root[(f * 3) + 1] -= drop;
+      now = pose(anim, f);
+      for (const { leg, weight, lock } of active) reachFor(anim, f, now, leg, lock[f], weight[f]);
+    }
+  }
+
+  /** Two-bone IK: turns the thigh and shin so the ankle goes `w` of the way to the plant, knee forward. */
+  function reachFor(anim, f, now, [up, knee, foot, toe], plant, w) {
+    const hip = now.joints[up], kneeAt = now.joints[knee], ankle = now.joints[foot];
+    const footQ = qslerp(worldAt(anim, f, foot), plant.footQ, w);
+    const thigh = length(anim.offsets[knee]), shin = length(anim.offsets[foot]);
+    const to = sub(lerp(ankle, plant.at, w), hip);
+    const least = Math.sqrt((thigh * thigh) + (shin * shin) + (2 * thigh * shin * Math.cos(155 * Math.PI / 180)));
+    const d = Math.min((thigh + shin) * STRAIGHT, Math.max(least, length(to)));
+    const dir = normalize(to);
+    const square = (v) => sub(v, scale(dir, dot(v, dir)));
+    const forward = square(qrot(footQ, [0, 0, 1]));
+    let pole = add(square(sub(kneeAt, hip)), scale(forward, 0.02));
+    const behind = dot(pole, normalize(forward));
+    if (behind < 0) pole = sub(pole, scale(normalize(forward), 2 * behind));
+    pole = normalize(pole);
+    const cos = Math.max(-1, Math.min(1, ((thigh * thigh) + (d * d) - (shin * shin)) / (2 * thigh * d)));
+    const kneeNew = add(hip, add(scale(dir, thigh * cos), scale(pole, thigh * Math.sqrt(1 - (cos * cos)))));
+    const ankleNew = add(hip, scale(dir, d));
+    setWorld(anim, f, up, qnorm(qmul(qbetween(sub(kneeAt, hip), sub(kneeNew, hip)), worldAt(anim, f, up))));
+    setWorld(anim, f, knee, qnorm(qmul(qbetween(sub(ankle, kneeAt), sub(ankleNew, kneeNew)), worldAt(anim, f, knee))));
+    setWorld(anim, f, foot, footQ);
+    setWorld(anim, f, toe, qslerp(worldAt(anim, f, toe), plant.toeQ, w));
+  }
+
+  /**
+   * Local turns from the world ones, each bone kept on the same side of the quaternion sphere as the frame
+   * before, so playback interpolates the short way.
+   */
+  function localTurns(anim) {
+    const B = BONES.length;
+    const keepSide = (values, o) => {
+      const before = o - (B * 4);
+      if (before >= 0 && (values[o] * values[before]) + (values[o + 1] * values[before + 1]) + (values[o + 2] * values[before + 2]) + (values[o + 3] * values[before + 3]) < 0) {
+        for (let k = 0; k < 4; k++) values[o + k] = -values[o + k];
+      }
+    };
+    for (let f = 0; f < anim.count; f++) {
+      for (let b = 0; b < B; b++) {
+        const o = ((f * B) + b) * 4;
+        keepSide(anim.world, o);
+        const w = worldAt(anim, f, b);
+        anim.local.set(PARENT[b] < 0 ? w : qmul(qinv(worldAt(anim, f, PARENT[b])), w), o);
+        keepSide(anim.local, o);
+      }
+    }
+  }
+
   /**
    * Solves recorded frames into a skeleton animation (see the top of the file). Returns
    * { fps, count, names, parents, rest (joint → [x,y,z] T-pose world), offsets (per bone, from its
@@ -367,6 +620,7 @@
     const frames = [];
     for (let f = 0; f < clip.count; f++) {
       const p = pointsAt(clip, f);
+      limitJoints(p);
       frames.push({ p, j: joints(p) });
     }
     const rest = restPose(frames);
@@ -378,8 +632,8 @@
     const local = new Float64Array(clip.count * B * 4);
     const world = new Float64Array(clip.count * B * 4);
     const rootOut = new Float64Array(clip.count * 3);
+    const feet = new Float64Array(clip.count);
     const x0 = clip.root[0], z0 = clip.root[2];
-    let previous = null;
     for (let f = 0; f < clip.count; f++) {
       const { p, j } = frames[f];
       const W = new Array(B);
@@ -395,19 +649,8 @@
           const full = qframes(restDir[b], restSec[b], d, s);
           if (full) q = weight >= 1 ? full : qslerp(least, full, weight);
         }
-        // Keep each bone on the same side of the quaternion sphere as last frame, so playback interpolates the short way.
-        if (previous) {
-          const o = ((f - 1) * B + b) * 4;
-          if ((q[0] * world[o]) + (q[1] * world[o + 1]) + (q[2] * world[o + 2]) + (q[3] * world[o + 3]) < 0) q = q.map((v) => -v);
-        }
         W[b] = q;
-      }
-      for (let b = 0; b < B; b++) {
-        let l = PARENT[b] < 0 ? W[b] : qmul(qinv(W[PARENT[b]]), W[b]);
-        const o = ((f * B) + b) * 4;
-        if (previous && (l[0] * local[o - (B * 4)]) + (l[1] * local[o - (B * 4) + 1]) + (l[2] * local[o - (B * 4) + 2]) + (l[3] * local[o - (B * 4) + 3]) < 0) l = l.map((v) => -v);
-        local.set(l, o);
-        world.set(W[b], o);
+        world.set(q, ((f * B) + b) * 4);
       }
       // Height: the hips stand as high above the lowest heel or toe as the frame shows (feet on the floor).
       let lowest = Infinity;
@@ -415,10 +658,26 @@
       rootOut[f * 3] = (clip.root[f * 3] - x0);
       rootOut[(f * 3) + 1] = Number.isFinite(lowest) ? j.Hips[1] - lowest : rest.Hips[1];
       rootOut[(f * 3) + 2] = (clip.root[(f * 3) + 2] - z0);
-      previous = f;
+      feet[f] = clip.lift[f] + lowest - j.Hips[1];
     }
     smooth(rootOut, clip.count, 3, 2);
-    return { fps, count: clip.count, names: NAMES, parents: PARENT, tips: TIP, rest, offsets, root: rootOut, local, world };
+
+    // A jump's hips follow gravity from take-off to landing.
+    const airborne = new Uint8Array(clip.count);
+    for (const [a, b] of flights(feet, clip.lift, fps)) {
+      const from = a - 1, to = b + 1, seconds = (to - from) / fps;
+      const y0 = rootOut[(from * 3) + 1], y1 = rootOut[(to * 3) + 1];
+      for (let f = a; f <= b; f++) {
+        const u = (f - from) / (to - from);
+        rootOut[(f * 3) + 1] = Math.max(rootOut[(f * 3) + 1], y0 + ((y1 - y0) * u) + (0.5 * 9.81 * seconds * seconds * u * (1 - u)));
+        airborne[f] = 1;
+      }
+    }
+
+    const anim = { fps, count: clip.count, names: NAMES, parents: PARENT, tips: TIP, rest, offsets, root: rootOut, local, world };
+    plantFeet(anim, airborne);
+    localTurns(anim);
+    return anim;
   }
 
   /** Joint positions of frame f (bone order), forward from the rest offsets: for drawing a preview. */

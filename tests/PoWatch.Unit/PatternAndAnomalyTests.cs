@@ -61,6 +61,10 @@ public sealed class PatternAndAnomalyTests
         Assert.False(AnomalyMath.Compare("visits", 13, [10, 12, 14]).Flagged);
         Assert.Null(AnomalyMath.Compare("visits", 13, [12, 12, 12]).Z);
         Assert.Null(AnomalyMath.Compare("visits", 13, []).Z);
+        // Fewer days than asked for: the numbers are reported, but nothing is called unusual.
+        var thin = AnomalyMath.Compare("visits", 17, [10, 12, 14], AnomalyMath.MinBaselineDays);
+        Assert.Null(thin.Z);
+        Assert.False(thin.Flagged);
 
         // Least-squares slope per day: 1, 3, 5, 7 → +2/day; too little data → 0.
         Assert.Equal(2, AnomalyMath.TrendSlope([1, 3, 5, 7]), 12);

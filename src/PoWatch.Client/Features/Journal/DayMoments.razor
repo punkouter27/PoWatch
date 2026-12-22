@@ -2,6 +2,7 @@
    kept of it (one frame a minute while a camera session runs, for 7 days, never uploaded). *@
 @inject PoWatchApiClient Api
 @inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <h3 class="history-sub history-sub--first">Moments · @_moments.Count</h3>
 <div data-test="history-moments">
@@ -14,11 +15,21 @@
         <ol class="moment-list moment-list--snaps">
             @foreach (var moment in _moments.Take(9))
             {
-                <MomentLine Entry="@TimelineEntry.From(moment)" />
+                <MomentLine Entry="@TimelineEntry.From(moment)" OnView3D="@(moment.ImageUrl is { } url ? EventCallback.Factory.Create(this, () => OpenHologramAsync(url)) : default)" />
             }
         </ol>
     }
 </div>
+@if (_hologramUrl is not null)
+{
+    <div data-test="hologram">
+        <canvas @ref="_hologram" class="world-canvas" aria-label="The snapshot in 3D; drag to orbit"></canvas>
+        <div class="extras-row">
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="CloseHologramAsync">Close 3D</RadzenButton>
+            <span class="term-stat-hint" role="status">@_hologramStatus</span>
+        </div>
+    </div>
+}
 
 <h3 class="history-sub">Time-lapse</h3>
 <div data-test="history-timelapse">
@@ -37,6 +48,7 @@
                 <a class="term-button" href="@url" download="powatch-@(DayKey).webm" data-test="timelapse-save">Save video</a>
             }
             <span class="term-stat-hint">@DisplayText.Duration((double)_frames / Fps) at @Fps fps</span>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" role="switch" aria-checked="@(_soundtrack ? "true" : "false")" Click="ToggleSoundtrackAsync" data-test="soundtrack-toggle">Sound of the day: @(_soundtrack ? "ON" : "OFF")</RadzenButton>
         </div>
     }
 </div>
@@ -58,11 +70,19 @@
 
     private string DayKey => DisplayText.DayKey(Day);
 
+    private bool _soundtrack = true;
+    private ElementReference _hologram;
+    private string? _hologramUrl;
+    private string? _hologramPending;
+    private string? _hologramStatus;
+
     protected override async Task OnParametersSetAsync()
     {
         if (ReferenceEquals(Sessions, _loadedFor)) return;
+        await CloseHologramAsync();
         (_loadedFor, _moments, _videoUrl) = (Sessions, [], null);
         var day = Day;
+        _soundtrack = await JS.TryInvokeAsync<bool?>("powatchSoundscape.isOn") ?? true;
         _frames = await JS.TryInvokeAsync<int>("powatchTimelapse.count", DayKey);
         var moments = await Task.WhenAll(Sessions.Select(s => Api.GetMomentsAsync(s.Id)));
         if (day != Day) return; // A newer day owns the list now.
@@ -78,5 +98,42 @@
         _playing = true;
         _videoUrl = await JS.TryInvokeAsync<string>("powatchTimelapse.play", _timelapse, DayKey, Fps);
         _playing = false;
+    }
+
+    private async Task ToggleSoundtrackAsync()
+    {
+        await JS.TryInvokeVoidAsync("powatchSoundscape.setOn", !_soundtrack);
+        _soundtrack = !_soundtrack;
+    }
+
+    private async Task OpenHologramAsync(string url)
+    {
+        await CloseHologramAsync();
+        (_hologramUrl, _hologramPending, _hologramStatus) = (url, url, "Reading depth on this device… (the model downloads once)");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_hologramPending is not { } url) return;
+        _hologramPending = null;
+        var result = await JS.TryInvokeAsync<HologramResult>("powatchHologram.open", _hologram, url);
+        if (_hologramUrl != url) return;
+        _hologramStatus = result is { Ok: true } ? "Drag to orbit." : result?.Reason ?? "3D view is not available in this browser.";
+        StateHasChanged();
+    }
+
+    private async Task CloseHologramAsync()
+    {
+        if (_hologramUrl is null) return;
+        await JS.TryInvokeVoidAsync("powatchHologram.release", _hologram);
+        (_hologramUrl, _hologramPending) = (null, null);
+    }
+
+    public async ValueTask DisposeAsync() => await CloseHologramAsync();
+
+    private sealed class HologramResult
+    {
+        public bool Ok { get; set; }
+        public string? Reason { get; set; }
     }
 }

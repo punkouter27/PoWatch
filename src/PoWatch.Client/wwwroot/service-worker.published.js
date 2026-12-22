@@ -21,7 +21,8 @@ const offlineAssetsInclude = [/\.dll$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, 
 const offlineAssetsExclude = [
     /^service-worker\.js$/,
     /^lib\//,
-    /^js\/(heat-gl|replay|local-ai|cues|timelapse|face-overlay|body-overlay|mocap.*)\.js$/,
+    /^js\/(heat-gl|replay|local-ai|cues|soundscape|extras|timelapse|face-overlay|body-overlay|mocap.*)\.js$/,
+    /^js\/(fx|three)\//,
 ];
 
 const baseUrl = new URL('/', self.origin);

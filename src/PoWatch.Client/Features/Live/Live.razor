@@ -30,48 +30,87 @@
 
     <AwayCard />
 
-    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null) @(_opticalFocus ? "dash-grid--optical-pulse" : null)" @ref="_grid" data-test="live-grid">
-        @foreach (var (id, index) in LivePanels.DefaultOrder.Where(id => id != "pulse" || _opticalFocus).Select((id, i) => (id, i + 1)))
+    <div class="dash-grid @(_cameraExpanded || _focus ? "dash-grid--cam-expanded" : null) @(_opticalFocus ? "dash-grid--optical-pulse" : null) @(_focus ? "dash-grid--focus" : null)" @ref="_grid" data-test="live-grid">
+        @foreach (var (id, index) in PanelOrder.Where(id => !_focus || id == LivePanels.Camera).Select((id, i) => (id, i + 1)))
         {
-            <div @key="id" class="live-slot @(id == LivePanels.Camera && _cameraExpanded ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
-                @switch (id)
-                {
-                    case LivePanels.Camera:
-                        <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
-                                    OpticalFocus="@_opticalFocus" OnToggleOpticalFocus="ToggleOpticalFocusAsync"
-                                    SelectedRegularId="@_selectedRegularId" @bind-PrivacyBlur="_privacyBlur" />
-                        break;
-                    case "pulse":
-                        <LiveOpticalPulse />
-                        break;
-                    case "metrics":
-                        <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
-                        break;
-                    case "inframe":
-                        <InFrame Objects="@_objects" Presence="@_presence" />
-                        break;
-                    case "faces":
-                        <LiveFaces />
-                        break;
-                    case "narration":
-                        <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
-                            <Aside>NEWEST FIRST</Aside>
-                            <ChildContent>
-                                <LiveNarration SessionId="@_sessionId" SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
-                            </ChildContent>
-                        </TerminalPanel>
-                        break;
-                    case "space":
-                        <LiveSpace Space="@_space" Backdrop="@SpaceBackdrop" />
-                        break;
-                    case "regulars":
-                        <LiveRegulars SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
-                        break;
-                    case "activity":
-                        <LiveActivity Patterns="@_patterns" Presence="@_presence" />
-                        break;
-                }
+            <div @key="id" class="live-slot @(id == LivePanels.Camera && (_cameraExpanded || _focus) ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
+                @Panel(id)
             </div>
         }
     </div>
+
+    @if (_focus)
+    {
+        <div class="focus-hud" data-test="focus-hud">
+            <StatCell Label="In view" Value="@((L.PeopleNow + L.AnimalsNow).ToString(CultureInfo.InvariantCulture))" />
+            <StatCell Label="Movement" Value="@DisplayText.Percent(Math.Clamp(L.Motion * 5, 0, 1))" />
+            <StatCell Label="Running" Value="@(Sensing.IsRunning && L.StartedUtc is { } began ? DisplayText.Duration((DateTimeOffset.UtcNow - began).TotalSeconds) : "—")" />
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="() => _drawerOpen = !_drawerOpen" aria-expanded="@(_drawerOpen ? "true" : "false")" data-test="focus-more">@(_drawerOpen ? "Hide panels" : "All panels")</RadzenButton>
+        </div>
+        <Drawer Title="Panels" Open="_drawerOpen" OnClose="() => _drawerOpen = false" Test="focus-drawer">
+            <div class="focus-drawer dash @Size.CssClass">
+                @if (_drawerOpen)
+                {
+                    @foreach (var id in PanelOrder.Where(id => id != LivePanels.Camera))
+                    {
+                        <div @key="id" class="live-slot" data-panel="@id">@Panel(id)</div>
+                    }
+                }
+            </div>
+        </Drawer>
+    }
+
+    <div class="extras-row">
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" role="switch" aria-checked="@(_companion ? "true" : "false")" Click="ToggleCompanionAsync" data-test="companion-toggle">@(_companion ? "Hide companion" : "Show companion")</RadzenButton>
+    </div>
+    @if (_companion)
+    {
+        <CompanionPanel />
+    }
 </div>
+
+@code {
+    private IEnumerable<string> PanelOrder => LivePanels.DefaultOrder.Where(id => id != "pulse" || _opticalFocus);
+
+    private RenderFragment Panel(string id) => __builder =>
+    {
+        switch (id)
+        {
+            case LivePanels.Camera:
+                <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
+                            OpticalFocus="@_opticalFocus" OnToggleOpticalFocus="ToggleOpticalFocusAsync"
+                            Focus="@_focus" OnToggleFocus="ToggleFocusAsync"
+                            SelectedRegularId="@_selectedRegularId" @bind-PrivacyBlur="_privacyBlur" />
+                break;
+            case "pulse":
+                <LiveOpticalPulse />
+                break;
+            case "metrics":
+                <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
+                break;
+            case "inframe":
+                <InFrame Objects="@_objects" Presence="@_presence" />
+                break;
+            case "faces":
+                <LiveFaces />
+                break;
+            case "narration":
+                <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
+                    <Aside>NEWEST FIRST</Aside>
+                    <ChildContent>
+                        <LiveNarration SessionId="@_sessionId" SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
+                    </ChildContent>
+                </TerminalPanel>
+                break;
+            case "space":
+                <LiveSpace Space="@_space" Backdrop="@SpaceBackdrop" />
+                break;
+            case "regulars":
+                <LiveRegulars SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
+                break;
+            case "activity":
+                <LiveActivity Patterns="@_patterns" Presence="@_presence" />
+                break;
+        }
+    };
+}

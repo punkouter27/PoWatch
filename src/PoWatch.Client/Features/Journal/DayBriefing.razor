@@ -1,0 +1,65 @@
+@* "Listen": the day's recap as a short spoken briefing, in an Azure voice when the server has one and the
+   browser's own voice otherwise. *@
+@inject PoWatchApiClient Api
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="extras-row">
+    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="ListenAsync" Disabled="@_busy" data-test="briefing-listen">@(_busy ? "Preparing…" : "▶ Listen to this day")</RadzenButton>
+    @if (_reading)
+    {
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="StopAsync">Stop</RadzenButton>
+    }
+    @if (_briefing?.AudioDataUrl is { } audio)
+    {
+        <audio controls autoplay src="@audio" data-test="briefing-audio"></audio>
+    }
+    @if (_message is not null)
+    {
+        <span class="term-stat-hint" role="status">@_message</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Day { get; set; }
+
+    private DateOnly _shown;
+    private BriefingDto? _briefing;
+    private bool _busy;
+    private bool _reading;
+    private string? _message;
+
+    protected override void OnParametersSet()
+    {
+        if (Day == _shown) return;
+        (_shown, _briefing, _message, _reading) = (Day, null, null, false);
+    }
+
+    private async Task ListenAsync()
+    {
+        _busy = true;
+        _message = null;
+        var day = Day;
+        var briefing = await Api.GetBriefingAsync(day, TimeZoneInfo.Local.Id);
+        _busy = false;
+        if (day != Day) return;
+        _briefing = briefing;
+        if (briefing is null) _message = "The briefing could not be loaded.";
+        else if (briefing.AudioDataUrl is null)
+        {
+            _reading = await JS.TryInvokeAsync<bool>("powatchExtras.say", briefing.Text);
+            _message = _reading ? "Read by this browser's voice." : "This browser cannot read aloud.";
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        _reading = false;
+        await JS.TryInvokeVoidAsync("powatchExtras.hush");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_reading) await JS.TryInvokeVoidAsync("powatchExtras.hush");
+    }
+}

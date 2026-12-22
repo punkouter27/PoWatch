@@ -280,6 +280,8 @@
 /* The View menu opens inside the camera panel (the panel clips what leaves it): the menu and the title bar
    are static, so the list is placed against the panel itself, just under the title bar. */
 .live-camera > .term-panel-head, .export-menu.cam-view-menu { position: static; }
+/* A static head cannot clip its hover glint, which then made the camera panel scroll sideways. */
+.live-camera > .term-panel-head::after { content: none; }
 .cam-view-menu > summary { list-style: none; cursor: pointer; }
 .export-menu-items.cam-view-items { top: 26px; right: 6px; min-width: 190px; box-sizing: border-box; max-height: calc(100% - 32px); overflow-y: auto; }
 /* The camera <video> is a fixed layer over the stage (feed-dock.js), above the grid's cells, which each form
@@ -288,7 +290,11 @@
 .live-slot:has(.cam-view-menu[open]) { position: relative; z-index: 2; }
 .live-slot:has(.cam-view-menu[open]) :is(.live-camera.term-panel, .live-camera .term-panel-body, .live-stage, .live-feed) { background: transparent; }
 .live-slot:has(.cam-view-menu[open]) .live-camera > .term-panel-head { background: var(--term-panel); }
-.dash-grid--cam-expanded .live-slot--expanded { grid-column: 1 / -1 !important; grid-row: 1 / -1 !important; grid-area: auto !important; z-index: 12; min-height: 60vh; }
+/* Expanded (and Focus) camera has the page to itself. No z-index on its slot: the video is a fixed layer at
+   z-index 1, and a raised slot would paint its own background over the picture. */
+.dash-grid--cam-expanded { grid-template-columns: minmax(0, 1fr); }
+.dash-grid--cam-expanded .live-slot:not(.live-slot--expanded) { display: none; }
+.dash-grid--cam-expanded .live-slot--expanded { min-height: 60vh; }
 .live-paused { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: 8px; justify-items: center; background: #05070ae0; color: #fff; font: 600 12px var(--term-mono); letter-spacing: 0.08em; }
 .live-hud-paused { color: var(--term-amber); }
 .live-snap-toast { position: absolute; z-index: 4; top: 8px; right: 8px; padding: 3px 8px; border-radius: 3px; background: var(--term-green); color: #05070a; font: 600 11px var(--term-mono); pointer-events: none; }
@@ -1368,3 +1374,40 @@
     .pulse-hero-body { grid-template-columns: minmax(0, 1fr); }
     .pulse-vitals-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Alerts, briefing, 3D day, weather, postcard ───────────────────────── */
+.extras-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; min-width: 0; }
+.extras-row .term-menu-item { width: auto; flex: 1 1 220px; }
+.extras-row audio { max-width: 100%; height: 32px; }
+.extras-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.alert-form label i { display: block; color: var(--term-muted); font-style: normal; font-size: var(--fs-xs); }
+.alert-form-row { display: flex; gap: 8px; margin-top: 6px; min-width: 0; }
+.alert-input { flex: 1; min-width: 0; }
+.alert-form { padding: 8px 10px; }
+.world-canvas { display: block; width: 100%; max-width: 100%; aspect-ratio: 16 / 10; margin-top: 8px; border-radius: var(--po-radius); background: #0b1020; touch-action: none; }
+.companion-canvas { display: block; width: 100%; max-width: 420px; aspect-ratio: 4 / 3; margin: 0 auto; touch-action: none; }
+.world-seek { flex: 1 1 180px; display: flex; }
+.world-seek input { width: 100%; accent-color: var(--po-accent); }
+.postcard { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.postcard:not(:has(.postcard-art)) { grid-template-columns: minmax(0, 1fr); }
+.postcard-art { width: 100%; height: auto; border-radius: var(--po-radius); box-shadow: var(--po-shadow); }
+.postcard-headline { margin: 0; font-family: var(--po-font-display); font-size: var(--po-text-lg); }
+.moment-3d { margin-left: 6px; }
+@media (max-width: 480px) {
+    .postcard { grid-template-columns: minmax(0, 1fr); }
+    .alert-form-row { flex-wrap: wrap; }
+}
+
+/* ── Live: Focus HUD ───────────────────────────────────────────────────── */
+/* The picture is as wide as the page allows while it and the readouts still fit on screen together. */
+.dash-grid--focus .live-feed { width: min(100%, calc((100dvh - 250px) * var(--cam-ar, 1.7778))); }
+.dash-grid--focus .live-slot--expanded { min-height: 0; }
+.focus-hud { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 28px; padding: 8px 12px; background: var(--term-panel); border: 1px solid var(--term-line); border-radius: var(--po-radius); }
+.focus-drawer { display: grid; gap: 10px; min-width: 0; }
+/* Shared drawers hang from the header; this one is rendered in the page, so it is pinned to the screen. */
+.dash > .term-drawer { position: fixed; top: var(--po-header-h); height: calc(100dvh - var(--po-header-h)); }
+.fx-message { margin: 0; padding: 6px 10px; }
+/* The drawer slides with transform and opacity only, so opening it never re-lays the page out. */
+.focus-drawer > .live-slot { animation: focus-rise 220ms ease-out both; }
+@keyframes focus-rise { from { opacity: 0; transform: translate3d(18px, 0, 0); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .focus-drawer > .live-slot { animation: none; } }

@@ -14,4 +14,10 @@ public sealed class AzureOpenAiOptions
     /// <summary>Name of the deployed chat model, e.g. gpt-5.4-nano.</summary>
     [Required]
     public string DeploymentName { get; set; } = "gpt-5.4-nano";
+
+    /// <summary>Text-to-speech deployment for the daily briefing; empty leaves it to the browser's voice.</summary>
+    public string SpeechDeployment { get; set; } = string.Empty;
+
+    /// <summary>Image deployment for the weekly postcard's art; empty turns the art off.</summary>
+    public string ImageDeployment { get; set; } = string.Empty;
 }

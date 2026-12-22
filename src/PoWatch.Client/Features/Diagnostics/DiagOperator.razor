@@ -75,6 +75,27 @@
     </TerminalPanel>
 
     <div class="term-span-4">
+        <TerminalPanel Title="AI spend (30 days)" Test="system-ai-usage">
+            @if (_usage.Count == 0)
+            {
+                <p class="term-empty">No model calls in the last 30 days.</p>
+            }
+            else
+            {
+                <dl class="fact-row">
+                    @foreach (var row in _usage)
+                    {
+                        <div class="fact">
+                            <dt>@row.Model</dt>
+                            <dd>@row.Calls calls · @(row.InputTokens + row.OutputTokens) tokens · @Math.Max(0, row.Requests - row.Calls) saved</dd>
+                        </div>
+                    }
+                </dl>
+            }
+        </TerminalPanel>
+    </div>
+
+    <div class="term-span-4">
         <PipelineTab Query="@_pipelineQuery" />
     </div>
 </div>
@@ -83,6 +104,7 @@
 @code {
     private DiagnosticsSnapshotDto? _snapshot;
     private bool _snapshotLoaded;
+    private IReadOnlyList<AiUsageDto> _usage = [];
     private InferenceDiagnosticsDto? _inference;
     private StatsQuery _pipelineQuery = StatsQuery.For("today");
     private DateTime? _lastRefreshed;
@@ -141,6 +163,7 @@
     {
         _snapshot = await ApiClient.GetDiagnosticsAsync();
         _snapshotLoaded = true;
+        _usage = await ApiClient.GetAiUsageAsync();
     }
 
     private async Task RefreshInferenceDiagnosticsAsync() =>

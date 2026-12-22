@@ -73,11 +73,15 @@ public sealed class AzureStorageOptions
     [Required, StringLength(63, MinimumLength = 3)]
     public string StoriesTable { get; set; } = "PoWatchStories";
 
+    /// <summary>Saved model answers and daily AI usage.</summary>
+    [Required, StringLength(63, MinimumLength = 3)]
+    public string AiTable { get; set; } = "PoWatchAi";
+
     /// <summary>
     /// Every table the app keeps: created at startup, and purged when a user deletes their data (shares
     /// are keyed by token, so the purge also deletes them by owner).
     /// </summary>
-    public string[] AllTables() => [SessionsTable, TicksTable, SceneEventsTable, IngestLedgerTable, RollupsTable, RegularsTable, ProfilesTable, StoriesTable];
+    public string[] AllTables() => [SessionsTable, TicksTable, SceneEventsTable, IngestLedgerTable, RollupsTable, RegularsTable, ProfilesTable, StoriesTable, AiTable];
 
     /// <summary>Highlight snapshots, at {user}/{yyyyMMdd}/{id}.jpg.</summary>
     [Required, StringLength(63, MinimumLength = 3)]

@@ -1,0 +1,67 @@
+@* Alerts in plain words. The sentence is read on this device when it can be; otherwise the server's model
+   reads it once. After that the rules live in this browser and are checked here, for free. *@
+@using PoWatch.Shared.Services
+@inject SensingSession Sensing
+@inject PoWatchApiClient Api
+@inject IJSRuntime JS
+
+<TerminalPanel Title="Alerts" Test="settings-alerts" Flush="true">
+    <Aside>@_rules.Count OF @WatchRules.Max</Aside>
+    <ChildContent>
+        <div class="settings-list">
+            <form class="alert-form" @onsubmit="AddAsync" @onsubmit:preventDefault>
+                <label for="alert-text">Tell me when… <i>e.g. "a dog shows up between 6 and 8pm"</i></label>
+                <div class="alert-form-row">
+                    <RadzenTextBox @bind-Value="_text" Name="alert-text" MaxLength="200" class="alert-input" data-test="alert-text" />
+                    <RadzenButton ButtonType="Radzen.ButtonType.Submit" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Disabled="@(_busy || _rules.Count >= WatchRules.Max)" data-test="alert-add">@(_busy ? "Reading…" : "Add")</RadzenButton>
+                </div>
+            </form>
+            @if (_message is not null)
+            {
+                <p class="term-stat-hint" role="status" data-test="alert-message">@_message</p>
+            }
+            @foreach (var rule in _rules)
+            {
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="() => RemoveAsync(rule)" title="Remove this alert" data-test="alert-rule">
+                    <span>@rule.ToString()</span><b>✕</b>
+                </RadzenButton>
+            }
+        </div>
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    private List<WatchRule> _rules = [];
+    private string _text = string.Empty;
+    private string? _message;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync() => _rules = await WatchRules.LoadAsync(JS);
+
+    private async Task AddAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_text) || _busy) return;
+        _busy = true;
+        _message = null;
+        // Asked while the click is still a user gesture, or the browser refuses to prompt.
+        var permission = await JS.TryInvokeAsync<string>("powatchCues.allowNotifications");
+
+        var parsed = WatchRuleParser.Parse(_text) is { } local ? new ParsedAlertDto([.. local], null) : await Api.ParseAlertAsync(_text);
+        _busy = false;
+        if (parsed is null) { _message = "The server did not answer; try a simpler sentence."; return; }
+        if (parsed.Rules.Count == 0) { _message = parsed.Message; return; }
+
+        await SaveAsync([.. _rules.Union(parsed.Rules).Take(WatchRules.Max)]);
+        _text = string.Empty;
+        _message = permission == "granted" ? "Added. Alerts arrive while a session runs." : "Added. Allow notifications to see alerts outside this tab.";
+    }
+
+    private Task RemoveAsync(WatchRule rule) => SaveAsync([.. _rules.Where(r => r != rule)]);
+
+    private async Task SaveAsync(List<WatchRule> rules)
+    {
+        _rules = rules;
+        Sensing.Rules = rules;
+        await WatchRules.SaveAsync(JS, rules);
+    }
+}

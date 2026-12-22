@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using PoWatch.Application.Features.Alerts;
 using PoWatch.Application.Features.Data;
 using PoWatch.Application.Features.Ingest;
+using PoWatch.Application.Features.Postcards;
 using PoWatch.Application.Features.Recaps;
 using PoWatch.Application.Features.Regulars;
 using PoWatch.Application.Features.Sessions;
@@ -28,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<PeriodStoryService>();
         services.AddScoped<WrappedService>();
         services.AddScoped<AssistService>();
+        services.AddScoped<PostcardService>();
         services.AddScoped<RetentionService>();
 
         return services;

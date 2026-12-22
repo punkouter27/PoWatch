@@ -371,6 +371,43 @@ public sealed class InMemoryStoryStore(InMemoryStorageState state) : IStoryStore
     }
 }
 
+public sealed class InMemoryUserMediaStore : IUserMediaStore
+{
+    private readonly ConcurrentDictionary<(string, string), byte[]> _files = new();
+
+    public Task<byte[]?> GetAsync(string userId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(_files.GetValueOrDefault((userId, name)));
+
+    public Task SaveAsync(string userId, string name, byte[] content, CancellationToken cancellationToken)
+    {
+        _files[(userId, name)] = content;
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class InMemoryAiStore : IAiUsageStore, IAiAnswerPruner
+{
+    private readonly ConcurrentDictionary<(DateOnly Day, string Model), AiUsage> _usage = new();
+
+    public Task AddAsync(AiUsage delta, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(delta);
+        _usage.AddOrUpdate((delta.Day, delta.Model), delta, (_, had) => had with
+        {
+            Requests = had.Requests + delta.Requests,
+            Calls = had.Calls + delta.Calls,
+            InputTokens = had.InputTokens + delta.InputTokens,
+            OutputTokens = had.OutputTokens + delta.OutputTokens,
+        });
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<AiUsage>> ListAsync(DateOnly from, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AiUsage>>([.. _usage.Values.Where(u => u.Day >= from)]);
+
+    public Task PruneAsync(DateTimeOffset olderThan, CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
 public sealed class InMemoryUserDataStore(InMemoryStorageState state) : IUserDataStore
 {
     public Task PurgeAsync(string userId, CancellationToken cancellationToken)

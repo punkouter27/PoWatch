@@ -3,8 +3,10 @@ using System.ClientModel.Primitives;
 using System.Text.Json;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using OpenAI;
 using PoWatch.Application.Options;
 using PoWatch.Application.Contracts;
@@ -41,8 +43,9 @@ public static class RecapAi
         // The selector lists configured models in this order, after Template and Auto.
         private static readonly AiProviderType[] Offered = [AiProviderType.AzureOpenAi, AiProviderType.Gemini, AiProviderType.Ollama];
 
-        // Auto's preference and the fallback order: the free local model when it answers, then the cloud.
-        private static readonly string[] Preference = [nameof(AiProviderType.Ollama), nameof(AiProviderType.Gemini), nameof(AiProviderType.AzureOpenAi)];
+        // Auto's preference and the fallback order: the free local model when it answers, then Azure, with
+        // Google last (the cloud rule: Azure by default).
+        private static readonly string[] Preference = [nameof(AiProviderType.Ollama), nameof(AiProviderType.AzureOpenAi), nameof(AiProviderType.Gemini)];
 
         private readonly Dictionary<string, IChatClient> _clients = new(StringComparer.Ordinal);
         private readonly Dictionary<string, AiModelDto> _labels = new(StringComparer.Ordinal);
@@ -72,9 +75,15 @@ public static class RecapAi
                     AiProviderType.Gemini => configuration["Gemini:Model"] ?? new GeminiOptions().Model,
                     _ => configuration["Ollama:Model"] ?? new OllamaOptions().Model
                 };
-                _clients.Add(id, new ChatClientBuilder(client)
-                    .UseDistributedCache(configure: cache => cache.CacheKeyAdditionalValues = [id, model])
-                    .Build(services));
+                var saved = services.GetKeyedService<IDistributedCache>(AiAnswers.CacheKey);
+                var usage = services.GetService<IAiUsageStore>();
+                var log = services.GetService<ILoggerFactory>()?.CreateLogger<UsageChatClient>();
+                var builder = new ChatClientBuilder(client);
+                // First added is outermost: requests are counted, then the saved answers, then the spend.
+                if (usage is not null) builder.Use(inner => new UsageChatClient(inner, usage, _time, log, model, reachesModel: false));
+                builder.UseDistributedCache(saved, cache => cache.CacheKeyAdditionalValues = [id, model]);
+                if (usage is not null) builder.Use(inner => new UsageChatClient(inner, usage, _time, log, model, reachesModel: true));
+                _clients.Add(id, builder.Build(services));
                 _labels.Add(id, new AiModelDto(id, provider == AiProviderType.AzureOpenAi ? "Azure OpenAI" : id, model));
             }
             if (_clients.Count > 0) models.Add(new AiModelDto(AutoId, AutoId, "Ollama, else cloud"));
@@ -176,16 +185,18 @@ public static class RecapAi
     }
 
     /// <param name="key">Null signs in to Azure with the app's Entra identity instead.</param>
-    private static IChatClient OpenAi(Uri endpoint, ApiKeyCredential? key, string model)
+    private static IChatClient OpenAi(Uri endpoint, ApiKeyCredential? key, string model) =>
+        OpenAiClient(endpoint, key).GetChatClient(model).AsIChatClient();
+
+    internal static OpenAIClient OpenAiClient(Uri endpoint, ApiKeyCredential? key)
     {
         var options = new OpenAIClientOptions { Endpoint = endpoint };
         // The token-policy constructor is marked evaluation-only; it is the SDK's documented keyless
         // route to Azure's v1 endpoint, and the alternative is a second SDK (Azure.AI.OpenAI).
 #pragma warning disable OPENAI001
-        var client = key is null
+        return key is null
             ? new OpenAIClient(new BearerTokenPolicy(new DefaultAzureCredential(), "https://cognitiveservices.azure.com/.default"), options)
             : new OpenAIClient(key, options);
 #pragma warning restore OPENAI001
-        return client.GetChatClient(model).AsIChatClient();
     }
 }

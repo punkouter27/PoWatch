@@ -26,6 +26,8 @@ public sealed class AzureProfileStore(AzureStorageClients clients, IOptions<Azur
             ["UserId"] = profile.UserId,
             ["TimeZoneId"] = profile.TimeZoneId,
             ["RetentionDays"] = profile.RetentionDays,
+            ["PostcardEmail"] = profile.PostcardEmail,
+            ["PostcardSentWeek"] = profile.PostcardSentWeek?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
         };
         await _table.UpsertEntityAsync(entity, TableUpdateMode.Replace, cancellationToken);
     }
@@ -41,5 +43,7 @@ public sealed class AzureProfileStore(AzureStorageClients clients, IOptions<Azur
         UserId = e.GetString("UserId") ?? string.Empty,
         TimeZoneId = e.GetString("TimeZoneId"),
         RetentionDays = e.GetInt32("RetentionDays"),
+        PostcardEmail = e.GetString("PostcardEmail"),
+        PostcardSentWeek = DateOnly.TryParseExact(e.GetString("PostcardSentWeek"), "yyyy-MM-dd", out var week) ? week : null,
     };
 }

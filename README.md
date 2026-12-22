@@ -39,6 +39,30 @@ Never inferred, with the reason each one is off limits:
   stigmatizing, and strays into unregulated medical diagnosis.
 There is no Ask box: the app tells you what happened, it does not answer questions.
 
+## Alerts, briefing, postcard and weather
+
+- **Alerts in plain words** (Settings → Recording → Alerts): "a dog between 6 and 8pm". Common sentences are
+  read on the device; only the rest go to a model (the chosen one, else Azure), once. Rules then run free in
+  the browser. A rule is a thing the detector knows plus hours of the day.
+- **Listen to a day** (Journal): an Azure voice (`AzureOpenAi:SpeechDeployment`), else the browser's own.
+- **Weekly postcard** (Journal → week): numbers from the week, art painted on request from those numbers only
+  (`AzureOpenAi:ImageDeployment`; never a camera frame), Share, and, once `Email:Endpoint` and `Email:Sender`
+  name an Azure Communication Services resource, a Monday email to your own sign-in address.
+- **Weather and daylight** (Journal → Explore patterns): name a city; Open-Meteo (free, no key) is compared
+  with the last 60 days.
+
+## Camera effects, 3D and sound
+
+- **View menu** on the camera: motion smoke, glass lenses on detections, ghost mode (a smoke silhouette instead
+  of you) and a draggable privacy curtain. They change the screen only; while ghost or curtain is on, highlight
+  moments are kept without a picture. Effects slow themselves down when detection needs the GPU.
+- **Focus** gives a big picture with three readouts and a side drawer; **Show companion** adds a soft creature
+  that naps and perks up with the room.
+- **Journal**: replay a day in a 3D room, grow a terrarium from its numbers (saves `.glb`), view a snapshot in
+  3D (on-device depth model, downloaded once), and time-lapses have a synthesised **Sound of the day**.
+- Pets and wildlife get synthesised **animal voices** when they arrive or move (Settings → Preferences).
+- 3D assets are built by `scripts/blender/build_assets.py`; editable `.blend` files are in `assets/blender/`.
+
 **Full-body capture (motion capture for games).** Settings → Recording → *Full-body capture* (needs
 Posture; off by default). While a session runs, the larger MediaPipe pose model follows one person at up
 to ~30 fps; a label over the camera says whether it is capturing or what is out of view (stand back so
@@ -134,7 +158,9 @@ probe. On a phone, the sections are a bottom tab bar (`BottomNav`).
 Session and day recaps (and their PDFs) are written by a template by default. Set
 `AiProvider:Provider` to `AzureOpenAi` to let a model rewrite the
 paragraph; the numbers always come from the stats, and the template takes over on any timeout, error
-or invented number. With no server model, **WRITES → This browser** (AI menu) rewords the day recap and the
+or invented number. `Auto` uses a local Ollama when it answers, then Azure OpenAI, then Google Gemini.
+Model answers are saved for 30 days (`PoWatchAi` table), so the same facts are never paid for twice, and
+`/diag` shows calls, tokens and saved answers per model. With no server model, **WRITES → This browser** (AI menu) rewords the day recap and the
 Live summary on the device instead (`js/local-ai.js`): the browser's built-in model (Prompt API) when it
 has one, else Qwen2.5-0.5B-Instruct in `js/writer-worker.js` (~0.5 GB once, WebGPU or CPU). The choice
 is remembered per browser; Template keeps plain template text.

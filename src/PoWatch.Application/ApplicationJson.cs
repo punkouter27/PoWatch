@@ -13,6 +13,7 @@ namespace PoWatch.Application;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(RecapRewrite))]
 [JsonSerializable(typeof(AssistService.HeadlineReply))]
+[JsonSerializable(typeof(AssistService.AlertReply))]
 [JsonSerializable(typeof(SessionSummaryDto))]
 internal sealed partial class AiReplyJson : JsonSerializerContext;
 

@@ -42,6 +42,10 @@
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
   </ItemGroup>
+  <!-- Email: the weekly postcard, when Azure Communication Services is configured -->
+  <ItemGroup>
+    <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
+  </ItemGroup>
   <!-- Azure Storage -->
   <ItemGroup>
     <PackageVersion Include="Azure.Data.Tables" Version="12.13.0" />

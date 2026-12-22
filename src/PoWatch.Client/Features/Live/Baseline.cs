@@ -9,7 +9,7 @@ namespace PoWatch.Client.Features.Live;
 /// </summary>
 internal static class Baseline
 {
-    public const int DaysNeeded = 3;
+    public const int DaysNeeded = 7;
 
     /// <summary>Earlier days (not today) with anything watched, from the patterns' 28-day calendar.</summary>
     public static int Days(PatternStatsDto? patterns)

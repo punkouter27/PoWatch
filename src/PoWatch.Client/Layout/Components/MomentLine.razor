@@ -15,6 +15,10 @@
             <img src="@url" alt="Snapshot: @Entry.Text" loading="lazy" />
         </a>
     }
+    @if (OnView3D.HasDelegate)
+    {
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button moment-3d" Click="OnView3D" title="See this snapshot in 3D" data-test="moment-3d">3D</RadzenButton>
+    }
 </li>
 
 @code {
@@ -37,6 +41,9 @@
 
     /// <summary>When consecutive identical lines were collapsed, how many were merged.</summary>
     [Parameter] public int RepeatCount { get; set; } = 1;
+
+    /// <summary>Set for a snapshot that can be seen in 3D.</summary>
+    [Parameter] public EventCallback OnView3D { get; set; }
 
     private string Time => Entry.AtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture);
 

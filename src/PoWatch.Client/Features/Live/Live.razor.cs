@@ -22,6 +22,10 @@ public sealed partial class Live
     private bool _privacyBlur;
     private bool _cameraExpanded;
     private bool _opticalFocus;
+    private bool _focus;
+    private bool _drawerOpen;
+    private bool _companion;
+    private const string CompanionKey = "powatch:companion";
     private string _narrationSearch = string.Empty;
     private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
@@ -35,8 +39,8 @@ public sealed partial class Live
     private string? _spaceBackdrop;
     private DateTimeOffset _spaceBackdropAt;
 
-    /// <summary>No picture behind the heat while the preview is blurred, in the demo, or before the camera runs.</summary>
-    private string? SpaceBackdrop => _privacyBlur || !Sensing.IsRunning || Sensing.Live.Demo ? null : _spaceBackdrop;
+    /// <summary>No picture behind the heat while the preview is blurred or covered, in the demo, or before the camera runs.</summary>
+    private string? SpaceBackdrop => _privacyBlur || Sensing.Effects.CoversPicture || !Sensing.IsRunning || Sensing.Live.Demo ? null : _spaceBackdrop;
     private SpaceStatsDto? _space;
     private PatternStatsDto? _patterns;
     private ObjectStatsDto? _objects;
@@ -120,6 +124,11 @@ public sealed partial class Live
         if (firstRender)
         {
             _self = DotNetObjectReference.Create(this);
+            if (await JS.TryInvokeAsync<string>("localStorage.getItem", CompanionKey) == "1")
+            {
+                _companion = true;
+                StateHasChanged();
+            }
             await JS.TryInvokeVoidAsync("powatchFeed.watchReturn", _self, 300);
             await DockFeedAsync();
         }
@@ -138,7 +147,7 @@ public sealed partial class Live
     private async Task ToggleCameraExpandAsync()
     {
         _cameraExpanded = !_cameraExpanded;
-        if (_cameraExpanded) _opticalFocus = false;
+        if (_cameraExpanded) (_opticalFocus, _focus) = (false, false);
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
     }
@@ -146,9 +155,25 @@ public sealed partial class Live
     private async Task ToggleOpticalFocusAsync()
     {
         _opticalFocus = !_opticalFocus;
-        if (_opticalFocus) _cameraExpanded = false;
+        if (_opticalFocus) (_cameraExpanded, _focus) = (false, false);
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleFocusAsync()
+    {
+        _focus = !_focus;
+        if (_focus) (_cameraExpanded, _opticalFocus) = (false, false);
+        _drawerOpen = false;
+        _layoutChanged = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ToggleCompanionAsync()
+    {
+        _companion = !_companion;
+        _layoutChanged = true;
+        await JS.TryInvokeVoidAsync("localStorage.setItem", CompanionKey, _companion ? "1" : "0");
     }
 
     private void OnNarrationSearchChanged(string query) => _narrationSearch = query;

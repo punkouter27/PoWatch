@@ -25,6 +25,7 @@
   let _canvas = null;
   let _ctx = null;
   let _previous = null;
+  let _covered = false;
   let _clock = null;
   let _wakeLock = null;
 
@@ -104,7 +105,8 @@
     _clock.onmessage = () => {
       const s = sample(video);
       // Only ticks with a frame count, so the first time-lapse frame lands as soon as the camera has one.
-      if (s && ticks++ % every === 0) window.powatchTimelapse?.capture(video);
+      // No frame is kept while the user has covered the picture (ghost or curtain).
+      if (s && !_covered && ticks++ % every === 0) window.powatchTimelapse?.capture(video);
       // JSON text, parsed by .NET's source-generated context: trim-safe, no reflection.
       if (s) dotnetRef.invokeMethodAsync('OnPixelSample', JSON.stringify(s)).catch(() => { /* circuit gone */ });
     };
@@ -143,5 +145,8 @@
     return window.powatchFrame.canvas(video, 640)?.toDataURL('image/jpeg', 0.8) ?? null;
   }
 
-  window.powatchPixels = { start, stop, snapshot };
+  // Set while ghost mode or the curtain covers the picture; it outlives stop/start on purpose.
+  function covered(on) { _covered = !!on; }
+
+  window.powatchPixels = { start, stop, snapshot, covered };
 })();

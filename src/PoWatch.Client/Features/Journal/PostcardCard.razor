@@ -1,0 +1,121 @@
+@* The week as a postcard: a few lines, art painted on request from the numbers only, shared from here or
+   emailed every Monday when the server can send email. *@
+@inject PoWatchApiClient Api
+@inject IJSRuntime JS
+
+<TerminalPanel Title="Postcard" Class="reader" Test="postcard">
+    <Aside>WEEK OF @(_card?.Week.ToString("d MMM", CultureInfo.CurrentCulture) ?? "—")</Aside>
+    <ChildContent>
+        @if (!_loaded)
+        {
+            <Skeleton Heights="@([80])" Span="term-span-4" />
+        }
+        else if (_card is null)
+        {
+            <p class="term-empty" data-test="postcard-empty">Nothing was observed that week, so there is no postcard.</p>
+        }
+        else
+        {
+            <article class="postcard">
+                @if (_card.HasArt)
+                {
+                    <img class="postcard-art" src="@PoWatchApiClient.PostcardArtUrl(_card.Week, Zone)" alt="Painted postcard of the week" />
+                }
+                <div>
+                    <h3 class="postcard-headline" data-test="postcard-headline">@_card.Headline</h3>
+                    <ul class="extras-list">
+                        @foreach (var line in _card.Lines)
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                </div>
+            </article>
+            <div class="extras-row">
+                @if (!_card.HasArt)
+                {
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="PaintAsync" Disabled="@_busy" data-test="postcard-paint">@(_busy ? "Painting…" : "Paint it")</RadzenButton>
+                }
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="ShareAsync" data-test="postcard-share">Share</RadzenButton>
+                @if (_settings is { EmailAvailable: true })
+                {
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="EmailAsync" Disabled="@_busy">Email it to me</RadzenButton>
+                }
+            </div>
+        }
+        @if (_settings is { } settings)
+        {
+            <div class="extras-row">
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(settings.Weekly ? "true" : "false")"
+                              Click="ToggleWeeklyAsync" Disabled="@(!settings.EmailAvailable || settings.Email is null)" data-test="postcard-weekly">
+                    <span>Email me every Monday</span><b>@(settings.Weekly ? "ON" : "OFF")</b>
+                </RadzenButton>
+                @if (!settings.EmailAvailable)
+                {
+                    <span class="term-stat-hint">Email is not set up on this server yet; Share works.</span>
+                }
+            </div>
+        }
+        @if (_message is not null)
+        {
+            <p class="term-stat-hint" role="status">@_message</p>
+        }
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    /// <summary>A day in the week; null is this week.</summary>
+    [Parameter] public DateOnly? Day { get; set; }
+
+    private static string Zone => TimeZoneInfo.Local.Id;
+
+    private DateOnly? _shown;
+    private PostcardDto? _card;
+    private PostcardSettingsDto? _settings;
+    private bool _loaded;
+    private bool _busy;
+    private string? _message;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var day = Day ?? DateOnly.FromDateTime(DateTime.Now);
+        if (day == _shown) return;
+        (_shown, _loaded, _message) = (day, false, null);
+        var card = Api.GetPostcardAsync(day, Zone);
+        _settings ??= await Api.GetPostcardSettingsAsync();
+        var result = await card;
+        if (day != _shown) return;
+        (_card, _loaded) = (result, true);
+    }
+
+    private async Task PaintAsync()
+    {
+        if (_card is not { } card) return;
+        _busy = true;
+        if (await Api.PaintPostcardAsync(card.Week, Zone)) _card = card with { HasArt = true };
+        else _message = "The art could not be painted just now.";
+        _busy = false;
+    }
+
+    private async Task ShareAsync()
+    {
+        if (_card is not { } card) return;
+        var result = await JS.TryInvokeAsync<string>("powatchExtras.share",
+            card.HasArt ? PoWatchApiClient.PostcardArtUrl(card.Week, Zone) : null, card.Headline, string.Join('\n', card.Lines));
+        _message = result == "saved" ? "Saved to your downloads." : null;
+    }
+
+    private async Task EmailAsync()
+    {
+        if (_card is not { } card) return;
+        _busy = true;
+        _message = await Api.SendPostcardAsync(card.Week, Zone) ? "Sent." : "The email could not be sent.";
+        _busy = false;
+    }
+
+    private async Task ToggleWeeklyAsync()
+    {
+        if (_settings is not { } settings) return;
+        _settings = await Api.UpdatePostcardSettingsAsync(!settings.Weekly, Zone) ?? settings;
+    }
+}

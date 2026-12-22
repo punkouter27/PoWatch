@@ -87,7 +87,7 @@ builder.Services.AddPoWatchRateLimiting(builder.Environment);
 
 builder.Services.AddPoWatchApplication();
 builder.Services.AddPoWatchInfrastructure();
-// ponytail: in-memory recap response cache (200 MB cap), lost on restart; swap in Redis/SQL if that matters.
+// HybridCache's second level. Model answers have their own persistent cache (AiAnswers.CacheKey).
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddPoWatchRecapAi(builder.Configuration);
 builder.Services.AddBrowserAiSelection();
@@ -95,6 +95,7 @@ builder.Services.AddBrowserAiSelection();
 if (!builder.Environment.IsEnvironment("Test"))
 {
     builder.Services.AddHostedService<RetentionJob>();
+    builder.Services.AddHostedService<WeeklyPostcardJob>();
 }
 // Request validators, registered by type (no assembly scanning) and injected into the endpoints.
 builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();

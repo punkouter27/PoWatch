@@ -23,9 +23,8 @@ internal static class ProfileEndpoints
                     return Results.BadRequest(new { message = $"retentionDays must be one of {string.Join(", ", UserProfile.RetentionChoices)}, or null to keep everything." });
 
                 var existing = await profiles.GetAsync(userId, ct);
-                var profile = new UserProfile
+                var profile = (existing ?? new UserProfile { UserId = userId }) with
                 {
-                    UserId = userId,
                     TimeZoneId = LocalDay.FindZone(request.TimeZoneId) is not null ? request.TimeZoneId : existing?.TimeZoneId,
                     RetentionDays = request.RetentionDays,
                 };

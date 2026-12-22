@@ -35,6 +35,10 @@
                 <WrappedCard Kind="month" Day="@PeriodDay" />
             }
             <PeriodStory Kind="@view" Day="@PeriodDay" />
+            @if (view == "week")
+            {
+                <PostcardCard Day="@PeriodDay" />
+            }
         }
         else
         {

@@ -15,7 +15,7 @@ namespace PoWatch.Mobile.Services.Sensing;
 public sealed class Detector : IDisposable
 {
     public const int InputSize = 384;
-    public const double Threshold = 0.5;
+    public const double Threshold = CentroidTracker.LowScore;
 
     private InferenceSession? _session;
     private string? _inputName, _logitsName, _boxesName;

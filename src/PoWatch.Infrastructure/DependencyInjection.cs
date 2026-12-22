@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using PoWatch.Application.Contracts;
 using PoWatch.Infrastructure.Persistence;
 using PoWatch.Infrastructure.Runtime;
@@ -26,6 +28,21 @@ public static class DependencyInjection
         services.AddSingleton<IUserDataStore, AzureUserDataStore>();
         services.AddSingleton<IProfileStore, AzureProfileStore>();
         services.AddSingleton<IStoryStore, AzureStoryStore>();
+
+        services.AddSingleton<AzureAiStore>();
+        services.AddSingleton<IAiUsageStore>(sp => sp.GetRequiredService<AzureAiStore>());
+        services.AddSingleton<IAiAnswerPruner>(sp => sp.GetRequiredService<AzureAiStore>());
+        services.AddKeyedSingleton<IDistributedCache>(AiAnswers.CacheKey, (sp, _) => sp.GetRequiredService<AzureAiStore>());
+
+        services.AddSingleton<IUserMediaStore, AzureUserMediaStore>();
+        services.AddSingleton<IEmailSender, AzureEmailSender>();
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AzureMedia>(sp,
+            new HttpClient(RetryingConnectHandler.Create()) { Timeout = TimeSpan.FromSeconds(90) }));
+        services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<AzureMedia>());
+        services.AddSingleton<IPostcardArtist>(sp => sp.GetRequiredService<AzureMedia>());
+        services.AddSingleton<IWeatherSource>(sp => new OpenMeteoWeather(
+            new HttpClient(RetryingConnectHandler.Create()) { Timeout = TimeSpan.FromSeconds(8) },
+            sp.GetRequiredService<ILogger<OpenMeteoWeather>>()));
 
         // Runs once before the app accepts requests: creates the tables and containers.
         services.AddHostedService<AzureStorageInitializer>();

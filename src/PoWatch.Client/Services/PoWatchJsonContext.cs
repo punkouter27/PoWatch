@@ -64,5 +64,12 @@ namespace PoWatch.Client.Services;
 [JsonSerializable(typeof(ReelPlan))]
 [JsonSerializable(typeof(PulseHudPayload))]
 [JsonSerializable(typeof(List<BehavioralTelemetryPoint>))]
+[JsonSerializable(typeof(List<AiUsageDto>))]
+[JsonSerializable(typeof(ParseAlertDto))]
+[JsonSerializable(typeof(ParsedAlertDto))]
+[JsonSerializable(typeof(BriefingDto))]
+[JsonSerializable(typeof(WeatherLinksDto))]
+[JsonSerializable(typeof(PostcardDto))]
+[JsonSerializable(typeof(PostcardSettingsDto))]
 [JsonSerializable(typeof(JsonElement))]
 internal sealed partial class PoWatchJsonContext : JsonSerializerContext;

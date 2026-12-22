@@ -7,6 +7,9 @@
 // frames stay, how long each is held and what is written under it; saveReel() only paints that plan
 // (a title card, the frames with their time, caption and an activity strip, a closing card of the
 // day's numbers) and records it the same way.
+//
+// Both carry a soundtrack synthesised from the pictures (soundscape.js), heard while the flipbook
+// plays and written into the WebM's audio track.
 (function () {
   'use strict';
 
@@ -99,7 +102,7 @@
     if (_playing || !canvas) return null;
     const shots = await stamps(day);
     if (shots.length === 0) return null;
-    const video = await record(canvas, shots, fps);
+    const video = await record(canvas, shots, fps, true);
     if (!video) return null;
     if (_videoUrl) URL.revokeObjectURL(_videoUrl);
     _videoUrl = URL.createObjectURL(video);
@@ -161,8 +164,9 @@
         ctx.textAlign = 'left';
       };
 
-      const video = await encode(canvas, plan.fps, async (wait) => {
+      const video = await encode(canvas, plan.fps, async (wait, sound) => {
         card(plan.title, ['the highlights']);
+        sound?.frame(null, { seconds: TITLE_SECONDS });
         await wait(TITLE_SECONDS * plan.fps);
 
         const strip = unit * 1.2;       // the activity strip along the bottom edge
@@ -170,6 +174,7 @@
           const shot = shots[i];
           // A frame pruned since the plan was made leaves the one before it on screen under this shot's text.
           const image = await bitmap(byTime.get(shot.frameAt));
+          sound?.frame(image, { seconds: shot.hold / plan.fps, level: shot.level, star: shot.star });
           if (image) {
             ctx.drawImage(image, 0, 0, width, height);
             image.close();
@@ -207,6 +212,7 @@
 
         if (plan.facts.length) {
           card(plan.title, plan.facts);
+          sound?.frame(null, { seconds: FACTS_SECONDS });
           await wait(FACTS_SECONDS * plan.fps);
         }
       });
@@ -251,8 +257,11 @@
     return true;
   }
 
-  /** Draws `shots` (from stamps()) onto `canvas` one by one at `fps` and records it; resolves with the WebM blob, or null. */
-  async function record(canvas, shots, fps) {
+  /**
+   * Draws `shots` (from stamps()) onto `canvas` one by one at `fps` and records it; resolves with the WebM blob,
+   * or null. `audible` also plays the soundtrack aloud while the canvas is on screen.
+   */
+  async function record(canvas, shots, fps, audible = false) {
     const first = await bitmap(shots[0].key);
     if (!first) return null;
     canvas.width = first.width;
@@ -260,11 +269,13 @@
     first.close();
     const ctx = canvas.getContext('2d');
 
-    return encode(canvas, fps, async (wait) => {
+    return encode(canvas, fps, async (wait, sound) => {
       const stampSize = Math.max(12, Math.round(canvas.height / 18));
       for (const shot of shots) {
         const image = await bitmap(shot.key);
         if (!image) continue; // pruned while this played
+        if (audible && !canvas.isConnected) sound?.mute(); // the page was left
+        sound?.frame(image, { seconds: 1 / fps });
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         image.close();
         const stamp = new Date(shot.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -275,21 +286,27 @@
         ctx.fillText(stamp, 16, 8 + stampSize);
         await wait(1);
       }
-    });
+    }, audible);
   }
 
   /**
    * Records `canvas` (already sized) while `paint` draws on it; `paint` is handed wait(n), which holds
-   * what is drawn for n video frames. Resolves with the WebM blob, or null without MediaRecorder
-   * (the drawing still plays).
+   * what is drawn for n video frames, and the soundtrack (null when silent). Resolves with the WebM
+   * blob, or null without MediaRecorder (the drawing, and an `audible` soundtrack, still play).
    */
-  async function encode(canvas, fps, paint) {
+  async function encode(canvas, fps, paint, audible = false) {
     _playing = true;
     let stream = null;
     let recorder = null;
+    let sound = null;
     try {
-      const type = ['video/webm;codecs=vp9', 'video/webm'].find((t) => window.MediaRecorder?.isTypeSupported(t));
+      sound = await window.powatchSoundscape?.start({ audible }) ?? null;
+      const types = sound?.track
+        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+        : ['video/webm;codecs=vp9', 'video/webm'];
+      const type = types.find((t) => window.MediaRecorder?.isTypeSupported(t));
       stream = type ? canvas.captureStream(fps) : null;
+      if (stream && sound?.track) stream.addTrack(sound.track);
       recorder = stream ? new MediaRecorder(stream, { mimeType: type }) : null;
       const chunks = [];
       if (recorder) {
@@ -297,7 +314,8 @@
         recorder.start();
       }
 
-      await paint((n) => new Promise((resolve) => setTimeout(resolve, n * 1000 / fps)));
+      await paint((n) => new Promise((resolve) => setTimeout(resolve, n * 1000 / fps)), sound);
+      await sound?.end(); // the fade-out is recorded too
 
       if (!recorder) return null;
       await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });
@@ -306,6 +324,7 @@
       // A paint that threw leaves the recorder running; either way the canvas's capture ends here.
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       stream?.getTracks().forEach((track) => track.stop());
+      sound?.close();
       _playing = false;
     }
   }

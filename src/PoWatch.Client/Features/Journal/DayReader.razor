@@ -19,6 +19,7 @@
         else
         {
             <DayRecap Day="@Day" Recap="@_recap" Presence="@_presence" Loaded="@_loaded" Rewriting="@_rewriting" />
+            <DayBriefing Day="@Day" />
 
             <div class="term-stats reader-numbers" data-test="history-numbers">
                 <StatCell Label="Occupancy" Value="@DisplayText.Percent(_presence.Occupancy)" Test="history-occupancy" />
@@ -55,6 +56,15 @@
         <TimelineReplay Day="@Day" StartAt="@At" />
     </ChildContent>
 </TerminalPanel>
+
+@if (_loaded && _presence is { SecondsObserved: > 0 } observed)
+{
+    <TerminalPanel Title="The day in 3D" Class="reader" Test="reader-world">
+        <ChildContent>
+            <DayWorld Day="@Day" Presence="@observed" />
+        </ChildContent>
+    </TerminalPanel>
+}
 
 <TerminalPanel Title="Moments and time-lapse" Class="reader" Test="reader-moments">
     <ChildContent>

@@ -1,7 +1,10 @@
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using PoWatch.Api.Hosting;
 using PoWatch.Application.Contracts;
 using PoWatch.Infrastructure.Persistence;
@@ -36,6 +39,13 @@ internal static class TestStorageExtensions
         services.Replace(ServiceDescriptor.Singleton<IUserDataStore, InMemoryUserDataStore>());
         services.Replace(ServiceDescriptor.Singleton<IProfileStore, InMemoryProfileStore>());
         services.Replace(ServiceDescriptor.Singleton<IStoryStore, InMemoryStoryStore>());
+        services.Replace(ServiceDescriptor.Singleton<IUserMediaStore, InMemoryUserMediaStore>());
+        services.AddSingleton<InMemoryAiStore>();
+        services.Replace(ServiceDescriptor.Singleton<IAiUsageStore>(sp => sp.GetRequiredService<InMemoryAiStore>()));
+        services.Replace(ServiceDescriptor.Singleton<IAiAnswerPruner>(sp => sp.GetRequiredService<InMemoryAiStore>()));
+        services.RemoveAllKeyed<IDistributedCache>(AiAnswers.CacheKey);
+        services.AddKeyedSingleton<IDistributedCache>(AiAnswers.CacheKey, (_, _) =>
+            new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
 
         services.AddSingleton<InMemoryBlobHost>();
         services.AddSingleton<IInMemoryBlobUriProvider>(sp => sp.GetRequiredService<InMemoryBlobHost>());

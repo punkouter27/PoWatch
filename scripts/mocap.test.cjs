@@ -43,13 +43,16 @@ function person(change) {
 
 const INDEX = { nose: 0, lEar: 7, rEar: 8, lShoulder: 11, rShoulder: 12, lElbow: 13, rElbow: 14, lWrist: 15, rWrist: 16, lPinky: 17, rPinky: 18, lIndex: 19, rIndex: 20, lHip: 23, rHip: 24, lKnee: 25, rKnee: 26, lAnkle: 27, rAnkle: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 };
 
-/** Frames as body-overlay.js stores them (MediaPipe axes: x right, y down, z away), `turn` applied to every point. */
-function frames(p, count = 20, turn = [0, 0, 0, 1]) {
+/**
+ * Frames as body-overlay.js stores them (MediaPipe axes: x right, y down, z away), `turn` applied to every
+ * point. `where(f)` gives the hips' place in the picture that frame, [x, y] in frame widths (2 m each).
+ */
+function frames(p, count = 20, turn = [0, 0, 0, 1], where = () => [0.5, 0.5]) {
     const times = new Float64Array(count), data = new Float32Array(count * solver.PER_FRAME);
     for (let f = 0; f < count; f++) {
         times[f] = 1_700_000_000_000 + (f * 33);
         const o = f * solver.PER_FRAME;
-        data.set([0.5, 0.5, 2], o);
+        data.set([...where(f), 2], o);
         for (const [name, i] of Object.entries(INDEX)) {
             const g = M.qrot(turn, p[name]);
             data.set([g[0], -g[1], -g[2], 1], o + solver.HEADER + (i * solver.PER_POINT));
@@ -118,6 +121,54 @@ test('a body turned about the vertical turns only the hips', () => {
         const d = Math.abs((a[0] * c[0]) + (a[1] * c[1]) + (a[2] * c[2]) + (a[3] * c[3]));
         assert.ok(d > 0.999, `${still.names[b]} changed with the turn`);
     }
+});
+
+/** A limb's middle joint (name) in frame f, from the line between its ends: [x, y, z]. */
+function bend(anim, f, upper, middle, lower) {
+    const { joints } = solver.pose(anim, f);
+    const [a, b, c] = [upper, middle, lower].map((name) => joints[anim.names.indexOf(name)]);
+    const axis = M.normalize(M.sub(c, a));
+    const limb = M.sub(b, a);
+    return M.sub(limb, M.scale(axis, M.dot(limb, axis)));
+}
+
+/** Where a joint is, frame by frame. */
+const track = (anim, name) => Array.from({ length: anim.count }, (_, f) => solver.pose(anim, f).joints[anim.names.indexOf(name)]);
+const spread = (values) => Math.max(...values) - Math.min(...values);
+
+test('a knee or elbow captured bending backwards is turned to bend the way it can', () => {
+    const p = person((q) => {
+        q.lKnee = [0.1, -0.45, -0.12];          // behind the line from hip to ankle
+        q.lElbow = [0.2, 0.22, 0];              // arm hanging, forearm going back
+        q.lWrist = [0.2, 0.0, -0.2];
+    });
+    const anim = solver.solve(...Object.values(frames(p)), 30);
+    assert.ok(bend(anim, 5, 'LeftUpLeg', 'LeftLeg', 'LeftFoot')[2] >= -0.005, 'the knee points forward');
+    assert.ok(bend(anim, 5, 'LeftArm', 'LeftForeArm', 'LeftHand')[2] < 0, 'the elbow points back');
+});
+
+test('a foot that is down stays put while the capture wobbles, and a real slide is kept', () => {
+    const wobble = frames(person(), 60, undefined, (f) => [0.5 + (0.015 * Math.sin(f * Math.PI / 10)), 0.5]);
+    const planted = solver.solve(wobble.times, wobble.data, 30);
+    for (const name of ['LeftFoot', 'RightFoot', 'LeftToeBase']) {
+        const at = track(planted, name).slice(5, 55);
+        assert.ok(spread(at.map((v) => v[0])) < 0.005, `${name} skates ${spread(at.map((v) => v[0])).toFixed(3)} m`);
+    }
+    const slide = frames(person(), 60, undefined, (f) => [0.2 + (0.01 * f), 0.5]);
+    const x = track(solver.solve(slide.times, slide.data, 30), 'LeftFoot').map((v) => v[0]);
+    assert.ok(x[55] - x[5] > 0.85, 'moving at 0.6 m/s is not planted');
+});
+
+test('a jump follows an arc off the floor instead of standing on its feet', () => {
+    // Half a second in the air, the whole body 30 cm up in the picture at the top (0.15 frame widths).
+    const height = (f) => (f > 20 && f < 36 ? 0.6 * ((f - 20) / 16) * (1 - ((f - 20) / 16)) : 0);
+    const jump = frames(person(), 56, undefined, (f) => [0.5, 0.5 - height(f)]);
+    const anim = solver.solve(jump.times, jump.data, 30);
+    const hips = track(anim, 'Hips').map((v) => v[1]), toes = track(anim, 'LeftToeBase').map((v) => v[1]);
+    const rise = Math.max(...hips) - hips[5];
+    assert.ok(rise > 0.2 && rise < 0.45, `rose ${rise.toFixed(2)} m`);
+    assert.ok(Math.max(...toes) > 0.2, 'the feet leave the floor');
+    for (const f of [5, 50]) assert.ok(Math.abs(toes[f]) < 0.01 && Math.abs(hips[f] - hips[5]) < 0.01, `frame ${f} stands on the floor`);
 });
 
 test('Z-X-Y Euler angles rebuild the rotation they came from', () => {

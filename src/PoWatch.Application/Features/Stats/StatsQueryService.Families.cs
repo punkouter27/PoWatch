@@ -131,7 +131,15 @@ public sealed partial class StatsQueryService
         static double Occupancy(Rollup r) => r.OccupancyFraction;
         static double VisitsPerHour(Rollup r) => r.Seconds > 0 ? r.Visits / (r.Seconds / 3600) : 0;
 
-        var baselineDays = calendar.Where(r => r.Ticks > 0 && r.BucketStartUtc >= baselineStart && r.BucketStartUtc < todayStart).ToList();
+        // Today is only part of a day, so it is held against the same hours of earlier days, not whole ones.
+        var hourNow = TimeZoneInfo.ConvertTime(now, zone).Hour;
+        var baselineDays = baselineHours
+            .Where(r => r.Ticks > 0 && TimeZoneInfo.ConvertTime(r.BucketStartUtc, zone).Hour <= hourNow)
+            .GroupBy(r => LocalDay.Of(r.BucketStartUtc, zone))
+            .OrderBy(g => g.Key)
+            .Select(g => Total(g))
+            .ToList();
+        var wholeDays = calendar.Where(r => r.Ticks > 0 && r.BucketStartUtc >= baselineStart && r.BucketStartUtc < todayStart).ToList();
         var todayTotal = Total(todayHours);
         var usualProfile = PatternStats.HourlyProfile(baselineHours, zone, Occupancy);
         var todayProfile = PatternStats.HourlyProfile(todayHours, zone, Occupancy);
@@ -147,11 +155,11 @@ public sealed partial class StatsQueryService
                 ? []
                 :
                 [
-                    Anomaly(AnomalyMath.Compare("occupancy", Occupancy(todayTotal), baselineDays.Select(Occupancy).ToList())),
-                    Anomaly(AnomalyMath.Compare("visits/hour", VisitsPerHour(todayTotal), baselineDays.Select(VisitsPerHour).ToList())),
-                    Anomaly(AnomalyMath.Compare("motion", todayTotal.Motion.Mean, baselineDays.Select(r => r.Motion.Mean).ToList())),
+                    Anomaly(AnomalyMath.Compare("occupancy", Occupancy(todayTotal), baselineDays.Select(Occupancy).ToList(), AnomalyMath.MinBaselineDays)),
+                    Anomaly(AnomalyMath.Compare("visits/hour", VisitsPerHour(todayTotal), baselineDays.Select(VisitsPerHour).ToList(), AnomalyMath.MinBaselineDays)),
+                    Anomaly(AnomalyMath.Compare("motion", todayTotal.Motion.Mean, baselineDays.Select(r => r.Motion.Mean).ToList(), AnomalyMath.MinBaselineDays)),
                 ],
-            OccupancyTrendPerDay = AnomalyMath.TrendSlope(baselineDays.Select(Occupancy).ToList()),
+            OccupancyTrendPerDay = AnomalyMath.TrendSlope(wholeDays.Select(Occupancy).ToList()),
             NextBusyHour = PatternStats.NextBusyHour(baselineHours, zone, now, Occupancy),
             Calendar = calendar.Where(r => r.Ticks > 0).Select(r => new DayValueDto
             {

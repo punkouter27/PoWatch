@@ -11,6 +11,9 @@ public static class WatchRules
     public const int Max = 8;
     private const string Key = "powatch:rules";
 
+    public static Task SaveAsync(IJSRuntime js, List<WatchRule> rules) =>
+        js.TryInvokeVoidAsync("localStorage.setItem", Key, JsonSerializer.Serialize(rules, PoWatchJsonContext.Default.ListWatchRule));
+
     public static async Task<List<WatchRule>> LoadAsync(IJSRuntime js)
     {
         try
