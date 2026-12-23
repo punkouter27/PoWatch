@@ -51,13 +51,13 @@
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm"
                   DestinationFolder="$(_TransformersDir)" DestinationFileName="ort-wasm-simd-threaded.jsep.wasm"
                   Condition="!Exists('$(_TransformersDir)\ort-wasm-simd-threaded.jsep.wasm')" />
-    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/vision_bundle.mjs"
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs"
                   DestinationFolder="$(_MediaPipeDir)" DestinationFileName="vision_bundle.mjs"
                   Condition="!Exists('$(_MediaPipeDir)\vision_bundle.mjs')" />
-    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm/vision_wasm_module_internal.js"
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm/vision_wasm_module_internal.js"
                   DestinationFolder="$(_MediaPipeWasmDir)" DestinationFileName="vision_wasm_module_internal.js"
                   Condition="!Exists('$(_MediaPipeWasmDir)\vision_wasm_module_internal.js')" />
-    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm/vision_wasm_module_internal.wasm"
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm/vision_wasm_module_internal.wasm"
                   DestinationFolder="$(_MediaPipeWasmDir)" DestinationFileName="vision_wasm_module_internal.wasm"
                   Condition="!Exists('$(_MediaPipeWasmDir)\vision_wasm_module_internal.wasm')" />
   </Target>

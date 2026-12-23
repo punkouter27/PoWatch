@@ -39,7 +39,7 @@ public sealed class KeyVaultConfiguration
 
             var credential = new DefaultAzureCredential();
             var secretClient = new SecretClient(keyVaultUri, credential, clientOptions);
-            builder.AddAzureKeyVault(secretClient, new KeyVaultSecretManager());
+            builder.AddAzureKeyVault(secretClient, new PoWatchKeyVaultSecretManager());
             logger.Information("Key Vault configuration source added successfully");
         }
         catch (UriFormatException ex)
@@ -58,5 +58,46 @@ public sealed class KeyVaultConfiguration
         }
 
         return builder;
+    }
+}
+
+/// <summary>
+/// Filters shared Key Vault (<c>kv-poshared2</c>) secrets down to <c>PoWatch--*</c> plus the
+/// small allowlist of shared roots PoWatch consumes, avoiding 100+ unnecessary secret fetches per boot.
+/// </summary>
+internal sealed class PoWatchKeyVaultSecretManager : KeyVaultSecretManager
+{
+    private const string AppPrefix = "PoWatch--";
+
+    private static readonly HashSet<string> AllowedSharedRoots = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AzureAd",
+        "Gemini",
+        "AzureOpenAI",
+    };
+
+    public override bool Load(SecretProperties secret)
+    {
+        if (!(secret.Enabled ?? true))
+            return false;
+
+        var name = secret.Name;
+        if (name.StartsWith(AppPrefix, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var dashIndex = name.IndexOf("--", StringComparison.Ordinal);
+        if (name.StartsWith("Po", StringComparison.OrdinalIgnoreCase) && dashIndex > 2)
+            return false;
+
+        var root = dashIndex > 0 ? name[..dashIndex] : name;
+        return AllowedSharedRoots.Contains(root);
+    }
+
+    public override string GetKey(KeyVaultSecret secret)
+    {
+        var name = secret.Name.StartsWith(AppPrefix, StringComparison.OrdinalIgnoreCase)
+            ? secret.Name[AppPrefix.Length..]
+            : secret.Name;
+        return name.Replace("--", ConfigurationPath.KeyDelimiter);
     }
 }
