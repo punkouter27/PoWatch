@@ -123,11 +123,11 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("live-pipeline")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("metric-motion")).ToContainTextAsync("Available while observing");
 
-        // Weather sits with Recording, rules and shared links under Alerts, the rest under Advanced; there is no mode to switch.
+        // Presets, mocap toggle, AI models and alerts live under Recording; the rest under Advanced.
         await page.OpenSettingsAsync("recording");
-        await Assertions.Expect(page.GetByTestId("weather-place")).ToBeVisibleAsync();
-        await page.GetByTestId("settings-tab-alerts").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("watch-rules")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("settings-presets")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("mocap-toggle")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("settings-alerts")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("advanced-toggle")).ToHaveCountAsync(0);
 
         // Reset puts every browser choice back (light or dark is the device's, not a choice).

@@ -1,0 +1,738 @@
+/* === terminal-dash.css === */
+/* Live's session toolbar, responsive KPI cards and three-column desktop grid. */
+
+/* ── Live: shader grid, composite metric cells ────────────────────────── */
+
+.metric-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; padding: 12px; }
+.metric-card.rz-card { padding: 14px; background: var(--term-panel-2); border: 1px solid var(--term-line); box-shadow: none; }
+.metric-card .term-stat { padding: 0; border: 0; }
+.metric-card .term-stat-value { font-size: clamp(24px, 2.4vw, 36px); }
+.metric-card .term-stat-hint { display: grid; gap: 6px; margin-top: 6px; }
+.metric-card .term-spark { width: 100%; height: 28px; margin-top: 10px; }
+
+/* ── Live: the bar and the 3×3 grid ───────────────────────────────────── */
+
+/* Ambient light behind Live: static radial vignette. */
+.dash {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 100%;
+    padding-bottom: 16px;
+    background-image:
+        radial-gradient(45% 40% at 20% 15%, color-mix(in srgb, var(--term-accent) 7%, transparent), transparent 70%),
+        radial-gradient(40% 38% at 82% 78%, color-mix(in srgb, var(--term-cyan) 6%, transparent), transparent 72%);
+    background-repeat: no-repeat;
+}
+
+.cell-metrics > .term-panel-body { min-height: 128px; }
+
+/* Inline error/status notices on Live (only rendered when something needs attention). */
+.live-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-surface); }
+
+/* Spacious 3×3 square grid on desktop (Camera dead-center at slot 5), 2 columns on tablet, 1 on phone. */
+.dash-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+}
+.dash-grid > .term-grid { display: contents; }
+.dash-grid .term-panel { grid-column: auto; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+
+.live-slot { display: grid; min-width: 0; min-height: 280px; }
+.live-slot > .term-panel > .term-panel-body { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.live-slot[data-panel="camera"] { min-height: 280px; }
+.live-slot[data-panel="narration"] .cell-narration { display: flex; flex-direction: column; height: 100%; }
+.live-slot[data-panel="narration"] .live-lines { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.live-slot[data-panel="narration"] .live-lines .moment-list { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+
+/* Expanded camera spans the full row cleanly. */
+.dash-grid--cam-expanded .live-slot--expanded { grid-column: 1 / -1; min-height: 460px; aspect-ratio: auto; }
+
+/* Clear, comfortable typography across every Live panel. */
+.dash-grid { --fs-xs: 11px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px; }
+.dash .term-panel-head { padding: 7px 11px; font-size: 12px; flex: none; }
+.dash-grid .term-panel-body { padding: 10px 12px; }
+.dash-grid .term-panel-body--flush { padding: 0; }
+.dash-grid .term-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.dash-grid .term-stats .term-stat-hint { display: block; }
+.dash-grid .term-stat-value { font-size: 20px; }
+.dash-grid .term-stat-label, .dash-grid .term-stat-hint { font-size: 11px; line-height: 1.35; }
+.dash-grid .metric-cards { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px 10px; }
+.dash-grid .metric-cards--pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+.dash-grid .metric-card.rz-card { padding: 8px 10px; }
+.dash-grid .metric-card .term-stat-value { font-size: clamp(18px, 1.8vw, 26px); }
+.dash-grid .metric-card .term-stat-hint { gap: 4px; margin-top: 3px; }
+.dash-grid .metric-card .term-spark { height: 20px; margin-top: 4px; }
+.dash-grid .metric-trend .rz-chart { height: 88px; }
+.dash-grid .fact-row { gap: 6px 10px; padding: 8px 10px; }
+.dash-grid .fact dt { font-size: 10px; white-space: normal; }
+.dash-grid .fact dd { font-size: 14px; white-space: normal; }
+.dash-grid .term-empty { padding: 12px; font-size: 13px; }
+.dash-grid .live-stage { display: grid; place-items: center; height: 100%; min-height: 0; background: #000; }
+.dash-grid .live-feed {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
+    aspect-ratio: var(--cam-ar, 1.7778);
+}
+
+@media (max-width: 680px) {
+    .dash-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .live-slot { aspect-ratio: auto; min-height: 220px; }
+    .live-slot[data-panel="camera"] { order: -1; min-height: 240px; }
+}
+
+/* ── Live: small and large (the header's size button) ─────────────────────
+   Small is the compact board: tighter type, padding, gaps and charts, and the secondary text left out.
+   Large keeps the full hints and roomier squares. */
+.dash--sm { gap: 8px; }
+.dash--sm .dash-grid { gap: 8px; --fs-xs: 10px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 14px; }
+.dash--sm .term-panel-head { padding: 4px 8px; font-size: 11px; }
+.dash--sm .dash-grid .term-panel-body { padding: 5px 8px; }
+.dash--sm .dash-grid .term-panel-body--flush { padding: 0; }
+.dash--sm .dash-grid .term-stat-value { font-size: 17px; }
+.dash--sm .dash-grid .term-stat-label { font-size: 10px; }
+.dash--sm .metric-cards { gap: 6px; padding: 6px 8px; }
+.dash--sm .metric-card.rz-card { padding: 6px 8px; }
+.dash--sm .dash-grid .metric-card .term-stat-value { font-size: clamp(16px, 1.5vw, 22px); }
+.dash--sm .dash-grid .metric-trend .rz-chart { height: 42px; }
+.dash--sm .dash-grid .space-traffic.rz-chart { display: none; }
+.dash--sm .session-timeline { gap: 2px; padding: 4px 8px; }
+.dash--sm .tl-strip, .dash--sm .tl-trend, .dash--sm .dash-grid .tl-trend .rz-chart { height: 8px; }
+.dash--sm .dash-grid .term-spark { height: 14px; }
+.dash--sm .live-class-spark .term-spark { height: 12px; }
+.dash--sm .dash-grid .fact-row { gap: 4px 8px; padding: 4px 8px; }
+.dash--sm .dash-grid .fact dt { font-size: 10px; }
+.dash--sm .dash-grid .fact dd { font-size: 12px; }
+.dash--sm .moment { padding: 3px 8px; }
+.dash--sm .live-lines .moment { padding-top: 2px; padding-bottom: 2px; }
+.dash--sm .moment img { width: min(100%, 160px); }
+.dash--sm .live-lines-head, .dash--sm .moment-filters, .dash--sm .narration-controls { padding: 3px 8px; }
+.dash--sm .live-slot[data-panel="narration"] .live-lines-head { display: none; }
+
+/* What small leaves out: the sentence under a number, the sub-note under a fact, the rolling summary,
+   the sparkline lettering and the camera's corner readout. */
+.dash--sm :is(.term-stat-hint, .desk-habits small, .term-spark-avg-label, .minimap-axis, .tl-axis, .narration-summary, .live-hud) { display: none; }
+
+/* Desktop 3×3 board (1100px+): compact mode fills a standard laptop screen with zero page scrolling;
+   large mode renders roomy equal squares. */
+@media (min-width: 1100px) {
+    .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+        max-width: 1440px;
+        margin: 0 auto;
+    }
+    .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot {
+        aspect-ratio: 1 / 1;
+        min-height: 360px;
+    }
+    .dash--sm { height: 100%; min-height: 0; padding-bottom: 0; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) {
+        flex: 1 1 0;
+        min-height: 0;
+        height: 100%;
+        max-width: none;
+        width: 100%;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        align-items: stretch;
+    }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot {
+        aspect-ratio: auto;
+        min-height: 0;
+        height: 100%;
+    }
+    .dash--sm .space-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        gap: 8px;
+        align-items: center;
+        height: 100%;
+    }
+    .dash--sm .live-heat-mid .term-heat { max-width: 190px; }
+    .dash--sm .cell-faces .desk-habits { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 6px; padding: 5px 8px; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse) .cell-pulse .pulse-console { padding: 6px; gap: 5px; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse) .cell-pulse .pulse-card { padding: 5px 7px; gap: 3px; }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse) .cell-pulse .pulse-canvas { height: 40px; }
+    .dash--sm .cell-regulars .regulars-list .rz-datalist-data { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+    .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .term-empty { padding: 8px; font-size: 12px; }
+    .dash--sm .live-steps { padding: 8px 10px 8px 24px; font-size: 11px; gap: 2px; }
+    .dash--sm .try-demo { padding: 4px 10px; font-size: 11px; }
+    .dash--sm .narration-controls .rz-selectbar { flex-wrap: wrap; max-width: 100%; }
+    .dash--sm .narration-controls .rz-button { padding: 3px 6px; font-size: 10px; min-height: 24px; white-space: nowrap; }
+}
+.dash-grid--optical-pulse .live-slot { aspect-ratio: auto; }
+
+/* FactRow: small labelled numbers under a panel's headline; tabular digits so live numbers don't jitter. */
+.fact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px 12px; margin: 0; padding: 10px; border-top: 1px solid var(--term-line); }
+.fact { min-width: 0; }
+.fact dt { font: var(--fs-xs) var(--term-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--term-dim); }
+.fact dd { margin: 2px 0 0; font: 600 15px var(--term-mono); font-variant-numeric: tabular-nums; color: var(--term-text); }
+
+/* DeskHabitsRow: five facts about the person at the desk, a short note under each; amber when worth acting on. */
+.desk-habits { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.desk-habits small { display: block; margin-top: 2px; font: 11px var(--term-mono); color: var(--term-dim); }
+.desk-habits dd.desk-warn { color: var(--term-amber); }
+.desk-habits dd.desk-live { color: var(--term-accent); }
+
+/* ShareBar: one stacked bar for how a whole splits, legend under it. */
+.share-bar { padding: 8px 10px; }
+.share-bar-track { display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: 999px; background: var(--term-panel-2); }
+.share-bar-track > span { flex-basis: 0; min-width: 3px; }
+.share-bar-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; padding: 0; list-style: none; font: 11px var(--term-mono); color: var(--term-muted); }
+.share-bar-legend i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+.share-bar-legend b { margin-left: 4px; color: var(--term-text); font-weight: 600; }
+
+.term-panel-body--flush > .fact-row:first-child { border-top: 0; }
+.share-bar-track > span { transition: opacity 240ms ease-out; }
+
+/* Faces & posture tile + Activity tile */
+.face-kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--term-line); }
+.face-kpi-row .term-stat { padding: 0; border: 0; }
+.cell-faces .desk-habits { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+.cell-activity .metric-card .term-stat-value { font-size: 20px; }
+.cell-regulars .regulars-list .rz-datalist-data { grid-template-columns: minmax(0, 1fr); }
+.term-panel.panel-alert { border-color: var(--term-amber); }
+.term-panel.panel-alert::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 1px var(--term-amber), inset 0 0 18px color-mix(in srgb, var(--term-amber) 28%, transparent);
+    animation: po-opacity-pulse 2.4s ease-in-out infinite alternate;
+}
+.panel-alert > .term-panel-head .term-panel-meta { color: var(--term-text); }
+
+/* The camera's corner readout: symmetrical frosted-glass telemetry pill over dark scrim. */
+.live-hud {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / 16%);
+    background: rgb(8 12 18 / 74%);
+    -webkit-backdrop-filter: blur(10px) saturate(1.4);
+    backdrop-filter: blur(10px) saturate(1.4);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 2px 10px rgb(0 0 0 / 35%);
+    color: #fff;
+    font: 600 11px/1.3 var(--term-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.05em;
+    pointer-events: none;
+}
+.live-hud-rec { color: var(--term-red); animation: hud-rec 1.6s steps(2, jump-none) infinite; }
+@keyframes hud-rec { 50% { opacity: 0.25; } }
+
+/* Room insights: the captions' most-used words as chips. */
+
+.live-stage { background: #05070a; }
+.live-heat { display: grid; place-items: center; }
+.live-lines .moment-list { max-height: 26rem; overflow-y: auto; overflow-anchor: none; }
+.narration-new { margin: 8px 10px; }
+.narration-new[hidden] { display: none; }
+
+/* ── Live: moving and hiding panels ───────────────────────────────────── */
+
+/* The grip and × at the right of each Live panel's title bar (TerminalPanel's PanelTools). */
+.dash-grid .term-panel-head { cursor: grab; user-select: none; }
+.dash-grid .term-panel-head :is(button, a, summary, input, select) { cursor: pointer; }
+.live-slot { transition: opacity 160ms ease-out, transform 180ms var(--spring-soft); }
+
+/* The Panels menu: show all / hide all, then each panel with its switch and earlier / later buttons. */
+.panels-menu-items { display: grid; gap: 2px; min-width: 300px; }
+
+/* ── Live panel enhancements (meters, overlays, balance, cues, search, regulars) ── */
+
+.term-spark-wrap { display: grid; gap: 2px; width: 100%; }
+.term-spark-avg { stroke: var(--term-muted); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.7; }
+.term-spark-avg-label { font: 9px/1.1 var(--term-mono); color: var(--term-dim); font-variant-numeric: tabular-nums; }
+
+.panel-subhead { margin: 0; padding: 6px 10px 2px; font: 600 10px/1.2 var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); text-transform: uppercase; }
+.sub-card { margin-top: 6px; border-top: 1px solid var(--term-line); padding-top: 4px; }
+
+.meter-row { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: center; gap: 6px 8px; padding: 5px 10px; font: 11px var(--term-mono); color: var(--term-text); min-width: 0; }
+.meter-track { height: 6px; border-radius: 999px; background: var(--term-panel-2); overflow: hidden; min-width: 0; }
+.meter-fill { display: block; width: 100%; height: 100%; border-radius: 999px; transform-origin: left center; transition: transform 280ms var(--spring-soft); will-change: transform; }
+.meter-fill--good { background: var(--term-green); }
+.meter-fill--warn { background: var(--term-amber); }
+.meter-fill--low { background: var(--term-red); }
+.meter-val { color: var(--term-muted); font-variant-numeric: tabular-nums; min-width: 0; text-align: right; }
+
+
+.face-row { display: grid; gap: 4px; }
+.face-row-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.face-why-btn { margin-left: auto; padding: 1px 6px; font: 10px var(--term-mono); color: var(--term-accent); border: 1px solid var(--term-line); border-radius: 999px; }
+.face-drawer { display: grid; gap: 6px; padding: 6px 8px; border-radius: 4px; background: var(--term-panel-2); border: 1px solid var(--term-line); min-width: 0; }
+.face-drawer-group { display: grid; gap: 3px; min-width: 0; }
+.face-drawer-group + .face-drawer-group { padding-top: 5px; border-top: 1px solid var(--term-line); }
+.face-drawer-title { font: 600 9px/1.2 var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); }
+.face-drawer-grid { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 10px/1.35 var(--term-mono); color: var(--term-muted); min-width: 0; }
+.face-drawer-grid b { color: var(--term-text); font-weight: 600; }
+
+.model-progress { display: grid; gap: 4px; padding: 6px 10px; }
+.model-skeleton.rz-skeleton { height: 6px; }
+
+.cue-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.cue-pill { display: inline-block; padding: 1px 7px; border-radius: 999px; font: 10px/1.4 var(--term-mono); border: 1px solid var(--term-line); color: var(--term-text); }
+.cue-pill--open { background: color-mix(in srgb, var(--term-green) 18%, transparent); border-color: var(--term-green); }
+.cue-pill--closed { background: color-mix(in srgb, var(--term-amber) 18%, transparent); border-color: var(--term-amber); }
+.cue-pill--engaged { background: color-mix(in srgb, var(--term-cyan) 18%, transparent); border-color: var(--term-cyan); }
+.cue-pill--neutral { background: var(--term-panel-2); }
+
+.live-face-tag.is-highlighted { outline: 2px solid var(--term-amber); transform: translate(-50%, -100%) scale(1.08); z-index: 9; }
+
+.live-heat-frame { display: grid; gap: 2px; justify-items: center; width: 100%; }
+.live-heat-mid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; width: 100%; }
+.live-heat-mid .live-heat { grid-column: 2; width: 100%; }  /* the middle column even when the L/R labels step out */
+/* The default size; the shrinking tiers above name .cell-heat too, so they outrank it despite coming first. */
+.live-heat-mid .term-heat { width: 100%; max-width: 210px; margin-inline: auto; }
+.face-returning-badge { display: inline-block; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--term-green) 18%, transparent); border: 1px solid var(--term-green); font: 10px/1.5 var(--term-mono); color: var(--term-text); }
+.face-metrics-strip { display: flex; flex-wrap: wrap; gap: 4px 8px; font: 10px/1.3 var(--term-mono); color: var(--term-muted); }
+.face-metrics-strip b { color: var(--term-text); }
+.heat-edge { font: 9px/1 var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); user-select: none; }
+.heat-legend { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; font: 10px var(--term-mono); color: var(--term-dim); }
+.heat-legend-bar { width: 64px; height: 6px; border-radius: 999px; background: linear-gradient(90deg, color-mix(in srgb, var(--term-text) 12%, var(--term-panel-2)), var(--term-text)); }
+.space-layout { display: grid; gap: 6px; min-width: 0; }
+.space-map-col, .space-stats-col { min-width: 0; }
+.cell-heat .term-heat-cell { background: color-mix(in srgb, var(--term-text) 6%, var(--term-panel-2)); }
+.cell-heat .term-heat-cell > span { background: var(--term-text); }
+.cell-heat .term-heat-cell--selected { outline: 2px solid var(--term-text); }
+.cell-heat .space-switch button.on { background: var(--term-text); color: var(--term-bg); }
+.cell-heat .share-bar-track > span, .cell-heat .share-bar-legend i { filter: grayscale(1); }
+.space-picked { margin-top: 4px; }
+
+.cam-ctrl { padding: 1px 6px; font: 10px var(--term-mono); color: var(--term-muted); border: 1px solid var(--term-line); border-radius: 3px; }
+.cam-ctrl.on, .cam-ctrl:hover { color: var(--term-text); border-color: var(--term-accent); }
+/* The View menu opens inside the camera panel (the panel clips what leaves it): the menu and the title bar
+   are static, so the list is placed against the panel itself, just under the title bar. */
+.live-camera > .term-panel-head, .export-menu.cam-view-menu { position: static; }
+/* A static head cannot clip its hover glint, which then made the camera panel scroll sideways. */
+.live-camera > .term-panel-head::after { content: none; }
+.cam-view-menu > summary { list-style: none; cursor: pointer; }
+.export-menu-items.cam-view-items { top: 26px; right: 6px; min-width: 190px; box-sizing: border-box; max-height: calc(100% - 32px); overflow-y: auto; }
+/* The camera <video> is a fixed layer over the stage (feed-dock.js), above the grid's cells, which each form
+   their own stacking context (container queries). While the View menu is open its cell rises above the video
+   so the list is on top, and the stage behind the video turns see-through so the picture still shows. */
+.live-slot:has(.cam-view-menu[open]) { position: relative; z-index: 2; }
+.live-slot:has(.cam-view-menu[open]) :is(.live-camera.term-panel, .live-camera .term-panel-body, .live-stage, .live-feed) { background: transparent; }
+.live-slot:has(.cam-view-menu[open]) .live-camera > .term-panel-head { background: var(--term-panel); }
+/* Expanded (and Focus) camera has the page to itself. No z-index on its slot: the video is a fixed layer at
+   z-index 1, and a raised slot would paint its own background over the picture. */
+.dash-grid--cam-expanded { grid-template-columns: minmax(0, 1fr); }
+.dash-grid--cam-expanded .live-slot:not(.live-slot--expanded) { display: none; }
+.dash-grid--cam-expanded .live-slot--expanded { min-height: 60vh; }
+.live-paused { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; gap: 8px; justify-items: center; background: #05070ae0; color: #fff; font: 600 12px var(--term-mono); letter-spacing: 0.08em; }
+.live-hud-paused { color: var(--term-amber); }
+.live-snap-toast { position: absolute; z-index: 4; top: 8px; right: 8px; padding: 3px 8px; border-radius: 3px; background: var(--term-green); color: #05070a; font: 600 11px var(--term-mono); pointer-events: none; }
+.live-box[data-uncertain="true"] { border-style: dashed; opacity: 0.65; }
+.live-box--selected { border-color: var(--term-amber); box-shadow: 0 0 0 2px color-mix(in srgb, var(--term-amber) 45%, transparent); }
+
+.narration-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 10px; border-top: 1px solid var(--term-line); }
+.narration-search { position: relative; display: flex; align-items: center; margin-left: auto; min-width: 130px; flex: 1 1 130px; max-width: 220px; }
+.narration-search-input { width: 100%; padding: 3px 22px 3px 8px !important; font: 11px var(--term-mono) !important; background: var(--term-panel-2) !important; border: 1px solid var(--term-line) !important; border-radius: 4px !important; color: var(--term-text) !important; }
+.narration-search-clear { position: absolute; right: 4px; padding: 0 4px; font-size: 13px; color: var(--term-dim); }
+.moment[data-kind="caption"] .moment-tag { color: var(--term-accent); }
+.moment[data-kind="speech"] .moment-tag { color: var(--term-cyan); }
+.moment[data-kind="sound"] .moment-tag { color: var(--term-green); }
+.moment[data-kind="enter"] .moment-tag, .moment[data-kind="exit"] .moment-tag { color: var(--term-amber); }
+.moment[data-kind="moment"] .moment-tag { color: var(--term-red); }
+.moment-repeat { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--term-panel-2); border: 1px solid var(--term-line); font: 10px var(--term-mono); color: var(--term-muted); }
+.moment-thumb { display: inline-block; margin-left: 6px; }
+.moment-thumb img { max-height: 44px; border-radius: 3px; border: 1px solid var(--term-line); vertical-align: middle; }
+
+
+.regular-row { padding: 0 !important; }
+/* A card per regular: the name on its own line, the status and history each one line under it, cut with an
+   ellipsis (the whole text is in the tooltip) rather than wrapping a word per line in a narrow card. */
+
+/* ── Privacy blur ── */
+.live-feed--blur { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+/* Session timeline (Session panel): one strip per signal on a shared minute clock, newest at the right. */
+.session-timeline { display: grid; gap: 3px; padding: 6px 8px; }
+.tl-lane { display: grid; grid-template-columns: 58px minmax(0, 1fr) 40px; align-items: center; gap: 6px; }
+.tl-label, .tl-now, .tl-axis { font: var(--fs-xs) var(--term-mono); letter-spacing: 0.06em; color: var(--term-dim); }
+.tl-now { text-align: right; color: var(--term-text); }
+.tl-strip { display: block; width: 100%; height: 12px; background: var(--term-panel-2); border-radius: 2px; }
+/* Each lane's trend (TrendChart, mini) takes the lane's colour as its first series colour.
+   Explicitly clamped to 12px so blanket chart heights never blow up the timeline lanes. */
+.tl-trend { height: 12px; overflow: hidden; background: var(--term-panel-2); border-radius: 2px; }
+.dash-grid .tl-trend .rz-chart, .tl-trend .rz-chart { width: 100%; height: 12px; min-height: 0; margin: 0; }
+.tl-strip--accent { --rz-series-1: var(--term-accent); }
+.tl-strip--cyan { --rz-series-1: var(--term-cyan); }
+.tl-strip--amber { --rz-series-1: var(--term-amber); }
+.tl-strip--green { --rz-series-1: var(--term-green); }
+.tl-tick { fill: var(--term-dim); }
+.tl-tick--caption, .tl-tick--moment { fill: var(--term-cyan); }
+.tl-tick--speech { fill: var(--term-green); }
+.tl-tick--sound { fill: var(--term-amber); }
+.tl-tick--enter, .tl-tick--exit { fill: var(--term-accent); }
+.tl-axis { display: grid; grid-template-columns: 58px minmax(0, 1fr) 40px; gap: 6px; }
+.tl-axis span:last-child { text-align: right; }
+/* Short cells: thinner strips first, then only people, motion and events, then the numbers alone. */
+@container cell (max-height: 270px) {
+    .session-timeline { gap: 2px; padding: 4px 8px; }
+    .tl-strip, .tl-trend { height: 7px; }
+    .tl-axis { display: none; }
+}
+@container cell (max-height: 200px) {
+    .tl-lane:not(.tl-lane--events):nth-child(n+3) { display: none; }
+}
+@container cell (max-height: 140px) {
+    .session-timeline { display: none; }
+}
+
+/* ── Radzen charts, gauges and lists on Live (2026-11-30) ─────────────── */
+
+/* TrendChart: a minute clock (RadzenChart). In a metric card it sits under the number, short; it grows
+   with the cell like every other chart. A mini one (the session lanes) has no axes or margins. */
+.trend { min-width: 0; }
+.trend--mini .rz-chart { pointer-events: auto; }
+.dash-grid .metric-card .rz-chart { height: 56px; margin-top: 4px; }
+.metric-trend .rz-chart text, .space-traffic text { font-size: 9px; }
+
+/* Gauges in a metric card: the talk-share arc and the score dial, a strip under the number. */
+.metric-gauge.rz-arc-gauge, .metric-gauge.rz-radial-gauge { display: block; width: 100%; height: 48px; margin-top: 2px; }
+.metric-gauge .rz-gauge-pointer { fill: var(--term-text); stroke: var(--term-text); }
+
+/* The mood mix donut, with the leading mood's share in its middle. */
+
+/* Who's here: visits per hour, and who came and went as a timeline. */
+.inframe-timeline { padding: 0 8px 4px; }
+.inframe-timeline .rz-timeline { --rz-timeline-item-gap: 2px; font: 11px var(--term-mono); }
+.tl-when { color: var(--term-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl-what { color: var(--term-text); overflow-wrap: anywhere; }
+
+/* Movement map: busy-now ring beside the legend, and comings and goings per five minutes. */
+.busy-now { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.busy-meter.rz-progressbar-circular { flex: none; }
+.dash-grid .space-traffic.rz-chart { height: 64px; margin: 4px 8px 0; --rz-series-1: var(--term-green); --rz-series-2: var(--term-amber); }
+
+/* Known people: the card list and its ⋯ menu button. */
+.regulars-list.rz-datalist { border: 0; background: transparent; padding: 0; }
+.regulars-list .rz-datalist-data { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 4px; margin: 0; padding: 6px; list-style: none; }
+.regulars-list .rz-datalist-data > li { min-width: 0; padding: 0; border: 0; background: transparent; }
+.regular-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-width: 0; border: 1px solid var(--term-line); border-radius: 4px; background: var(--term-panel-2); }
+
+/* Growing and shrinking, as the other pieces do. */
+@container cell (min-height: 380px) and (min-width: 340px) {
+    .metric-card .rz-chart { height: 80px; }
+    .metric-gauge.rz-arc-gauge, .metric-gauge.rz-radial-gauge { height: 64px; }
+    .space-traffic.rz-chart { height: 80px; }
+}
+@container cell (max-height: 270px) {
+    .inframe-timeline, .space-traffic,
+    .cell-metrics [data-test="metric-talk-gauge"] { display: none; }
+    .dash-grid .metric-card .rz-chart { height: 36px; }
+}
+@container cell (max-height: 200px) {
+    .metric-gauge, .busy-now, .cell-faces > .term-panel-body > .term-stat-hint { display: none; }
+    .dash-grid .metric-card .rz-chart { height: 22px; }
+}
+@container cell (max-width: 240px) {
+    .metric-gauge { display: none; }
+}
+/* ── Live type: numbers in mono, words in sans (2026-12-02) ─────────────
+   Every reading was the same uppercase mono, so a headline number weighed the same as the label above it.
+   Numbers (values, facts, ticks) keep the mono with tabular digits; labels, hints and sentences take the
+   sans, and the value is set a clear step larger and brighter than its label. Panel titles stay mono. */
+.dash-grid :is(.term-stat-label, .fact dt, .panel-subhead, .live-heat-label, .tl-label) {
+    font-family: var(--term-font);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--term-dim);
+}
+.dash-grid :is(.term-stat-hint, .desk-habits small, .live-who span, .term-empty, .moment-text, .tl-what) {
+    font-family: var(--term-font);
+}
+.dash-grid .live-census { font-family: var(--term-font); font-size: 13px; line-height: 1.55; color: var(--term-text); }
+.dash-grid .narration-summary { font-size: 13px; }
+.dash-grid .term-stat-value { font-weight: 700; letter-spacing: -0.01em; }
+.dash-grid .metric-card .term-stat-value { font-size: clamp(20px, 1.9vw, 30px); }
+.dash-grid .term-stat-unit { font-family: var(--term-font); }
+/* A value cut short (Tired since 22:04) keeps all its text in the tooltip and wraps to a second line
+   rather than ending in "…" when there is room. */
+.dash-grid .desk-habits dd { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.dash-grid .desk-habits small { white-space: normal; text-overflow: clip; line-height: 1.25; }
+
+/* === terminal-pages.css === */
+/* Page content: Live's feed and narration, moments, Stats, prompts, the time-lapse, recaps, System. */
+
+/* ── Live page ─────────────────────────────────────────────────────────── */
+
+.term-feed {
+    position: fixed;
+    z-index: 1;
+    object-fit: cover;
+    background: #05070a;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 240ms ease-out;
+}
+
+/* A quiet scene must not change the camera's color or brightness. */
+.term-feed.is-still { filter: none; }
+
+/* Particle burst (fx.js): above the feed and below the header, never in the way of a click. */
+
+.live-feed {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    background:
+        linear-gradient(rgba(38, 45, 56, 0.35) 1px, transparent 1px) 0 0 / 6.25% 11.11%,
+        linear-gradient(90deg, rgba(38, 45, 56, 0.35) 1px, transparent 1px) 0 0 / 6.25% 11.11%,
+        #05070a;
+    overflow: hidden;
+}
+
+/* The face model's landmark points, drawn over the video by face-overlay.js. The video is fixed in the
+   layout (.term-feed, z-index 1) rather than inside the Live panel, so the canvas is too: it copies the
+   video's box and clip each frame and sits one layer above it, never in the way of a click. */
+/* body-overlay.js's stick figure works the same way. */
+.live-face-mesh,
+.live-body-skeleton {
+    position: fixed;
+    z-index: 2;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.live-box {
+    position: absolute;
+    z-index: 3;
+    border: 1.5px solid var(--term-cyan);
+    transition: transform 180ms var(--spring-soft), opacity 160ms ease-out;
+    animation: fx-pop 160ms ease-out;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--term-accent) 18%, transparent);
+    will-change: transform, opacity;
+}
+.live-box[data-uncertain="true"] { border-style: dashed; box-shadow: none; opacity: 0.72; }
+
+.live-box--person { border-color: var(--term-accent); }
+
+.live-box > span {
+    position: absolute;
+    top: -18px;
+    left: -1px;
+    white-space: nowrap;
+    font: 600 11px var(--term-mono);
+    padding: 1px 4px;
+    background: var(--term-cyan);
+    color: var(--po-on-accent);
+}
+
+.live-box--person > span { background: var(--term-accent); color: var(--term-accent-ink); }
+
+/* One chip per face on its hairline, saying which person it is ("Person 2"), drawn by face-overlay.js in a
+   layer that copies the video's box and clip: the same cover crop as the landmark points, so the name lands
+   on the face it names. aria-hidden there too: the Faces panel lists the same labels for screen readers. */
+.live-face-tags {
+    position: fixed;
+    z-index: 4;
+    visibility: hidden;
+    pointer-events: none;
+    /* Chips stay on the picture: a face the cover crop cuts away takes its chip with it. */
+    overflow: hidden;
+}
+
+.live-face-tag {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid transparent;
+    background: var(--term-accent);
+    color: var(--term-accent-ink);
+    font: 600 11px/1.35 var(--term-mono);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    box-shadow: 0 1px 6px #00000059;
+    pointer-events: auto;
+    cursor: pointer;
+}
+.live-face-tag.is-locked {
+    border-color: #4ade80;
+    box-shadow: 0 0 0 1px #4ade8066, 0 2px 8px #00000080;
+}
+
+/* Not read yet: a quiet chip, so the face is counted without being named before it has been. */
+.live-face-tag[data-reading="true"] { background: #000000b3; color: #fff; }
+
+.live-standby :is(p, ol) { text-shadow: 0 1px 6px rgb(0 0 0 / 85%), 0 0 14px rgb(0 0 0 / 70%); }
+
+.live-standby {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    text-align: center;
+    /* The stage is dark in either theme, so the words are always light. */
+    color: #c4dcec;
+    font-size: var(--fs-md);
+}
+
+.live-steps { margin: 0; padding-left: 1.4em; text-align: left; line-height: 1.6; }
+.live-steps b { color: #fff; }
+
+.live-error { color: var(--term-red); font: 12px var(--term-mono); margin: 6px 0 0; }
+
+.live-demo-note {
+    position: absolute;
+    z-index: 3;
+    right: 8px;
+    bottom: 8px;
+    font: 11px var(--term-mono);
+    color: var(--term-cyan);
+    letter-spacing: 0.1em;
+}
+
+/* Under the camera: its narration, newest first, a few lines tall (the whole session is in the Journal). */
+.live-lines { border-top: 1px solid var(--term-line); }
+.live-lines-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px 2px; font: 600 11px var(--term-mono); letter-spacing: 0.08em; color: var(--term-accent); }
+.live-lines-head .term-stat-hint { margin-left: auto; font-weight: 400; }
+.live-lines-head .transcript-link { min-height: 22px; padding: 0 8px; font-size: var(--fs-xs); letter-spacing: 0.04em; }
+.moment-filters .transcript-link { margin-left: auto; }
+.live-lines .moment-list { max-height: 5.4em; overflow-y: auto; position: relative; }
+/* The session minimap: activity shading along the bar, a pin per arrival (IN), thing said (SAID) and ★. */
+.minimap { padding: 2px 10px 4px; }
+.minimap-track { position: relative; height: 14px; background: var(--term-bg); border: 1px solid var(--term-line); border-radius: 2px; }
+.minimap-heat { position: absolute; top: 0; bottom: 0; background: var(--term-cyan); pointer-events: none; }
+.minimap-pin { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; padding: 0; border: 0; border-radius: 1px; background: var(--term-muted); cursor: pointer; }
+.minimap-pin[data-kind="speech"], .minimap-pin[data-kind="moment"] { background: var(--term-accent); }
+.minimap-pin:hover, .minimap-pin:focus-visible { width: 5px; margin-left: -2px; outline: none; background: var(--term-text); }
+.minimap-axis { display: flex; justify-content: space-between; font: 10px var(--term-mono); color: var(--term-dim); }
+.live-lines .moment { padding-top: 3px; padding-bottom: 3px; }
+.live-lines .term-empty { margin: 0; padding: 6px 10px 8px; }
+
+/* ── A line of what happened (MomentLine): Live's narration, a session's or a day's timeline ── */
+
+.moment-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--term-line); }
+.moment-filters .term-button { min-height: 26px; padding: 0 8px; font-size: var(--fs-xs); }
+.moment-list { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; }
+.moment, .moment-jump {
+    display: grid;
+    grid-template-columns: auto 5.5ch minmax(0, 1fr);
+    gap: 2px 8px;
+    align-items: baseline;
+    padding: 6px 10px;
+    font: var(--fs-sm)/1.45 var(--term-font);
+    color: var(--term-text);
+}
+.moment { border-bottom: 1px dashed color-mix(in srgb, var(--term-line) 70%, transparent); }
+.moment:has(> .moment-jump) { display: block; padding: 0; }
+.moment-jump { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
+.moment-jump:hover, .moment-jump:focus-visible { background: color-mix(in srgb, var(--term-accent) 8%, transparent); }
+.moment .num { font: var(--fs-xs) var(--term-mono); color: var(--term-dim); font-variant-numeric: tabular-nums; }
+.moment-tag { font: 600 10px var(--term-mono); letter-spacing: 0.08em; color: var(--term-muted); }
+.moment[data-kind="caption"] .moment-tag { color: var(--term-cyan); }
+.moment[data-kind="speech"] .moment-tag, .moment[data-kind="moment"] .moment-tag { color: var(--term-accent); }
+.moment[data-kind="enter"] .moment-text, .moment[data-kind="exit"] .moment-text, .moment[data-kind="sound"] .moment-text { color: var(--term-muted); }
+.moment[data-kind="speech"] .moment-text { font-style: italic; }
+.moment img { display: block; grid-column: 1 / -1; width: min(100%, 320px); margin: 4px 0 2px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--term-line); border-radius: 2px; }
+.moment.is-now { background: color-mix(in srgb, var(--term-accent) 14%, transparent); box-shadow: inset 2px 0 0 var(--term-accent); }
+
+.live-who b, .live-census b { color: var(--term-text); font-weight: 600; }
+
+
+.live-heat-label { margin: 0 0 4px; font: var(--fs-xs) var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); }
+/* Space's switch between the two heats, in the panel's title bar. */
+.space-switch { display: inline-flex; border: 1px solid var(--term-line); border-radius: var(--term-radius); overflow: hidden; }
+.space-switch button { border: 0; background: none; color: var(--term-dim); font: 600 10px var(--term-mono); letter-spacing: 0.08em; padding: 2px 8px; cursor: pointer; }
+.space-switch button.on { background: var(--term-accent); color: var(--term-accent-ink); }
+.space-switch button:focus-visible { outline: 1px solid var(--term-accent); outline-offset: -1px; }
+.live-census { margin: 0; padding: 8px 10px; font: 12px var(--term-mono); color: var(--term-muted); line-height: 1.7; min-height: 2.4em; }
+.live-census .live-heat-label { display: inline; margin-right: 8px; }
+/* A long sit's nudge to stand: readable text on the soft warning colour, never warning-on-peach. */
+.live-nudge { margin: 0 10px 8px; padding: 6px 10px; border-radius: var(--term-radius); background: var(--po-warning-soft); color: var(--po-text); font: 12px var(--term-mono); }
+.live-census .term-spark { margin-top: 4px; }
+.dash-grid .stats-weird { margin: 0; padding: 8px 10px; border-top: 1px solid var(--term-line); }
+
+.live-who { list-style: none; margin: 0; padding: 6px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px; font: 12px var(--term-mono); color: var(--term-muted); border-bottom: 1px solid var(--term-line); }
+
+/* One sparkline per presence class: when each thing was around during this session. */
+.live-class-sparks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 6px 12px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--term-line);
+    font: var(--fs-xs) var(--term-mono);
+    color: var(--term-muted);
+}
+
+.live-class-spark { display: grid; gap: 2px; min-width: 0; }
+.live-class-spark .term-spark { width: 100%; height: 18px; }
+.live-class-spark > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.term-span-4 { grid-column: 1 / -1; }
+
+/* ── Stats page ────────────────────────────────────────────────────────── */
+
+.stats-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font: 11px var(--term-mono);
+    color: var(--term-dim);
+}
+
+.stats-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    align-items: baseline;
+    font-family: var(--term-font);
+    color: var(--term-text);
+}
+
+.stats-weird {
+    margin: 12px 0 0;
+    font: 12px var(--term-mono);
+    color: var(--term-muted);
+}
+
+.stats-weird b { color: var(--term-accent); }
+
+.rz-tabview { background: transparent; }
+.rz-tabview-panels { background: transparent; padding: var(--term-gap) 0 0; }
+.rz-tabview-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.rz-tabview-nav li a { font-family: var(--term-mono); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+
+/* ── Session saved ───────────────────────────────────────────────────── */
+
+/* One line on Live after a session ends, in the page's own flow (never over it): what was saved, its
+   headline numbers, and the way into the Journal. Wraps on a phone. */
+.away-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 6px 10px;
+    border: 1px solid var(--term-accent);
+    border-radius: var(--term-radius);
+    background: color-mix(in srgb, var(--term-accent) 8%, var(--term-surface));
+    font: var(--fs-sm) var(--term-mono);
+}
+.away-title { color: var(--term-accent); letter-spacing: 0.04em; }
+.away-facts { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; color: var(--term-muted); }
+.away-facts b { color: var(--term-text); }
+.away-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+
+
+/* Text inputs show focus with their border, not a ring. */
+.term-palette input:focus-visible { outline: none; border-color: var(--term-accent); }
+
+
+

@@ -24,21 +24,9 @@
         {
             <SessionReader Id="@id" />
         }
-        else if (View == "year")
-        {
-            <WrappedCard Kind="year" Day="@PeriodDay" />
-        }
         else if (View is { } view)
         {
-            @if (view == "month")
-            {
-                <WrappedCard Kind="month" Day="@PeriodDay" />
-            }
             <PeriodStory Kind="@view" Day="@PeriodDay" />
-            @if (view == "week")
-            {
-                <PostcardCard Day="@PeriodDay" />
-            }
         }
         else
         {
@@ -71,7 +59,7 @@
     private DateOnly _day = Today;
     private PatternStatsDto? _patterns;
 
-    private string? View => ViewParameter is "week" or "month" or "year" ? ViewParameter : null;
+    private string? View => ViewParameter is "week" or "month" ? ViewParameter : null;
 
     private DateOnly? PeriodDay => ParseDay(DateParameter);
 

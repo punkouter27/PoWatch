@@ -64,11 +64,23 @@ internal static class NarrationWords
         _ => $"about {Math.Round(seconds / 3600)} hours"
     };
 
-    // Generic tones say nothing, and body sounds read as medical, which a story never is (audio-layer.js
-    // drops these too; this keeps them out of stories told from older events).
-    internal static bool Untold(string label) =>
-        label.Contains("heart", StringComparison.OrdinalIgnoreCase) || label.Contains("breath", StringComparison.OrdinalIgnoreCase)
-        || label.Equals("Sound effect", StringComparison.OrdinalIgnoreCase) || label.Equals("Sine wave", StringComparison.OrdinalIgnoreCase);
+    // Generic tones say nothing, and body/micro-noise sounds read as medical or noisy clutter.
+    private static readonly string[] NoiseTokens =
+    [
+        "heart", "breath", "stomach", "gurgle", "throat", "cough", "sneeze",
+        "sniff", "snort", "burp", "hiccup", "groan", "grunt", "sigh",
+        "gasp", "yawn", "chewing", "mastication", "swallowing",
+        "static", "white noise", "hiss", "buzz"
+    ];
+
+    internal static bool Untold(string label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return true;
+        if (label.Equals("Sound effect", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Sine wave", StringComparison.OrdinalIgnoreCase)
+            || label.Equals("Hum", StringComparison.OrdinalIgnoreCase)) return true;
+        return NoiseTokens.Any(t => label.Contains(t, StringComparison.OrdinalIgnoreCase));
+    }
 
     // AudioSet's labels as a person would say them; anything else is its own label in lower case.
     private static readonly Dictionary<string, string> SoundPhrases = new(StringComparer.OrdinalIgnoreCase)

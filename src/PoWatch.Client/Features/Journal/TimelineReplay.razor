@@ -147,9 +147,19 @@
     }
 
     /// <summary>Moves the playhead (and the slider) to the minute holding <paramref name="at"/> (Unix ms).</summary>
-    private Task SeekToAsync(long at) =>
+    public Task SeekToAsync(long at) =>
         _data is null ? Task.CompletedTask
             : OnScrubChanged(Math.Clamp((int)((at - _data.Window.FromUtc.ToUnixTimeMilliseconds()) / 60000), 0, ScrubMax));
+
+    /// <summary>Jumps the replay playhead to a local clock time on this day.</summary>
+    public Task SeekToTimeAsync(int hour, int minute)
+    {
+        var local = Day.ToDateTime(new TimeOnly(Math.Clamp(hour, 0, 23), Math.Clamp(minute, 0, 59)));
+        return SeekToAsync(new DateTimeOffset(local).ToUnixTimeMilliseconds());
+    }
+
+    /// <summary>Jumps the replay playhead to a specific moment timestamp.</summary>
+    public Task SeekToMomentAsync(DateTimeOffset at) => SeekToAsync(at.ToUnixTimeMilliseconds());
 
     private static int InitialScrubMinute(ReplayDayDto? data, long? startAt)
     {

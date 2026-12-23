@@ -41,6 +41,14 @@
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_animals ? "true" : "false")" Click="ToggleAnimalsAsync" data-test="animal-voices">
                 <span>Animal voices <i>synthesised calls when pets or wildlife move</i></span><b>@(_animals ? "ON" : "OFF")</b>
             </RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch"
+                          aria-checked="@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "true" : "false")"
+                          Disabled="@(!Sensing.ReadPosture)"
+                          Click="() => Sensing.SetFullBodyCaptureAsync(!Sensing.FullBodyCapture)"
+                          title="@(Sensing.ReadPosture ? "Track full body pose in IndexedDB (7 days, never uploaded) for BVH/GLB export" : "Requires a preset with Posture on")"
+                          data-test="mocap-toggle">
+                <span>Full-body capture <i>@(Sensing.ReadPosture ? "local motion capture (BVH / GLB) kept 7 days in this browser" : "requires a preset with Posture on")</i></span><b>@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "ON" : "OFF")</b>
+            </RadzenButton>
             @* Which camera opens: a remembered choice, read when Start is pressed. *@
             <div class="settings-camera">
                 <label for="camera-choice">Camera <i>opened when a session starts, remembered in this browser</i></label>

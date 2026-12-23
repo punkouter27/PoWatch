@@ -135,7 +135,6 @@ else
                                             new("Beauty", faces.MeanBeauty is { } b ? $"{b:0}" : null, faces.BeautyLow is { } bl && faces.BeautyHigh is { } bh ? $"Range {bl:0}–{bh:0}" : null),
                                             new("Age", faces.MeanAge is { } a ? $"{a:0} yrs" : null, faces.AgeLow is { } al && faces.AgeHigh is { } ah ? $"Range {al:0}–{ah:0}" : null),
                                             new("Faces at once", faces.MaxFacesAtOnce > 0 ? faces.MaxFacesAtOnce.ToString(CultureInfo.InvariantCulture) : null, "The most faces read in one frame (people can be in view without a readable face)"),
-                                            new("Looks", faces.MaleShare is { } m && faces.FemaleShare is { } f ? $"{m:0}% male · {f:0}% female" : null, "The face model's appearance guess, not anyone's gender"),
                                         ])" />
                                         @if (faces.BeautyHistory.Count > 1)
                                         {
@@ -144,13 +143,7 @@ else
                                         <FactRow Test="analysis-face-metrics" Facts="@([
                                             new("Mood", Mean(faces.Mood, "0"), faces.EmotionShares.Count > 0 ? $"Mostly {faces.EmotionShares.MaxBy(e => e.Value).Key}" : null),
                                             new("Smile", Mean(faces.Smile, "0"), Range(faces.Smile, "0")),
-                                            new("Symmetry", Mean(faces.Symmetry, "0", "%"), Range(faces.Symmetry, "0")),
-                                            new("Proportions", Mean(faces.Proportions, "0", "%"), Range(faces.Proportions, "0")),
-                                        ])" />
-                                        <FactRow Facts="@([
                                             new("Blinks", Mean(faces.BlinkRate, "0", "/min"), Range(faces.BlinkRate, "0")),
-                                            new("Shape", faces.FaceShape, faces.FaceShapeShare is { } fs ? $"{fs:0}% of frames" + (faces.FaceRatio is { } fr ? $" · L/W {fr.Mean:0.00}" : "") : null),
-                                            new("Heart rate", Mean(faces.HeartRate, "0", " bpm"), faces.HeartRate is null ? null : "Experimental"),
                                         ])" />
                                         @if (faces.Mood?.History is { Count: > 1 } moodLine)
                                         {

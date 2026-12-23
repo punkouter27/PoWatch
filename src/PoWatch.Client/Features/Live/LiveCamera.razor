@@ -37,9 +37,6 @@
         {
             <span>STANDBY</span>
         }
-        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(Focus ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="OnToggleFocus" title="Big picture with three readouts; everything else in a side drawer" data-test="cam-focus">
-            Focus
-        </RadzenButton>
         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(OpticalFocus ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="OnToggleOpticalFocus" title="@(OpticalFocus ? "Exit split-screen Optical Pulse HUD" : "Focus Camera + Optical Pulse split-screen HUD")" data-test="cam-optical-focus">
             Pulse HUD
         </RadzenButton>
@@ -120,8 +117,6 @@
     [Parameter] public EventCallback OnToggleExpand { get; set; }
     [Parameter] public bool OpticalFocus { get; set; }
     [Parameter] public EventCallback OnToggleOpticalFocus { get; set; }
-    [Parameter] public bool Focus { get; set; }
-    [Parameter] public EventCallback OnToggleFocus { get; set; }
     [Parameter] public string? SelectedRegularId { get; set; }
     [Parameter] public bool PrivacyBlur { get; set; }
     [Parameter] public EventCallback<bool> PrivacyBlurChanged { get; set; }
@@ -142,7 +137,7 @@
 
     private async Task SetEffectsAsync(CameraEffects effects)
     {
-        Sensing.Effects = effects;
+        await Sensing.SetEffectsAsync(effects);
         await ApplyEffectsAsync();
     }
 

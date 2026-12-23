@@ -1,6 +1,11 @@
 ﻿{
   Title: Session #AB12,
   Subtitle: Thu 24 Sep, 08:00 · 3 hours,
+  Headline: Steady morning with Bob · peaked at 09:35,
+  Style: story,
+  Vibes: [
+    Peak 09:35
+  ],
   FromUtc: DateTimeOffset_1,
   ToUtc: DateTimeOffset_2,
   Summary: PoWatch watched for 3 hours, 12 minutes and someone was in frame 42% of that time. There were 17 visits, about 5.3 an hour, with up to 3 at once. Bob dropped by most (6 visits, 40 minutes in frame). The busiest minute was 09:35. Visits/hour was unusual — 2.7σ above your usual.,
@@ -8,7 +13,7 @@
     Seen: person, cup, cat, laptop, chair and 1 more.,
     Rarest sighting: dog.,
     The lights were switched 1 time.,
-    The model kept mentioning: desk, laptop, cat.,
+    Key themes: desk, laptop, cat.,
     Weirdest caption: “A cat supervises a laptop.”,
     Stillest stretch: 14 minutes without anything moving.
   ],

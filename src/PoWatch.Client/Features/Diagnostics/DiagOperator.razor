@@ -1,173 +1,131 @@
-@* The signed-in operator part of /diag, under its API / Data / Services sections: the server
-   runtime, the on-device inference engine and the pipeline counters, in three tabs so each fits one
-   screen. Rendered only inside <AuthorizeView>, so a signed-out visitor never calls its
-   login-only endpoints. *@
+@* The signed-in operator part of /diag, collapsed by default under API / Data / Services:
+   server runtime, on-device inference engine, AI usage, and pipeline counters. Loaded on open
+   and when /diag's Refresh button is clicked (no 10s background polling). *@
 @using PoWatch.Shared.Models
 @inject PoWatchApiClient ApiClient
 @inject IJSRuntime JS
-@implements IAsyncDisposable
 
 <section class="po-diag__group" data-group="operator" aria-labelledby="diag-operator">
-<h2 id="diag-operator">Operator details</h2>
-<div class="term-grid" data-test="system-tabs">
-    <TerminalPanel Title="Server" Class="term-span-2">
-        <Aside>@(_lastRefreshed is { } at ? $"UPDATED {at:HH:mm:ss} · EVERY {RefreshInterval.TotalSeconds:0} S" : "CHECKING…")</Aside>
-        <ChildContent>
-        @if (!_snapshotLoaded)
-        {
-            <Skeleton Heights="@([110])" Span="term-span-4" />
-        }
-        else if (_snapshot is null)
-        {
-            <p class="term-empty">Server runtime details are unavailable in this environment.</p>
-        }
-        else
-        {
-            <div class="term-stats">
-                <StatCell Label="CPU load" Value="@_snapshot.CpuLoadPercent.ToString("0", CultureInfo.InvariantCulture)" Unit="%" />
-                <StatCell Label="Memory" Value="@_snapshot.MemoryMb.ToString("0.0", CultureInfo.InvariantCulture)" Unit="MB" />
-                <StatCell Label="Captured" Value="@DisplayText.RelativeTime(_snapshot.CapturedAtUtc)" />
-            </div>
-        }
-        </ChildContent>
-    </TerminalPanel>
-
-    <TerminalPanel Title="Inference engine" Class="term-span-2">
-        @if (_inference is { } inf)
-        {
-            var state = inf.LoadState switch { "ready" => "ok", "loading" => "warn", "error" => "bad", _ => "idle" };
-            <p class="sys-line">
-                <span class="term-dot @(state switch { "ok" => "term-dot--ok", "warn" => "term-dot--warn", "bad" => "term-dot--bad", _ => null })"></span>
-                <b>@(state switch { "ok" => "MODEL LOADED", "warn" => "LOADING…", "bad" => "LOAD FAILED", _ => "NOT STARTED" })</b>
-                @if (state == "ok")
-                {
-                    <span class="term-stat-hint">
-                        on @inf.Device?.ToUpperInvariant() · @inf.Dtype@(inf.Fp16FallbackUsed ? " · fp16 → fp32 fallback" : string.Empty)@(inf.LoadDurationMs is { } ms ? $" · loaded in {ms:N0} ms" : string.Empty)
-                    </span>
-                }
-            </p>
-            @if (state == "bad" && !string.IsNullOrWhiteSpace(inf.LoadError))
+<details class="diag-operator-fold" data-test="operator-fold" @ontoggle="OnToggleAsync">
+    <summary id="diag-operator">Operator details</summary>
+    @if (_opened)
+    {
+    <div class="term-grid" data-test="system-tabs">
+        <TerminalPanel Title="Server" Class="term-span-2">
+            <Aside>@(_lastRefreshed is { } at ? $"UPDATED {at:HH:mm:ss}" : "CHECKING…")</Aside>
+            <ChildContent>
+            @if (!_snapshotLoaded)
             {
-                <p class="live-error">@inf.LoadError</p>
+                <Skeleton Heights="@([110])" Span="term-span-4" />
             }
-            <div class="term-stats">
-                <StatCell Label="Model" Value="@(inf.ModelId.Split('/').Last())" Hint="@inf.ModelId" />
-                <StatCell Label="WebGPU" Value="@(inf.WebGpuPresent ? "YES" : "NONE")" />
-                <StatCell Label="Inferences" Value="@inf.InferenceCount.ToString(CultureInfo.InvariantCulture)" />
-                <StatCell Label="Last" Value="@(inf.LastInferenceTimestamp is { } t ? DateTime.Parse(t, CultureInfo.InvariantCulture).ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture) : "—")"
-                          Hint="@(inf.LastInferenceMs is { } lms ? $"{lms:N0} ms" : null)" />
-            </div>
-            @if (!string.IsNullOrWhiteSpace(inf.LastInferenceOutput))
+            else if (_snapshot is null)
             {
-                <details class="sys-raw">
-                    <summary>Last raw output</summary>
-                    <pre>@inf.LastInferenceOutput</pre>
-                </details>
-            }
-        }
-        else
-        {
-            <p class="sys-line" data-test="inference-worker-unreachable">
-                <span class="term-dot term-dot--idle"></span><b>WORKER NOT REACHABLE</b>
-                <span class="term-stat-hint">The on-device worker hasn't reported in yet. Start a camera session on Live — the model loads on first use.</span>
-            </p>
-        }
-    </TerminalPanel>
-
-    <div class="term-span-4">
-        <TerminalPanel Title="AI spend (30 days)" Test="system-ai-usage">
-            @if (_usage.Count == 0)
-            {
-                <p class="term-empty">No model calls in the last 30 days.</p>
+                <p class="term-empty">Server runtime details are unavailable in this environment.</p>
             }
             else
             {
-                <dl class="fact-row">
-                    @foreach (var row in _usage)
+                <div class="term-stats">
+                    <StatCell Label="CPU load" Value="@_snapshot.CpuLoadPercent.ToString("0", CultureInfo.InvariantCulture)" Unit="%" />
+                    <StatCell Label="Memory" Value="@_snapshot.MemoryMb.ToString("0.0", CultureInfo.InvariantCulture)" Unit="MB" />
+                    <StatCell Label="Captured" Value="@DisplayText.RelativeTime(_snapshot.CapturedAtUtc)" />
+                </div>
+            }
+            </ChildContent>
+        </TerminalPanel>
+
+        <TerminalPanel Title="Inference engine" Class="term-span-2">
+            @if (_inference is { } inf)
+            {
+                var state = inf.LoadState switch { "ready" => "ok", "loading" => "warn", "error" => "bad", _ => "idle" };
+                <p class="sys-line">
+                    <span class="term-dot @(state switch { "ok" => "term-dot--ok", "warn" => "term-dot--warn", "bad" => "term-dot--bad", _ => null })"></span>
+                    <b>@(state switch { "ok" => "MODEL LOADED", "warn" => "LOADING…", "bad" => "LOAD FAILED", _ => "NOT STARTED" })</b>
+                    @if (state == "ok")
                     {
-                        <div class="fact">
-                            <dt>@row.Model</dt>
-                            <dd>@row.Calls calls · @(row.InputTokens + row.OutputTokens) tokens · @Math.Max(0, row.Requests - row.Calls) saved</dd>
-                        </div>
+                        <span class="term-stat-hint">
+                            on @inf.Device?.ToUpperInvariant() · @inf.Dtype@(inf.Fp16FallbackUsed ? " · fp16 → fp32 fallback" : string.Empty)@(inf.LoadDurationMs is { } ms ? $" · loaded in {ms:N0} ms" : string.Empty)
+                        </span>
                     }
-                </dl>
+                </p>
+                @if (state == "bad" && !string.IsNullOrWhiteSpace(inf.LoadError))
+                {
+                    <p class="live-error">@inf.LoadError</p>
+                }
+                <div class="term-stats">
+                    <StatCell Label="Model" Value="@(inf.ModelId.Split('/').Last())" Hint="@inf.ModelId" />
+                    <StatCell Label="WebGPU" Value="@(inf.WebGpuPresent ? "YES" : "NONE")" />
+                    <StatCell Label="Inferences" Value="@inf.InferenceCount.ToString(CultureInfo.InvariantCulture)" />
+                    <StatCell Label="Last" Value="@(inf.LastInferenceTimestamp is { } t ? DateTime.Parse(t, CultureInfo.InvariantCulture).ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture) : "—")"
+                              Hint="@(inf.LastInferenceMs is { } lms ? $"{lms:N0} ms" : null)" />
+                </div>
+            }
+            else
+            {
+                <p class="sys-line" data-test="inference-worker-unreachable">
+                    <span class="term-dot term-dot--idle"></span><b>WORKER NOT REACHABLE</b>
+                    <span class="term-stat-hint">The on-device worker hasn't reported in yet. Start a camera session on Live — the model loads on first use.</span>
+                </p>
             }
         </TerminalPanel>
-    </div>
 
-    <div class="term-span-4">
-        <PipelineTab Query="@_pipelineQuery" />
+        <div class="term-span-4">
+            <TerminalPanel Title="AI spend (30 days)" Test="system-ai-usage">
+                @if (_usage.Count == 0)
+                {
+                    <p class="term-empty">No model calls in the last 30 days.</p>
+                }
+                else
+                {
+                    <dl class="fact-row">
+                        @foreach (var row in _usage)
+                        {
+                            <div class="fact">
+                                <dt>@row.Model</dt>
+                                <dd>@row.Calls calls · @(row.InputTokens + row.OutputTokens) tokens · @Math.Max(0, row.Requests - row.Calls) saved</dd>
+                            </div>
+                        }
+                    </dl>
+                }
+            </TerminalPanel>
+        </div>
+
+        <div class="term-span-4">
+            <DiagPipeline Query="@_pipelineQuery" />
+        </div>
     </div>
-</div>
+    }
+</details>
 </section>
 
 @code {
     private DiagnosticsSnapshotDto? _snapshot;
     private bool _snapshotLoaded;
+    private bool _opened;
     private IReadOnlyList<AiUsageDto> _usage = [];
     private InferenceDiagnosticsDto? _inference;
     private StatsQuery _pipelineQuery = StatsQuery.For("today");
     private DateTime? _lastRefreshed;
-    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
-    private readonly CancellationTokenSource _refresh = new();
 
-    // One timer for the whole page; a health page showing stale numbers reads as broken.
-    protected override void OnInitialized() => _ = RefreshLoopAsync(_refresh.Token);
-
-    private async Task RefreshLoopAsync(CancellationToken ct)
+    private async Task OnToggleAsync()
     {
-        using var timer = new PeriodicTimer(RefreshInterval);
-        try
-        {
-            do
-            {
-                try
-                {
-                    await LoadAsync();
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    // One failed refresh must not freeze the page on stale numbers.
-                    Console.Error.WriteLine($"Diagnostics refresh failed: {ex.Message}");
-                }
-            }
-            while (await timer.WaitForNextTickAsync(ct));
-        }
-        catch (OperationCanceledException)
-        {
-            // Page closed.
-        }
+        if (_opened) return;
+        _opened = true;
+        await LoadAsync();
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _refresh.CancelAsync();
-        _refresh.Dispose();
-    }
-
-    /// <summary>Called by /diag's Refresh, besides this component's own timer.</summary>
-    public Task RefreshAsync() => LoadAsync();
+    /// <summary>Called by /diag's Refresh button.</summary>
+    public Task RefreshAsync() => _opened ? LoadAsync() : Task.CompletedTask;
 
     private async Task LoadAsync()
-    {
-        await LoadSnapshotAsync();
-        // Paint the server numbers now — the inference query below can take seconds to time out
-        // when no worker is running, and the page looked broken meanwhile.
-        _pipelineQuery = _pipelineQuery with { Stamp = _pipelineQuery.Stamp + 1 };
-        _lastRefreshed = DateTime.Now;
-        await InvokeAsync(StateHasChanged);
-        await RefreshInferenceDiagnosticsAsync();
-    }
-
-    private async Task LoadSnapshotAsync()
     {
         _snapshot = await ApiClient.GetDiagnosticsAsync();
         _snapshotLoaded = true;
         _usage = await ApiClient.GetAiUsageAsync();
-    }
-
-    private async Task RefreshInferenceDiagnosticsAsync() =>
+        _pipelineQuery = _pipelineQuery with { Stamp = _pipelineQuery.Stamp + 1 };
+        _lastRefreshed = DateTime.Now;
+        await InvokeAsync(StateHasChanged);
         _inference = await JS.TryInvokeAsync<InferenceDiagnosticsDto>("powatchInference.getInferenceDiagnostics");
+    }
 
     private sealed class InferenceDiagnosticsDto
     {
@@ -181,7 +139,6 @@
         public int InferenceCount { get; set; }
         public int? LastInferenceMs { get; set; }
         public string? LastInferenceTimestamp { get; set; }
-        public string? LastInferenceOutput { get; set; }
         public bool WebGpuPresent { get; set; }
     }
 }

@@ -27,7 +27,6 @@ public static class SafeJsInterop
         ["powatchExtras"] = ["js/extras.js"],
         ["powatchFx"] = ["js/fx/camera-fx.js"],
         ["powatchDiorama"] = ["js/three/gl-lite.js", "js/three/diorama.js"],
-        ["powatchCompanion"] = ["js/cues.js", "js/three/gl-lite.js", "js/three/companion.js"],
         ["powatchTerrarium"] = ["js/three/gl-lite.js", "js/three/terrarium.js"],
         ["powatchHologram"] = ["js/three/gl-lite.js", "js/three/hologram.js"],
         ["powatchSoundscape"] = ["js/cues.js", "js/soundscape.js"],

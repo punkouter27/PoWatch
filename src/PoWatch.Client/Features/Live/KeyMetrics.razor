@@ -1,7 +1,6 @@
 @using PoWatch.Shared.Services
-@* Live's session at a glance: the session timeline (every signal on one minute clock), the desk habits of
-   the person in front of the camera (DeskHabitsRow), then the headline numbers. Comparisons with your usual day (anomaly chips, weekday toggle, day shape, rhythm, trend) appear
-   only once a few earlier days have been watched; until then the title bar says how far along that is. *@
+@* Tile 2 ("This session"): shared minute-by-minute session timeline, Occupancy + Talk share /
+   This hour vs usual cards, and baseline trend facts. (Activity moved to LiveActivity; desk/posture to LiveDesk.) *@
 
 <TerminalPanel Title="@LivePanels.Title("metrics")" Class="@(Unusual ? "cell-metrics panel-alert" : "cell-metrics")" Test="live-metrics" Flush="true">
     <Aside>
@@ -16,17 +15,15 @@
     </Aside>
     <ChildContent>
         <SessionTimeline />
-        <DeskHabitsRow />
-        <div class="metric-cards">
+        <div class="metric-cards metric-cards--pair">
             <RadzenCard class="metric-card" data-test="metric-occupancy">
                 <StatCell Label="Occupancy" Value="@DisplayText.Percent(Presence?.Occupancy)"
-                          Hint="@(HasBaseline ? $"Usual {DisplayText.Percent(Anomaly("occupancy")?.Mean)}" : "Share of this session someone was here")" Test="stats-occupancy">
+                          Hint="@(HasBaseline ? $"Usual {DisplayText.Percent(Anomaly("occupancy")?.Mean)}" : "Share in frame")" Test="stats-occupancy">
                     @if (HasBaseline)
                     {
                         <ZChip Z="@Anomaly("occupancy")?.Z" Today="@Anomaly("occupancy")?.Today" Mean="@Anomaly("occupancy")?.Mean" />
                     }
                 </StatCell>
-                @* The session minute by minute, its own mean dashed and, once there is a baseline, the usual level dotted. *@
                 <TrendChart Values="@OccupancyTrend" Max="1" Format="{0:P0}" ShowMean="true" Title="Occupancy"
                             Reference="@(HasBaseline ? Anomaly("occupancy")?.Mean : null)" ReferenceTitle="Usual"
                             Class="metric-trend" Test="occupancy-trend" Label="Occupancy per minute over the session, against the usual level" />
@@ -34,7 +31,7 @@
             @if (TalkShare is { } talk)
             {
                 <RadzenCard class="metric-card" data-test="metric-talk-gauge">
-                    <StatCell Label="Talk share" Value="@talk.ToString("0", CultureInfo.InvariantCulture)" Unit="%" Hint="Share of this session you were talking" />
+                    <StatCell Label="Talk share" Value="@talk.ToString("0", CultureInfo.InvariantCulture)" Unit="%" Hint="Share talking" />
                     <RadzenArcGauge class="metric-gauge" aria-label="@($"Talking {talk:0}% of this session")">
                         <RadzenArcGaugeScale Min="0" Max="100" Step="25" ShowTickLabels="false" Radius="1.4" Y="0.95" Height="0.18">
                             <RadzenArcGaugeScaleValue Value="@talk" ShowValue="false" />
@@ -42,14 +39,13 @@
                     </RadzenArcGauge>
                 </RadzenCard>
             }
-            @if (HasBaseline && Patterns is { TodayProfile.Count: 24 } day && ActiveBaseline is { Count: 24 } baseline && baseline.Any(v => v > 0))
+            else if (HasBaseline && Patterns is { TodayProfile.Count: 24 } day && ActiveBaseline is { Count: 24 } baseline && baseline.Any(v => v > 0))
             {
                 var shape = DayShape(day.TodayProfile, baseline);
                 var hourNow = shape[DateTime.Now.Hour];
-                @* The headline is a comparison (this hour today against the usual for it), not the clock. *@
                 <RadzenCard class="metric-card" data-test="metric-day-shape">
-                    <StatCell Label="@(SameWeekday ? $"This hour vs {DateTime.Now:dddd}" : "This hour vs usual")" Value="@hourNow.Today.ToString("P0", CultureInfo.InvariantCulture)"
-                              Hint="@($"{hourNow.Hour} · usual {hourNow.Usual.ToString("P0", CultureInfo.InvariantCulture)} · columns today, dashed line usual")" />
+                    <StatCell Label="@(SameWeekday ? $"This hr vs {DateTime.Now:ddd}" : "This hr vs usual")" Value="@hourNow.Today.ToString("P0", CultureInfo.InvariantCulture)"
+                              Hint="@($"{hourNow.Hour} · usual {hourNow.Usual.ToString("P0", CultureInfo.InvariantCulture)}")" />
                     <RadzenChart class="metric-trend" Animate="false" aria-label="Today's occupancy by hour over your usual day">
                         <RadzenColumnSeries Data="@shape" CategoryProperty="@nameof(HourPoint.Hour)" ValueProperty="@nameof(HourPoint.Today)" Title="Today" />
                         <RadzenLineSeries Data="@shape" CategoryProperty="@nameof(HourPoint.Hour)" ValueProperty="@nameof(HourPoint.Usual)" Title="Usual" LineType="LineType.Dashed" />
@@ -61,36 +57,23 @@
                 </RadzenCard>
             }
         </div>
-        @if (HasBaseline && Patterns?.RhythmScore is { } r)
-        {
-            var matchPct = Math.Clamp((int)Math.Round(((r + 1) / 2.0) * 100), 0, 100);
-            <div class="meter-row" data-test="rhythm-meter" title="How closely today's hour-by-hour curve matches your usual day">
-                <span class="live-heat-label">RHYTHM</span>
-                <div class="meter-track" role="img" aria-label="@($"{matchPct}% match to usual day")">
-                    <span class="meter-fill @(r >= 0.6 ? "meter-fill--good" : r >= 0.2 ? "meter-fill--warn" : "meter-fill--low")" style="transform: scaleX(@((matchPct / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span>
-                </div>
-                <span class="meter-val">@matchPct% match (@RhythmWord(r))</span>
-            </div>
-        }
         @if (HasBaseline)
         {
             <FactRow Test="metric-patterns" Facts="@([
-                new("Next busy", Patterns?.NextBusyHour is { } hour ? $"{hour:00}:00" : null, "The next hour that is usually busiest, from the last 28 days"),
-                new("4-week trend", Trend, "How occupancy has been moving per day over the last 28 days"),
+                new("Next busy", Patterns?.NextBusyHour is { } hour ? $"{hour:00}:00" : null),
+                new("4-week trend", Trend),
             ])" />
         }
     </ChildContent>
 </TerminalPanel>
 
 @code {
-    /// <summary>One hour of the day: today's occupancy so far (0 after now) and the usual for that hour.</summary>
     private sealed record HourPoint(string Hour, double Today, double Usual);
 
     private bool _sameWeekday;
 
     [Inject] private SensingSession Sensing { get; set; } = default!;
 
-    /// <summary>Talking time as a share of the time the desk was watched, 0–100; null without a microphone or a minute of data.</summary>
     private double? TalkShare => Sensing.IsRunning && Sensing.Listening && Sensing.DeskSeconds >= 60
         ? Math.Clamp(100 * Sensing.Desk.TalkingSeconds / Sensing.DeskSeconds, 0, 100)
         : null;
@@ -109,15 +92,10 @@
 
     private AnomalyDto? Anomaly(string metric) => Patterns?.Anomalies.FirstOrDefault(a => a.Metric == metric);
 
-    /// <summary>Enough earlier days watched for "usual" to mean something (<see cref="Baseline"/>).</summary>
     private bool HasBaseline => Baseline.Ready(Patterns);
 
-    /// <summary>Occupancy is 2σ or more from usual: the panel lights up.</summary>
     private bool Unusual => HasBaseline && ZChip.IsUnusual(Anomaly("occupancy")?.Z);
 
-    private static string RhythmWord(double r) => r >= 0.8 ? "typical" : r >= 0.4 ? "loose" : r >= 0 ? "off-beat" : "flipped";
-
-    /// <summary>"↑ 0.4 pts/day" in occupancy percentage points; flat under 0.05.</summary>
     private string? Trend => Patterns is not { Calendar.Count: >= 7 } p
         ? null
         : Math.Abs(p.OccupancyTrendPerDay * 100) < 0.05

@@ -34,4 +34,32 @@
     <ProjectReference Include="..\PoWatch.Shared\PoWatch.Shared.csproj" />
   </ItemGroup>
 
+  <!-- Self-hosted ML WASM runtimes stay out of git (36 MB) but are served same-origin to satisfy
+       COEP: credentialless module workers. Downloaded once per clean workspace/CI runner. -->
+  <Target Name="EnsureVendorWasm" BeforeTargets="ResolveStaticWebAssetsInputs;BeforeBuild">
+    <PropertyGroup>
+      <_TransformersDir>$(MSBuildProjectDirectory)\wwwroot\lib\transformers-3.8.1</_TransformersDir>
+      <_MediaPipeDir>$(MSBuildProjectDirectory)\wwwroot\lib\mediapipe-1.2.3</_MediaPipeDir>
+      <_MediaPipeWasmDir>$(_MediaPipeDir)\wasm</_MediaPipeWasmDir>
+    </PropertyGroup>
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js"
+                  DestinationFolder="$(_TransformersDir)" DestinationFileName="transformers.min.js"
+                  Condition="!Exists('$(_TransformersDir)\transformers.min.js')" />
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs"
+                  DestinationFolder="$(_TransformersDir)" DestinationFileName="ort-wasm-simd-threaded.jsep.mjs"
+                  Condition="!Exists('$(_TransformersDir)\ort-wasm-simd-threaded.jsep.mjs')" />
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm"
+                  DestinationFolder="$(_TransformersDir)" DestinationFileName="ort-wasm-simd-threaded.jsep.wasm"
+                  Condition="!Exists('$(_TransformersDir)\ort-wasm-simd-threaded.jsep.wasm')" />
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/vision_bundle.mjs"
+                  DestinationFolder="$(_MediaPipeDir)" DestinationFileName="vision_bundle.mjs"
+                  Condition="!Exists('$(_MediaPipeDir)\vision_bundle.mjs')" />
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm/vision_wasm_module_internal.js"
+                  DestinationFolder="$(_MediaPipeWasmDir)" DestinationFileName="vision_wasm_module_internal.js"
+                  Condition="!Exists('$(_MediaPipeWasmDir)\vision_wasm_module_internal.js')" />
+    <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm/vision_wasm_module_internal.wasm"
+                  DestinationFolder="$(_MediaPipeWasmDir)" DestinationFileName="vision_wasm_module_internal.wasm"
+                  Condition="!Exists('$(_MediaPipeWasmDir)\vision_wasm_module_internal.wasm')" />
+  </Target>
+
 </Project>

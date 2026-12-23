@@ -50,7 +50,7 @@ public static class SceneNarrator
             var left = Who(beat.Where(e => e.Kind == SceneEventKind.TrackExit && IsMover(e)), names);
             var caption = beat.Where(e => e.Kind == SceneEventKind.Caption && seenCaptions.Add(e.Text!.Trim())).Select(e => e.Text!.Trim()).FirstOrDefault();
             var lights = beat.LastOrDefault(e => e.Kind is SceneEventKind.LightsOn or SceneEventKind.LightsOff);
-            var line = beat.FirstOrDefault(e => e.Kind == SceneEventKind.Speech);
+            var line = beat.FirstOrDefault(e => e.Kind == SceneEventKind.Speech && !IsFillerSpeech(e.Text));
             var said = line?.Text!.Trim();
             // Who said it, when their voice was known; otherwise "someone".
             var speaker = line?.RegularId is { } speakerId && names.TryGetValue(speakerId, out var speakerName) ? speakerName : "someone";
@@ -328,4 +328,19 @@ public static class SceneNarrator
 
     private static string Clock(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private static readonly HashSet<string> FillerWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mm", "mmm", "mhm", "uh", "um", "umm", "hmm", "hm", "ah", "oh", "eh", "er", "yeah", "yep", "ok", "okay"
+    };
+
+    /// <summary>Skips 1-word filler utterances ("Mm.", "Uh.") so they do not clutter recaps.</summary>
+    internal static bool IsFillerSpeech(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var letters = new string([.. text.Where(c => char.IsLetter(c) || char.IsWhiteSpace(c))]).Trim();
+        if (letters.Length < 4) return true;
+        var words = letters.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length == 1 && FillerWords.Contains(words[0]);
+    }
 }

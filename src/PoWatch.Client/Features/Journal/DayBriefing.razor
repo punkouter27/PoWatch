@@ -22,8 +22,9 @@
 
 @code {
     [Parameter, EditorRequired] public DateOnly Day { get; set; }
+    [Parameter] public string Style { get; set; } = "story";
 
-    private DateOnly _shown;
+    private (DateOnly, string)? _shown;
     private BriefingDto? _briefing;
     private bool _busy;
     private bool _reading;
@@ -31,8 +32,8 @@
 
     protected override void OnParametersSet()
     {
-        if (Day == _shown) return;
-        (_shown, _briefing, _message, _reading) = (Day, null, null, false);
+        if ((Day, Style) == _shown) return;
+        (_shown, _briefing, _message, _reading) = ((Day, Style), null, null, false);
     }
 
     private async Task ListenAsync()
@@ -40,9 +41,10 @@
         _busy = true;
         _message = null;
         var day = Day;
-        var briefing = await Api.GetBriefingAsync(day, TimeZoneInfo.Local.Id);
+        var style = Style;
+        var briefing = await Api.GetBriefingAsync(day, TimeZoneInfo.Local.Id, style);
         _busy = false;
-        if (day != Day) return;
+        if (day != Day || style != Style) return;
         _briefing = briefing;
         if (briefing is null) _message = "The briefing could not be loaded.";
         else if (briefing.AudioDataUrl is null)

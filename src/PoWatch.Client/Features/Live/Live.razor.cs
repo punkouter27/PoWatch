@@ -22,10 +22,6 @@ public sealed partial class Live
     private bool _privacyBlur;
     private bool _cameraExpanded;
     private bool _opticalFocus;
-    private bool _focus;
-    private bool _drawerOpen;
-    private bool _companion;
-    private const string CompanionKey = "powatch:companion";
     private string _narrationSearch = string.Empty;
     private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
@@ -34,13 +30,6 @@ public sealed partial class Live
     private bool _wasRunning;
     private string? _error;
     private PresenceStatsDto? _presence;
-
-    /// <summary>A still of the camera the Space heatmap sits on; refreshed with the stats, at most once a minute.</summary>
-    private string? _spaceBackdrop;
-    private DateTimeOffset _spaceBackdropAt;
-
-    /// <summary>No picture behind the heat while the preview is blurred or covered, in the demo, or before the camera runs.</summary>
-    private string? SpaceBackdrop => _privacyBlur || Sensing.Effects.CoversPicture || !Sensing.IsRunning || Sensing.Live.Demo ? null : _spaceBackdrop;
     private SpaceStatsDto? _space;
     private PatternStatsDto? _patterns;
     private ObjectStatsDto? _objects;
@@ -124,11 +113,6 @@ public sealed partial class Live
         if (firstRender)
         {
             _self = DotNetObjectReference.Create(this);
-            if (await JS.TryInvokeAsync<string>("localStorage.getItem", CompanionKey) == "1")
-            {
-                _companion = true;
-                StateHasChanged();
-            }
             await JS.TryInvokeVoidAsync("powatchFeed.watchReturn", _self, 300);
             await DockFeedAsync();
         }
@@ -147,7 +131,7 @@ public sealed partial class Live
     private async Task ToggleCameraExpandAsync()
     {
         _cameraExpanded = !_cameraExpanded;
-        if (_cameraExpanded) (_opticalFocus, _focus) = (false, false);
+        if (_cameraExpanded) _opticalFocus = false;
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
     }
@@ -155,25 +139,9 @@ public sealed partial class Live
     private async Task ToggleOpticalFocusAsync()
     {
         _opticalFocus = !_opticalFocus;
-        if (_opticalFocus) (_cameraExpanded, _focus) = (false, false);
+        if (_opticalFocus) _cameraExpanded = false;
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task ToggleFocusAsync()
-    {
-        _focus = !_focus;
-        if (_focus) (_cameraExpanded, _opticalFocus) = (false, false);
-        _drawerOpen = false;
-        _layoutChanged = true;
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task ToggleCompanionAsync()
-    {
-        _companion = !_companion;
-        _layoutChanged = true;
-        await JS.TryInvokeVoidAsync("localStorage.setItem", CompanionKey, _companion ? "1" : "0");
     }
 
     private void OnNarrationSearchChanged(string query) => _narrationSearch = query;
@@ -295,7 +263,7 @@ public sealed partial class Live
         // shows its recap, as Stop would have, unless that card was already dismissed here.
         if (!Sensing.IsRunning && Sensing.Recap is null && latest.Count > 0 && latest[0] is { EndedUtc: { } ended } last
             && DateTimeOffset.UtcNow - ended < TimeSpan.FromMinutes(2)
-            && await JS.TryInvokeAsync<string>("localStorage.getItem", PoWatch.Client.Layout.Components.AwayCard.DismissedKey) != last.Id.ToString())
+            && await JS.TryInvokeAsync<string>("localStorage.getItem", AwayCard.DismissedKey) != last.Id.ToString())
         {
             Sensing.Recap = new SessionRecap(last, null);
         }
@@ -335,11 +303,6 @@ public sealed partial class Live
         var patterns = Api.GetPatternsAsync(today);
         var objects = Api.GetObjectsAsync(query);
         await Task.WhenAll(presence, space, patterns, objects);
-        if (Sensing.IsRunning && !Sensing.Live.Demo && DateTimeOffset.UtcNow - _spaceBackdropAt >= TimeSpan.FromMinutes(1))
-        {
-            _spaceBackdropAt = DateTimeOffset.UtcNow;
-            _spaceBackdrop = await JS.TryInvokeAsync<string>("powatchFeed.frame", 320) ?? _spaceBackdrop;
-        }
         // A newer range owns the panels now.
         if (query.Range != _query.Range || query.SessionId != _query.SessionId || query.Date != _query.Date) return;
         (_presence, _space, _patterns, _objects) = (presence.Result, space.Result, patterns.Result, objects.Result);

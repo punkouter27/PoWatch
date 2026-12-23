@@ -1,5 +1,8 @@
-@* The top of a day in the Journal: the day in a paragraph (the template first, a model's rewording when
-   one arrives) and its downloads. *@
+@* The top of a day in the Journal: headline, vibe & vs-usual pills, style lens switcher, prose with
+   clickable clock times, 24-hour activity rhythm strip, key moment thumbnails, highlights, and exports. *@
+@using System.Text.RegularExpressions
+@using PoWatch.Shared.Services
+
 @if (Recap is null || Presence is not { SecondsObserved: > 0 })
 {
     @if (Loaded)
@@ -14,8 +17,77 @@
 else
 {
     <div class="history-recap" data-test="history-recap">
-        @* Keyed on who wrote it: when a model's version replaces the template's, it eases in. *@
-        <p class="recap-summary fx-rise" @key="Recap.Source">@Recap.Summary</p>
+        @if (!string.IsNullOrWhiteSpace(Recap.Headline))
+        {
+            <h3 class="recap-headline" data-test="recap-headline">@Recap.Headline</h3>
+        }
+
+        @if (Recap.Vibes.Count > 0 || !string.IsNullOrWhiteSpace(Recap.VsUsual))
+        {
+            <div class="recap-vibes" data-test="recap-vibes">
+                @foreach (var vibe in Recap.Vibes)
+                {
+                    <span class="recap-vibe">@vibe</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Recap.VsUsual) && !Recap.Vibes.Any(v => Recap.VsUsual.Contains(v, StringComparison.OrdinalIgnoreCase)))
+                {
+                    <span class="recap-vibe recap-vibe--delta">@Recap.VsUsual</span>
+                }
+            </div>
+        }
+
+        <p class="recap-summary fx-rise" @key="@($"{Recap.Source}:{Recap.Style}")">
+            @foreach (var part in SplitTimes(Recap.Summary))
+            {
+                if (part.IsTime)
+                {
+                    <button type="button" class="recap-time-link" title="@($"Jump replay to {part.Text}")"
+                            @onclick="() => JumpTimeAsync(part.Hour, part.Minute)">@part.Text</button>
+                }
+                else
+                {
+                    @part.Text
+                }
+            }
+        </p>
+
+        @if (Recap.HourlyOccupancy.Count == 24)
+        {
+            <div class="recap-rhythm" data-test="recap-rhythm" aria-label="Shape of the day by hour">
+                <div class="recap-rhythm-bars">
+                    @for (var h = 0; h < 24; h++)
+                    {
+                        var hour = h;
+                        var occ = Recap.HourlyOccupancy[hour];
+                        var pct = occ <= 0 ? 0 : Math.Max(8, (int)Math.Round(occ * 100));
+                        <button type="button" class="recap-rhythm-bar @(occ > 0 ? "is-lit" : null)"
+                                style="@($"height:{(occ > 0 ? pct : 6)}%;")"
+                                title="@($"{hour:00}:00 · {occ:P0} active — jump replay")"
+                                aria-label="@($"{hour:00}:00 {occ:P0} active")"
+                                @onclick="() => JumpTimeAsync(hour, 0)"></button>
+                    }
+                </div>
+                <div class="recap-rhythm-axis" aria-hidden="true">
+                    <span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>
+                </div>
+            </div>
+        }
+
+        @{ var thumbs = Recap.Moments.Where(m => !string.IsNullOrEmpty(m.ImageUrl)).Take(3).ToList(); }
+        @if (thumbs.Count > 0)
+        {
+            <div class="recap-filmstrip" data-test="recap-filmstrip">
+                @foreach (var moment in thumbs)
+                {
+                    <button type="button" class="recap-thumb" title="@($"{moment.AtUtc.ToLocalTime():HH:mm} · {moment.Text}")"
+                            @onclick="() => OnJumpToMoment.InvokeAsync(moment.AtUtc)">
+                        <img src="@moment.ImageUrl" alt="@moment.Text" loading="lazy" />
+                        <span>@moment.AtUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)</span>
+                    </button>
+                }
+            </div>
+        }
+
         @if (Recap.Highlights.Count > 0)
         {
             <ul class="recap-highlights">
@@ -25,8 +97,18 @@ else
                 }
             </ul>
         }
+
         <div class="history-recap-foot reader-actions">
-            <span class="term-stat-hint">WRITTEN BY @Recap.Source.ToUpperInvariant()@(Rewriting ? " · A MODEL IS REWORDING IT…" : string.Empty)</span>
+            <span class="term-stat-hint">WRITTEN BY @Recap.Source.ToUpperInvariant()@(Rewriting ? " · REWORDING…" : string.Empty)</span>
+            <RadzenSelectBar TValue="string" Value="@Style" Change="@(v => OnStyleChanged.InvokeAsync(v))"
+                             class="recap-lens" Size="ButtonSize.ExtraSmall" aria-label="Recap style" data-test="recap-style">
+                <Items>
+                    @foreach (var (key, label) in RecapStyles.All)
+                    {
+                        <RadzenSelectBarItem Text="@label" Value="@key" />
+                    }
+                </Items>
+            </RadzenSelectBar>
             <ExportMenu Test="day-export">
                 <a class="term-menu-item" href="@PoWatchApiClient.DayRecapPdfUrl(Day, TimeZoneInfo.Local.Id)" download="PoWatch-@(DayKey).pdf" data-fetch-save data-test="history-recap-pdf"><span>Recap <i>this page, as a PDF</i></span><b>PDF</b></a>
                 <a class="term-menu-item" href="@PoWatchApiClient.AllStatsUrl(StatsQuery.ForDay(Day))" download="PoWatch-@(DayKey).json" data-test="history-day-json"><span>Everything stored <i>every tick, event and stat of the day</i></span><b>JSON</b></a>
@@ -41,6 +123,32 @@ else
     [Parameter] public PresenceStatsDto? Presence { get; set; }
     [Parameter] public bool Loaded { get; set; }
     [Parameter] public bool Rewriting { get; set; }
+    [Parameter] public string Style { get; set; } = RecapStyles.Story;
+    [Parameter] public EventCallback<string> OnStyleChanged { get; set; }
+    [Parameter] public EventCallback<(int Hour, int Minute)> OnJumpToTime { get; set; }
+    [Parameter] public EventCallback<DateTimeOffset> OnJumpToMoment { get; set; }
 
     private string DayKey => DisplayText.DayKey(Day);
+
+    private readonly record struct Segment(string Text, bool IsTime, int Hour, int Minute);
+
+    private static readonly Regex ClockPattern = new(@"\b([01]?\d|2[0-3]):([0-5]\d)\b", RegexOptions.Compiled);
+
+    private Task JumpTimeAsync(int hour, int minute) => OnJumpToTime.InvokeAsync((hour, minute));
+
+    private static List<Segment> SplitTimes(string text)
+    {
+        var segments = new List<Segment>();
+        var cursor = 0;
+        foreach (Match m in ClockPattern.Matches(text))
+        {
+            if (m.Index > cursor)
+                segments.Add(new(text[cursor..m.Index], false, 0, 0));
+            segments.Add(new(m.Value, true, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)));
+            cursor = m.Index + m.Length;
+        }
+        if (cursor < text.Length)
+            segments.Add(new(text[cursor..], false, 0, 0));
+        return segments;
+    }
 }

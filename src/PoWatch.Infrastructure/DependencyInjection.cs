@@ -35,14 +35,7 @@ public static class DependencyInjection
         services.AddKeyedSingleton<IDistributedCache>(AiAnswers.CacheKey, (sp, _) => sp.GetRequiredService<AzureAiStore>());
 
         services.AddSingleton<IUserMediaStore, AzureUserMediaStore>();
-        services.AddSingleton<IEmailSender, AzureEmailSender>();
-        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<AzureMedia>(sp,
-            new HttpClient(RetryingConnectHandler.Create()) { Timeout = TimeSpan.FromSeconds(90) }));
-        services.AddSingleton<ISpeechSynthesizer>(sp => sp.GetRequiredService<AzureMedia>());
-        services.AddSingleton<IPostcardArtist>(sp => sp.GetRequiredService<AzureMedia>());
-        services.AddSingleton<IWeatherSource>(sp => new OpenMeteoWeather(
-            new HttpClient(RetryingConnectHandler.Create()) { Timeout = TimeSpan.FromSeconds(8) },
-            sp.GetRequiredService<ILogger<OpenMeteoWeather>>()));
+        services.AddSingleton<ISpeechSynthesizer, AzureMedia>();
 
         // Runs once before the app accepts requests: creates the tables and containers.
         services.AddHostedService<AzureStorageInitializer>();

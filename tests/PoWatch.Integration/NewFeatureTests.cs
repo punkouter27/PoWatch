@@ -16,7 +16,7 @@ using PoWatch.Shared.Services;
 
 namespace PoWatch.Integration;
 
-/// <summary>Plain-English alerts, weather links, the briefing and postcard, and the AI answer cache and meter.</summary>
+/// <summary>Plain-English alerts, the briefing, and the AI answer cache and meter.</summary>
 public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassFixture<TestWebApplicationFactory>
 {
     private HttpClient ClientFor(string user)
@@ -52,16 +52,6 @@ public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/alerts/parse", new ParseAlertDto(new string('a', 201)), TestContext.Current.CancellationToken)).StatusCode);
     }
 
-    [Fact]
-    public void Weather_links_report_only_clear_differences_with_enough_days_on_both_sides()
-    {
-        WeatherSample Day(double rain, double occupancy) => new(rain, 20, 12, occupancy, 1);
-
-        var findings = WeatherLinks.Find([Day(5, 0.6), Day(4, 0.6), Day(8, 0.6), Day(0, 0.3), Day(0, 0.3), Day(0, 0.3)]);
-        Assert.Equal("Rainy days: the room was in use 100% more than on dry days.", Assert.Single(findings).Replace(" %", "%", StringComparison.Ordinal));
-        Assert.Empty(WeatherLinks.Find([Day(5, 0.6), Day(4, 0.6), Day(0, 0.3), Day(0, 0.3), Day(0, 0.3), Day(0, 0.3)]));
-    }
-
     private sealed class CountingVoice : ISpeechSynthesizer
     {
         public int Calls { get; private set; }
@@ -88,7 +78,7 @@ public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassF
     }
 
     [Fact]
-    public async Task An_observed_day_gives_a_briefing_and_a_postcard_and_paid_extras_stay_off()
+    public async Task An_observed_day_gives_a_briefing_and_paid_extras_stay_off()
     {
         var user = $"extras-{Guid.NewGuid():N}";
         using var client = ClientFor(user);
@@ -105,13 +95,20 @@ public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassF
         Assert.StartsWith("Here is ", briefing!.Text, StringComparison.Ordinal);
         Assert.Null(briefing.AudioDataUrl);
 
-        var card = await client.GetFromJsonAsync<PostcardDto>($"/api/postcard?date={day}&tz=UTC", TestContext.Current.CancellationToken);
-        Assert.Contains(card!.Lines, line => line.Contains("cat", StringComparison.Ordinal));
-        Assert.False(card.HasArt);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync($"/api/postcard/art?date={day}&tz=UTC", null, TestContext.Current.CancellationToken)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/postcard/art?date={day}&tz=UTC", TestContext.Current.CancellationToken)).StatusCode);
-        // The test identity carries no email address, so weekly mail cannot be turned on for it.
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/postcard/settings", new PostcardSettingsDto(true, "someone@else.test", false), TestContext.Current.CancellationToken)).StatusCode);
+        var coachRecap = await client.GetFromJsonAsync<RecapDto>($"/api/recaps/day/{day}?tz=UTC&style=coach", TestContext.Current.CancellationToken);
+        Assert.NotNull(coachRecap);
+        Assert.Equal("coach", coachRecap.Style);
+        Assert.False(string.IsNullOrWhiteSpace(coachRecap.Headline));
+
+        var natureRecap = await client.GetFromJsonAsync<RecapDto>($"/api/recaps/day/{day}?tz=UTC&style=nature", TestContext.Current.CancellationToken);
+        Assert.NotNull(natureRecap);
+        Assert.Equal("nature", natureRecap.Style);
+        Assert.False(string.IsNullOrWhiteSpace(natureRecap.Headline));
+
+        var coachBriefing = await client.GetFromJsonAsync<BriefingDto>($"/api/recaps/day/{day}/briefing?tz=UTC&style=coach", TestContext.Current.CancellationToken);
+        Assert.NotNull(coachBriefing);
+        Assert.StartsWith("Here is ", coachBriefing.Text, StringComparison.Ordinal);
+
         Assert.Empty((await client.GetFromJsonAsync<AiUsageDto[]>("/api/diag/ai-usage", TestContext.Current.CancellationToken))!);
     }
 

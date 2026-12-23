@@ -316,7 +316,6 @@ main:focus { outline: none; }
 
 /* The models strip on Live: a label, then what sees, hears and writes, each a small dropdown and a status. */
 .ai-models { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 6px 10px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel-2); }
-.ai-models-title { color: var(--term-accent); font: 600 var(--fs-xs) var(--term-mono); letter-spacing: 0.12em; }
 .ai-model { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ai-model label, .ai-model-label { color: var(--term-dim); font: 600 var(--fs-xs) var(--term-mono); letter-spacing: 0.08em; cursor: help; }
 .ai-model .rz-dropdown {
@@ -412,20 +411,6 @@ main:focus { outline: none; }
 /* AI models dropdown in the top nav bar: compact trigger button, full model controls inside the popover. */
 /* While models load the AI button adds one short state ("LOADING 41%"); it is still the control that gives
    way on a narrow window, so it never pushes the account off the header. */
-.ai-nav-menu { flex: 0 1 auto; min-width: 0; }
-.term-header .ai-config-summary { min-width: 0; max-width: 100%; overflow: hidden; }
-.ai-config-summary > * { flex: none; }
-.ai-nav-state { color: var(--term-accent); font-size: 10px; letter-spacing: 0.04em; }
-.ai-nav-state--bad { color: var(--term-red); }
-.ai-config-summary { gap: 5px; white-space: nowrap; }
-.ai-config-summary--warn { border-color: var(--term-amber); color: var(--term-amber); }
-.ai-nav-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--term-dim); }
-.ai-nav-dot--on { background: var(--term-green); }
-.ai-nav-popover { min-width: 440px; max-width: min(560px, calc(100vw - 16px)); padding: 10px 12px; display: grid; gap: 8px; }
-.ai-nav-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding-bottom: 6px; border-bottom: 1px solid var(--term-line); font: 600 var(--fs-sm) var(--term-font); color: var(--term-text); }
-.ai-nav-popover .ai-models { display: grid; gap: 8px; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.ai-nav-popover .ai-model { flex-wrap: wrap; gap: 6px 10px; }
-.ai-nav-popover .ai-model label, .ai-nav-popover .ai-model-label { min-width: 60px; }
 @media (max-width: 719.98px) {
     .ai-model { flex-wrap: wrap; width: 100%; }
     .ai-model label { min-width: 52px; }
@@ -556,6 +541,9 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
     min-height: 0;
     overflow: auto;
 }
+@media (min-width: 1100px) {
+    .term-body:has(> .dash--sm) { overflow: hidden; padding-bottom: var(--term-gap); }
+}
 
 /* ── Panels and the grid ───────────────────────────────────────────────── */
 
@@ -667,13 +655,6 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
     background: var(--term-accent);
 }
 
-
-/* Laid over a still of the camera: cells see-through, heat as a translucent wash over the room. */
-.term-heat--photo { background-size: cover; background-position: center; background-color: var(--term-bg); }
-.term-heat--photo .term-heat-cell { background: transparent; aspect-ratio: auto; height: 100%; }
-.term-heat--photo .term-heat-cell > span { background: color-mix(in srgb, var(--term-accent) 65%, transparent); }
-.term-heat--photo { aspect-ratio: 16 / 9; grid-auto-rows: 1fr; }
-
 .term-heat--pick .term-heat-cell { cursor: pointer; }
 .term-heat--pick .term-heat-cell:hover { outline: 1px solid var(--term-muted); z-index: 1; }
 .term-heat-cell--selected { outline: 2px solid var(--term-cyan); z-index: 2; }
@@ -714,7 +695,6 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
     .term-header { gap: 4px; padding: 0 8px; }
     .term-header .term-button { min-height: 32px; padding: 0 7px; font-size: 11px; }
     .term-header .term-icon-button { min-width: 32px; min-height: 32px; }
-    .term-header .ai-nav-popover,
     .term-header .panels-menu-items {
         position: fixed;
         left: 8px;

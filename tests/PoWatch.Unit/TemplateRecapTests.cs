@@ -143,4 +143,48 @@ public sealed class TemplateRecapTests
         var feel = SceneNarrator.Atmosphere([At(0, 0.1), At(1, 0.1), At(2, 0.8)], [], UtcMinus5, new Dictionary<string, string>());
         Assert.Contains("There was a soft background murmur. The loudest moment was at 08:02.", feel, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Recap_filters_noise_resolves_real_names_and_builds_a_short_spoken_briefing()
+    {
+        var session = Guid.NewGuid();
+        var facts = new RecapFacts(
+            "Tuesday 22 December 2026",
+            "Daily recap · UTC",
+            T0,
+            T0.AddHours(2),
+            UtcMinus5,
+            new PresenceStatsDto { SecondsObserved = 1800, Occupancy = 0.6, Visits = 4, BusiestStartUtc = T0.AddMinutes(30) },
+            new ObjectStatsDto
+            {
+                Classes = [new() { Name = "person", TicksPresent = 20 }, new() { Name = "sink", TicksPresent = 1 }],
+                Rarest = "sink",
+                Regulars = [new() { Id = "r1", DisplayName = "Person 50", Class = "person", Visits = 4, DwellSeconds = 900 }]
+            },
+            new EnvironmentStatsDto
+            {
+                CaptionCount = 10,
+                Words = [new() { Word = "man", Count = 10 }, new() { Word = "shirt", Count = 9 }, new() { Word = "robot", Count = 4 }]
+            },
+            null,
+            [],
+            Events:
+            [
+                new() { SessionId = session, AtUtc = T0, Kind = SceneEventKind.TrackEnter, TrackId = "T1", Class = "person", RegularId = "r1" },
+                new() { SessionId = session, AtUtc = T0.AddSeconds(5), Kind = SceneEventKind.Speech, Text = "Mm." },
+                new() { SessionId = session, AtUtc = T0.AddSeconds(10), Kind = SceneEventKind.Sound, Text = "Stomach rumble" },
+            ],
+            NamedPeople: ["Matt"],
+            Style: RecapStyles.Coach);
+
+        var recap = TemplateRecap.Build(facts);
+        Assert.Contains("Matt", recap.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Person 50", recap.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mm.", recap.Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("stomach", recap.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(recap.Highlights, h => h.Contains("Rarest sighting: sink", StringComparison.Ordinal));
+        Assert.Contains(recap.Highlights, h => h.Contains("Key themes: robot.", StringComparison.Ordinal));
+        Assert.Equal(RecapStyles.Coach, recap.Style);
+        Assert.StartsWith("Here is Tuesday 22 December 2026.", TemplateRecap.SpokenBriefing(recap), StringComparison.Ordinal);
+    }
 }

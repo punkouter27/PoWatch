@@ -60,8 +60,8 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
         ReadAsync(ct => httpClient.PostAsync($"api/snapshots?day={Day(localDay)}", content: null, ct), Json.SnapshotUploadDto, cancellationToken);
 
     /// <param name="ai">False answers at once from the template; true may wait on the server's model.</param>
-    public Task<RecapDto?> GetDayRecapAsync(DateOnly day, string timeZoneId, bool ai, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"{DayRecapPath(day, timeZoneId, pdf: false)}&ai={(ai ? "true" : "false")}", ct), Json.RecapDto, cancellationToken);
+    public Task<RecapDto?> GetDayRecapAsync(DateOnly day, string timeZoneId, bool ai, string style = "story", CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"{DayRecapPath(day, timeZoneId, pdf: false)}&ai={(ai ? "true" : "false")}&style={Uri.EscapeDataString(style)}", ct), Json.RecapDto, cancellationToken);
 
     /// <summary>An answer from "Ask PoWatch", or null when the server has no model or it did not answer.</summary>
     public Task<AiModelsDto?> GetAiModelsAsync(CancellationToken cancellationToken = default) =>
@@ -100,10 +100,6 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     /// <summary>The story of the week (Monday to Sunday) or month holding <paramref name="day"/>; null on failure.</summary>
     public Task<PeriodStoryDto?> GetPeriodStoryAsync(bool month, DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.GetAsync($"api/stories/{(month ? "month" : "week")}?date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.PeriodStoryDto, cancellationToken);
-
-    /// <summary>Monthly or annual PoWatch Wrapped digest holding <paramref name="day"/>; null on failure.</summary>
-    public Task<WrappedDto?> GetWrappedAsync(string kind, DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/stories/wrapped?kind={Uri.EscapeDataString(kind)}&date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.WrappedDto, cancellationToken);
 
     public async Task<IReadOnlyList<MomentDto>> GetMomentsAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         await ReadAsync(ct => httpClient.GetAsync($"api/sessions/{sessionId}/moments", ct), Json.ListMomentDto, cancellationToken) ?? [];
@@ -181,12 +177,6 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     private Task<T?> GetStatsAsync<T>(string family, StatsQuery query, JsonTypeInfo<T> type, CancellationToken cancellationToken) =>
         ReadAsync(ct => httpClient.GetAsync(StatsUrl(family, query), ct), type, cancellationToken);
 
-    public Task<ProfileDto?> GetProfileAsync(CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync("api/profile", ct), Json.ProfileDto, cancellationToken);
-
-    public Task<ProfileDto?> UpdateProfileAsync(UpdateProfileDto update, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.PutAsJsonAsync("api/profile", update, Json.UpdateProfileDto, ct), Json.ProfileDto, cancellationToken);
-
     public Task<DiagnosticsSnapshotDto?> GetDiagnosticsAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.GetAsync("api/diag/runtime", ct), Json.DiagnosticsSnapshotDto, cancellationToken);
 
@@ -208,32 +198,8 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public Task<ParsedAlertDto?> ParseAlertAsync(string text, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PostAsJsonAsync("api/alerts/parse", new ParseAlertDto(text), Json.ParseAlertDto, ct), Json.ParsedAlertDto, cancellationToken);
 
-    public Task<BriefingDto?> GetBriefingAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/recaps/day/{Day(day)}/briefing?tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.BriefingDto, cancellationToken);
-
-    public Task<WeatherLinksDto?> GetWeatherLinksAsync(string city, string timeZoneId, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/stats/weather?city={Uri.EscapeDataString(city)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.WeatherLinksDto, cancellationToken);
-
-    /// <summary>Null when nothing was observed that week, or the server did not answer.</summary>
-    public Task<PostcardDto?> GetPostcardAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/postcard?{PostcardQuery(day, timeZoneId)}", ct), Json.PostcardDto, cancellationToken);
-
-    public static string PostcardArtUrl(DateOnly day, string timeZoneId) => $"api/postcard/art?{PostcardQuery(day, timeZoneId)}";
-
-    public Task<bool> PaintPostcardAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
-        SendAsync(ct => httpClient.PostAsync(PostcardArtUrl(day, timeZoneId), content: null, ct), cancellationToken);
-
-    public Task<bool> SendPostcardAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
-        SendAsync(ct => httpClient.PostAsync($"api/postcard/send?{PostcardQuery(day, timeZoneId)}", content: null, ct), cancellationToken);
-
-    public Task<PostcardSettingsDto?> GetPostcardSettingsAsync(CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync("api/postcard/settings", ct), Json.PostcardSettingsDto, cancellationToken);
-
-    public Task<PostcardSettingsDto?> UpdatePostcardSettingsAsync(bool weekly, string timeZoneId, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.PutAsJsonAsync($"api/postcard/settings?tz={Uri.EscapeDataString(timeZoneId)}",
-            new PostcardSettingsDto(weekly, null, false), Json.PostcardSettingsDto, ct), Json.PostcardSettingsDto, cancellationToken);
-
-    private static string PostcardQuery(DateOnly day, string timeZoneId) => $"date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}";
+    public Task<BriefingDto?> GetBriefingAsync(DateOnly day, string timeZoneId, string style = "story", CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/recaps/day/{Day(day)}/briefing?tz={Uri.EscapeDataString(timeZoneId)}&style={Uri.EscapeDataString(style)}", ct), Json.BriefingDto, cancellationToken);
 
     public Task<bool> LogoutAsync(CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.PostAsync("auth/logout", content: null, ct), cancellationToken);

@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
+using PoWatch.Application.Features.Stories;
 using PoWatch.Domain.Models;
 using PoWatch.Shared.Models;
-using PoWatch.Application.Features.Stories;
+using PoWatch.Shared.Services;
 
 namespace PoWatch.Application.Features.Recaps;
 
@@ -18,31 +20,54 @@ public sealed record RecapFacts(
     PatternStatsDto? Patterns,
     IReadOnlyList<MomentDto> Moments,
     IReadOnlyList<SceneEvent>? Events = null,
-    IReadOnlyList<Tick>? Ticks = null);
+    IReadOnlyList<Tick>? Ticks = null,
+    SpaceStatsDto? Space = null,
+    SessionSummaryDto? DaySummary = null,
+    IReadOnlyList<string>? NamedPeople = null,
+    string Style = RecapStyles.Story);
 
 /// <summary>
 /// The deterministic recap: always available, needs no AI, and is what an AI rewrite falls back to.
-/// Numbers are written the way a person would say them ("3 hours, 12 minutes", "1.2K frames").
+/// Builds a headline, vs-usual comparison, vibe pills, 24-hour occupancy rhythm, filtered highlights,
+/// and a crisp spoken briefing script.
 /// </summary>
-public static class TemplateRecap
+public static partial class TemplateRecap
 {
     /// <summary>The whole summary of a window in which nothing was observed.</summary>
     public const string NothingObserved = "Nothing was observed in this window.";
+
+    // Low-signal clothing/camera tokens excluded from "The model kept mentioning" highlights.
+    private static readonly HashSet<string> NoisyKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "man", "woman", "person", "people", "front", "back", "side", "black", "white", "grey", "gray",
+        "shirt", "tshirt", "mirror", "reflection", "camera", "image", "photo", "background", "looking",
+        "wearing", "sitting", "standing", "room", "chair", "table", "wall", "video", "screen", "view"
+    };
 
     public static RecapDto Build(RecapFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
         var p = facts.Presence;
         var observed = TimeSpan.FromSeconds(p.SecondsObserved);
+        var names = ResolveNames(facts);
+        var vsUsual = BuildVsUsual(facts);
+        var vibes = BuildVibes(facts, vsUsual);
+        var hourly = BuildHourlyOccupancy(facts);
+        var headline = BuildHeadline(facts, names, vsUsual);
 
         return new RecapDto
         {
             Title = facts.Title,
             Subtitle = facts.Subtitle,
+            Headline = headline,
+            Style = RecapStyles.Normalize(facts.Style),
+            VsUsual = vsUsual,
+            Vibes = vibes,
+            HourlyOccupancy = hourly,
             FromUtc = facts.FromUtc,
             ToUtc = facts.ToUtc,
-            Summary = Summary(facts),
-            Highlights = Highlights(facts),
+            Summary = Summary(facts, names),
+            Highlights = Highlights(facts, vsUsual),
             Numbers =
             [
                 new() { Label = "Observed", Value = Duration(observed) },
@@ -60,7 +85,155 @@ public static class TemplateRecap
         };
     }
 
-    /// <summary>Time sitting and standing, and the longest sit: only for a window in which posture was read.</summary>
+    /// <summary>A tight ~20-second spoken script for "Listen to this day".</summary>
+    public static string SpokenBriefing(RecapDto recap)
+    {
+        ArgumentNullException.ThrowIfNull(recap);
+        var parts = new List<string> { $"Here is {recap.Title}." };
+        if (!string.IsNullOrWhiteSpace(recap.Headline))
+            parts.Add(EnsurePeriod(recap.Headline));
+
+        var summary = recap.Summary?.Trim() ?? string.Empty;
+        if (summary.Length > 0)
+        {
+            var sentences = SentenceSplit().Split(summary).Where(s => !string.IsNullOrWhiteSpace(s)).Take(2);
+            var trimmed = string.Join(' ', sentences);
+            if (trimmed.Length > 340) trimmed = trimmed[..340].TrimEnd() + "…";
+            parts.Add(EnsurePeriod(trimmed));
+        }
+
+        if (!string.IsNullOrWhiteSpace(recap.VsUsual))
+            parts.Add(EnsurePeriod(recap.VsUsual));
+        else if (recap.Vibes.Count > 0)
+            parts.Add($"Quick stats: {string.Join(", ", recap.Vibes.Take(3))}.");
+
+        var text = string.Join(' ', parts);
+        return text.Length > 600 ? text[..600].TrimEnd() : text;
+    }
+
+    /// <summary>Maps regular IDs to display names; collapses unnamed "Person N" labels to the sole named person when unambiguous.</summary>
+    private static Dictionary<string, string> ResolveNames(RecapFacts facts)
+    {
+        var names = facts.Objects.Regulars.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.DisplayName);
+        if (facts.NamedPeople is { Count: 1 } named && !string.IsNullOrWhiteSpace(named[0]))
+        {
+            var realName = named[0].Trim();
+            foreach (var key in names.Keys.ToList())
+            {
+                if (AnonymousPerson().IsMatch(names[key]))
+                    names[key] = realName;
+            }
+        }
+        return names;
+    }
+
+    private static string BuildHeadline(RecapFacts facts, IReadOnlyDictionary<string, string> names, string? vsUsual)
+    {
+        var p = facts.Presence;
+        if (p.SecondsObserved <= 0) return NothingObserved;
+
+        var pace = p.Occupancy switch
+        {
+            >= 0.7 => "Busy",
+            >= 0.35 => "Steady",
+            > 0 => "Quiet",
+            _ => "Empty",
+        };
+        var partOfDay = p.BusiestStartUtc is { } peak
+            ? TimeZoneInfo.ConvertTime(peak, facts.Zone).Hour switch
+            {
+                < 12 => "morning",
+                < 17 => "afternoon",
+                < 21 => "evening",
+                _ => "late night",
+            }
+            : null;
+        var subject = facts.NamedPeople is { Count: > 0 } np
+            ? $"with {np[0]}"
+            : names.Values.FirstOrDefault(n => !AnonymousPerson().IsMatch(n)) is { } real
+                ? $"with {real}"
+                : null;
+        var lead = string.Join(' ', new[] { pace, partOfDay, subject }.Where(s => s is not null));
+        var tail = p.BusiestStartUtc is not null
+            ? $"peaked at {Local(p.BusiestStartUtc, facts.Zone)}"
+            : $"{Duration(TimeSpan.FromSeconds(p.SecondsObserved))} observed";
+        return !string.IsNullOrWhiteSpace(vsUsual)
+            ? $"{lead} — {tail}"
+            : $"{lead} · {tail}";
+    }
+
+    private static string? BuildVsUsual(RecapFacts facts)
+    {
+        if (facts.Patterns is not { } patterns) return null;
+        var occ = patterns.Anomalies.FirstOrDefault(a => a.Metric.Equals("occupancy", StringComparison.OrdinalIgnoreCase));
+        double? usualMean = occ?.Mean > 0 ? occ.Mean
+            : patterns.UsualProfile.Count > 0 && patterns.UsualProfile.Any(v => v > 0) ? patterns.UsualProfile.Average()
+            : null;
+        if (usualMean is not { } mean || mean < 0.01) return null;
+
+        var deltaPct = (int)Math.Round(100 * (facts.Presence.Occupancy - mean) / mean);
+        var paceText = Math.Abs(deltaPct) < 5
+            ? "Right in line with your usual day"
+            : deltaPct > 0
+                ? $"{deltaPct}% busier than usual"
+                : $"{Math.Abs(deltaPct)}% quieter than usual";
+
+        if (facts.Presence.BusiestStartUtc is { } peak && patterns.UsualProfile.Count == 24 && patterns.UsualProfile.Any(v => v > 0))
+        {
+            var actualHour = TimeZoneInfo.ConvertTime(peak, facts.Zone).Hour;
+            var usualHour = patterns.UsualProfile.Select((v, i) => (v, i)).MaxBy(x => x.v).i;
+            if (Math.Abs(actualHour - usualHour) >= 2)
+                return $"{paceText} · peaked at {actualHour:00}:00 vs {usualHour:00}:00 usual";
+        }
+        return paceText;
+    }
+
+    private static List<string> BuildVibes(RecapFacts facts, string? vsUsual)
+    {
+        var vibes = new List<string>(4);
+        if (facts.Presence.BusiestStartUtc is not null)
+            vibes.Add($"Peak {Local(facts.Presence.BusiestStartUtc, facts.Zone)}");
+        if (facts.DaySummary?.Desk is { FocusSeconds: >= 60 } desk)
+            vibes.Add($"Focus {ShortDuration(desk.FocusSeconds)}");
+        if (facts.DaySummary?.Bodies is { PostureScore: { } score })
+            vibes.Add($"{score:0}% upright");
+        if (facts.DaySummary?.Faces?.EmotionShares is { Count: > 0 } emo)
+            vibes.Add($"Mood {emo.MaxBy(e => e.Value).Key}");
+        if (vibes.Count < 4 && !string.IsNullOrWhiteSpace(vsUsual) && vsUsual.Contains('%'))
+            vibes.Add(vsUsual.Split(" · ")[0]);
+        return [.. vibes.Take(4)];
+    }
+
+    private static List<double> BuildHourlyOccupancy(RecapFacts facts)
+    {
+        var buckets = new double[24];
+        var counts = new int[24];
+        if (facts.Ticks is { Count: > 0 } ticks)
+        {
+            foreach (var t in ticks)
+            {
+                var h = TimeZoneInfo.ConvertTime(t.StartUtc, facts.Zone).Hour;
+                buckets[h] += t.Classes.Keys.Any(EntityClasses.IsPresence) ? 1.0 : 0.0;
+                counts[h]++;
+            }
+        }
+        else if (facts.Presence.Series.Count > 0)
+        {
+            foreach (var pt in facts.Presence.Series)
+            {
+                var h = TimeZoneInfo.ConvertTime(pt.AtUtc, facts.Zone).Hour;
+                buckets[h] += pt.Occupancy;
+                counts[h]++;
+            }
+        }
+        else
+        {
+            return [];
+        }
+
+        return [.. Enumerable.Range(0, 24).Select(h => counts[h] > 0 ? Math.Round(buckets[h] / counts[h], 3) : 0.0)];
+    }
+
     private static IEnumerable<RecapNumberDto> PostureNumbers(PresenceStatsDto p)
     {
         if (p.SittingSeconds + p.StandingSeconds + p.LyingSeconds < 1) yield break;
@@ -70,14 +243,11 @@ public static class TemplateRecap
             yield return new() { Label = "Longest sit", Value = Duration(TimeSpan.FromSeconds(p.LongestSittingSeconds)) };
     }
 
-    private static string Summary(RecapFacts facts)
+    private static string Summary(RecapFacts facts, IReadOnlyDictionary<string, string> names)
     {
         var p = facts.Presence;
         if (p.SecondsObserved <= 0) return NothingObserved;
 
-        // What happened, told from the scene events, then how it felt from the telemetry; the numbers
-        // below are only for a window with neither (seeded history).
-        var names = facts.Objects.Regulars.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.DisplayName);
         var events = facts.Events ?? [];
         var told = string.Join(' ', new[]
         {
@@ -99,7 +269,10 @@ public static class TemplateRecap
         });
 
         if (facts.Objects.Regulars.FirstOrDefault() is { } top)
-            parts.Add($"{top.DisplayName} dropped by most ({Quantity(top.Visits, "visit")}, {Duration(TimeSpan.FromSeconds(top.DwellSeconds))} in frame).");
+        {
+            var topName = names.TryGetValue(top.Id, out var resolved) ? resolved : top.DisplayName;
+            parts.Add($"{topName} dropped by most ({Quantity(top.Visits, "visit")}, {Duration(TimeSpan.FromSeconds(top.DwellSeconds))} in frame).");
+        }
 
         if (p.BusiestStartUtc is { } busiest)
             parts.Add($"The busiest minute was {Local(busiest, facts.Zone)}.");
@@ -110,18 +283,47 @@ public static class TemplateRecap
         return string.Join(' ', parts);
     }
 
-    private static List<string> Highlights(RecapFacts facts)
+    private static List<string> Highlights(RecapFacts facts, string? vsUsual)
     {
         var highlights = new List<string>();
+        if (facts.NamedPeople is { Count: > 0 } people)
+            highlights.Add($"With you: {string.Join(", ", people)}.");
+        if (!string.IsNullOrWhiteSpace(vsUsual))
+            highlights.Add($"Compared to usual: {vsUsual}.");
+        if (facts.DaySummary?.Desk is { FocusSeconds: >= 60 } desk)
+        {
+            var streak = desk.LongestFocusSeconds >= 60 ? $" (longest streak {ShortDuration(desk.LongestFocusSeconds)})" : string.Empty;
+            var talk = desk.TalkingSeconds >= 60 ? $" · talking {ShortDuration(desk.TalkingSeconds)}" : string.Empty;
+            highlights.Add($"Focus: {ShortDuration(desk.FocusSeconds)}{streak}{talk}.");
+        }
+        if (facts.DaySummary?.Bodies is { PostureScore: { } posture })
+            highlights.Add($"Posture: {posture:0}% upright.");
+        if (facts.Space is { HottestCell: >= 0 } space)
+            highlights.Add($"Most active zone: {ColorNamer.ZoneName(space.HottestCell)}.");
+
         var classes = facts.Objects.Classes;
         if (classes.Count > 0)
             highlights.Add($"Seen: {string.Join(", ", classes.Take(5).Select(c => c.Name))}{(classes.Count > 5 ? $" and {classes.Count - 5} more" : string.Empty)}.");
-        if (facts.Objects.Rarest is { } rarest)
+
+        // Only surface rarest sighting when it appeared in >= 2 ticks (or in synthetic inputs with no tick counts).
+        var noCounts = classes.All(c => c.TicksPresent == 0);
+        if (facts.Objects.Rarest is { } rarest
+            && (noCounts || classes.FirstOrDefault(c => c.Name.Equals(rarest, StringComparison.OrdinalIgnoreCase))?.TicksPresent >= 2))
+        {
             highlights.Add($"Rarest sighting: {rarest}.");
+        }
+
         if (facts.Environment.Switches.Count > 0)
             highlights.Add($"The lights were switched {Quantity(facts.Environment.Switches.Count, "time")}.");
-        if (facts.Environment.Words.Count > 0)
-            highlights.Add($"The model kept mentioning: {string.Join(", ", facts.Environment.Words.Take(4).Select(w => w.Word))}.");
+
+        var keywords = facts.Environment.Words
+            .Select(w => w.Word)
+            .Where(w => w.Length >= 3 && !NoisyKeywords.Contains(w))
+            .Take(4)
+            .ToList();
+        if (keywords.Count > 0)
+            highlights.Add($"Key themes: {string.Join(", ", keywords)}.");
+
         if (facts.Environment.WeirdestCaption is { } weird)
             highlights.Add($"Weirdest caption: “{weird}”");
         if (facts.Presence.LongestSittingSeconds >= 1800)
@@ -152,9 +354,26 @@ public static class TemplateRecap
         return parts.Count == 0 ? "no time" : string.Join(", ", parts);
     }
 
+    private static string ShortDuration(double seconds)
+    {
+        var span = TimeSpan.FromSeconds(seconds);
+        return span.TotalHours >= 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{(int)span.TotalHours}h {span.Minutes:00}m")
+            : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(1, (int)Math.Round(span.TotalMinutes))}m");
+    }
+
+    private static string EnsurePeriod(string s) =>
+        s.EndsWith('.') || s.EndsWith('!') || s.EndsWith('?') ? s : s + '.';
+
     private static string Quantity(long count, string singular) =>
         string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? singular : $"{singular}s")}");
 
     private static string Local(DateTimeOffset? instant, TimeZoneInfo zone) =>
         instant is { } at ? TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture) : "—";
+
+    [GeneratedRegex(@"^Person\s+#?\d+$", RegexOptions.IgnoreCase)]
+    private static partial Regex AnonymousPerson();
+
+    [GeneratedRegex(@"(?<=[.!?])\s+")]
+    private static partial Regex SentenceSplit();
 }

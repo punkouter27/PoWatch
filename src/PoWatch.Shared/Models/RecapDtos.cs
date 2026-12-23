@@ -6,11 +6,16 @@ public sealed class RecapNumberDto
     public string Value { get; init; } = string.Empty;
 }
 
-/// <summary>A readable recap of a session or a day: a paragraph, the headline numbers, the best moments.</summary>
+/// <summary>A readable recap of a session or a day: headline, vibes, paragraph, 24h activity, numbers, and best moments.</summary>
 public sealed record RecapDto
 {
     public string Title { get; init; } = string.Empty;
     public string Subtitle { get; init; } = string.Empty;
+    public string Headline { get; init; } = string.Empty;
+    public string Style { get; init; } = "story";
+    public string? VsUsual { get; init; }
+    public List<string> Vibes { get; init; } = [];
+    public List<double> HourlyOccupancy { get; init; } = [];
     public DateTimeOffset FromUtc { get; init; }
     public DateTimeOffset ToUtc { get; init; }
     public string Summary { get; init; } = string.Empty;

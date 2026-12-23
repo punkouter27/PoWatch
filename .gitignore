@@ -80,6 +80,8 @@ lcov.info
 
 # Blazor WASM published framework (generated at build — not source)
 **/wwwroot/_framework/
+# Self-hosted ML WASM runtimes (downloaded at build via EnsureVendorWasm in PoWatch.Client.csproj)
+src/PoWatch.Client/wwwroot/lib/
 
 # Bicep compiled ARM output
 *.bicepparam.json

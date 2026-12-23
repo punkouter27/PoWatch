@@ -11,7 +11,6 @@ using PoWatch.Application.Options;
 using PoWatch.Infrastructure;
 using PoWatch.Infrastructure.Runtime;
 using Microsoft.Extensions.Options;
-using Scalar.AspNetCore;
 using Serilog;
 
 // Initialise Serilog early so startup errors are captured before host construction.
@@ -95,7 +94,6 @@ builder.Services.AddBrowserAiSelection();
 if (!builder.Environment.IsEnvironment("Test"))
 {
     builder.Services.AddHostedService<RetentionJob>();
-    builder.Services.AddHostedService<WeeklyPostcardJob>();
 }
 // Request validators, registered by type (no assembly scanning) and injected into the endpoints.
 builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();
@@ -132,11 +130,10 @@ app.Use((context, next) =>
     return next(context);
 });
 
-// The API reference is a development aid: /openapi/v1.json and the Scalar UI at /scalar/v1.
+// The API reference is a development aid: /openapi/v1.json.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi("/openapi/v1.json");
-    app.MapScalarApiReference("/scalar/v1");
 }
 
 app.UseForwardedHeaders();

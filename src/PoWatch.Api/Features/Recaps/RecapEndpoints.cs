@@ -24,23 +24,22 @@ internal static class RecapEndpoints
             .Produces(StatusCodes.Status200OK, contentType: "application/pdf")
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        group.MapGet("/day/{date}", async (string date, string? tz, bool? ai, UserId userId, RecapService recaps, CancellationToken ct) =>
+        group.MapGet("/day/{date}", async (string date, string? tz, bool? ai, string? style, UserId userId, RecapService recaps, CancellationToken ct) =>
             {
                 if (!ApiParsing.TryDay(date, out var day)) return Results.BadRequest(new { message = "date must be yyyy-MM-dd." });
                 // ai=false answers straight from the template, so a page can paint before the model replies.
-                var recap = await recaps.ForDayAsync(userId, day, tz, ct, useAi: ai ?? true);
+                var recap = await recaps.ForDayAsync(userId, day, tz, ct, useAi: ai ?? true, style: style ?? "story");
                 return recap is null ? Results.NotFound() : Results.Ok(recap);
             })
             .WithName("DayRecap")
-            .WithSummary("A readable recap of one local day; ai=false skips the model rewrite.");
+            .WithSummary("A readable recap of one local day; ai=false skips the model rewrite. style=story|coach|concise|nature.");
 
-        group.MapGet("/day/{date}/briefing", async (string date, string? tz, UserId userId, RecapService recaps, ISpeechSynthesizer speech, IUserMediaStore media, CancellationToken ct) =>
+        group.MapGet("/day/{date}/briefing", async (string date, string? tz, string? style, UserId userId, RecapService recaps, ISpeechSynthesizer speech, IUserMediaStore media, CancellationToken ct) =>
             {
                 if (!ApiParsing.TryDay(date, out var day)) return Results.BadRequest(new { message = "date must be yyyy-MM-dd." });
-                if (await recaps.ForDayAsync(userId, day, tz, ct) is not { } recap) return Results.NotFound();
+                if (await recaps.ForDayAsync(userId, day, tz, ct, style: style ?? "story") is not { } recap) return Results.NotFound();
 
-                var text = string.Join(' ', new[] { $"Here is {recap.Title}.", recap.Summary }.Concat(recap.Highlights.Take(3)));
-                if (text.Length > 1500) text = text[..1500];
+                var text = TemplateRecap.SpokenBriefing(recap);
 
                 // The same words are only ever paid for once. Audio is too big for the answer table, so it is a blob.
                 var name = string.Create(CultureInfo.InvariantCulture, $"{day:yyyyMMdd}/briefing-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16]}.mp3");

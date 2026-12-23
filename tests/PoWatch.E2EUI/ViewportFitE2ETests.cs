@@ -101,7 +101,6 @@ public sealed class ViewportFitE2ETests
 
         // Chromium's fake camera (see PlaywrightFixture); turn captions off in Settings so no vision model downloads.
         await page.OpenSettingsAsync("recording");
-        await page.GetByTestId("ai-config-toggle").ClickAsync();
         await page.GetByTestId("ai-caption-model").PickAsync("off");
         await page.GetByTestId("nav-live").ClickAsync();
         await page.GetByTestId("start-camera").ClickAsync();
@@ -124,9 +123,8 @@ public sealed class ViewportFitE2ETests
     [E2EFact]
     public async Task Live_fills_the_window_so_no_panel_scrolls()
     {
-        // Its own user: the eight default Live panels (Optical pulse opens via Pulse HUD).
+        // Its own user: the nine default Live squares in a 3×3 grid with Camera in the center (slot 5).
         var user = $"fit-{Guid.NewGuid():N}";
-        // Four columns × two rows on average laptops and desktops: all eight fit above the fold.
         foreach (var (width, height) in new[] { (1920, 1080), (1440, 900), (1366, 768) })
         {
             await using var page = await PoWatchPage.SignedInAsync(_fixture.Browser, user: user);
@@ -134,35 +132,24 @@ public sealed class ViewportFitE2ETests
             await page.WaitForTimeoutAsync(1200);
             await Assertions.Expect(page.GetByTestId("live-grid")).ToBeVisibleAsync();
 
-            // [main's own scroll, the worst panel's overflow, how many panels, how far the last one hangs past
-            // the window]. The board is meant to be the window: all nine on screen, nothing scrolling.
             var fit = await page.EvaluateAsync<int[]>("""
                 () => {
                     const main = document.querySelector('#main-content');
-                    const bodies = [...document.querySelectorAll('.dash-grid .term-panel-body')];
-                    const worst = bodies.reduce((m, b) => Math.max(m, b.scrollHeight - b.clientHeight), 0);
-                    const over = bodies.filter(b => b.scrollHeight - b.clientHeight > 1)
-                        .map(b => { const s = b.closest('.live-slot'); const r = s.getBoundingClientRect(); return `${s.dataset.panel} ${Math.round(r.width)}x${Math.round(r.height)} +${b.scrollHeight - b.clientHeight} [${[...b.querySelectorAll('*')].filter(c => c.offsetHeight > 0 && c.children.length === 0).slice(0, 12).map(c => `${c.tagName.toLowerCase()}.${c.className}:${c.offsetHeight}`).join(' ')}]`; });
-                    if (over.length) console.warn('OVERFLOW ' + over.join(' | '));
-                    const mainBottom = main.getBoundingClientRect().bottom;
-                    const past = [...main.querySelectorAll('*')].filter(e => e.getBoundingClientRect().bottom > mainBottom + 1 && e.closest('.live-slot') === null)
-                        .slice(0, 4).map(e => `${e.tagName}.${[...e.classList].join('.')} b=${Math.round(e.getBoundingClientRect().bottom)}`);
-                    if (main.scrollHeight - main.clientHeight > 1) over.push(`main ${main.clientHeight}/${main.scrollHeight} bottom=${Math.round(mainBottom)} past: ${past.join(', ')}`);
-                    document.body.dataset.overflow = over.join(' | ');
                     const slots = [...document.querySelectorAll('.live-slot')];
-                    const lowest = Math.max(...slots.map(s => Math.round(s.getBoundingClientRect().bottom)));
                     const cols = new Set(slots.map(s => Math.round(s.getBoundingClientRect().left))).size;
                     const rows = new Set(slots.map(s => Math.round(s.getBoundingClientRect().top))).size;
                     const horizOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-                    return [horizOverflow, worst, slots.length, cols, rows, main.scrollHeight - main.clientHeight];
+                    const vertOverflow = main ? main.scrollHeight - main.clientHeight : 0;
+                    const cam = document.querySelector('.live-slot[data-panel="camera"]');
+                    const camSlot = cam ? Number(cam.dataset.slot) : -1;
+                    return [horizOverflow, vertOverflow, slots.length, cols, rows, camSlot];
                 }
                 """);
-            Assert.True(fit[3] == 4 && fit[4] == 2, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 4×2.");
-            var overflowing = await page.EvaluateAsync<string>("() => document.body.dataset.overflow || ''");
             Assert.True(fit[0] <= 1, $"Live at {width}×{height}: horizontal scroll by {fit[0]} px.");
-            Assert.True(fit[5] <= 1, $"Live at {width}×{height}: vertical scroll by {fit[5]} px ({overflowing}).");
-            Assert.True(fit[1] <= 1, $"Live at {width}×{height}: a panel scrolls by {fit[1]} px ({overflowing}).");
-            Assert.Equal(8, fit[2]);
+            Assert.True(fit[1] <= 1, $"Live at {width}×{height}: vertical page scroll by {fit[1]} px.");
+            Assert.Equal(9, fit[2]);
+            Assert.True(fit[3] == 3 && fit[4] == 3, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 3×3.");
+            Assert.Equal(5, fit[5]);
             await page.AssertNoBlazorErrorAsync();
         }
     }

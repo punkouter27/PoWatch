@@ -252,9 +252,9 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
     }
 
     [Fact]
-    public async Task Wrapped_and_opted_in_desk_summary_round_trip()
+    public async Task Opted_in_desk_summary_round_trips()
     {
-        using var client = ClientFor($"wrapped-{Guid.NewGuid():N}");
+        using var client = ClientFor($"desk-{Guid.NewGuid():N}");
         var session = await ObserveAsync(client);
 
         var summary = new SessionSummaryDto
@@ -275,18 +275,6 @@ public sealed class FeatureEndpointTests(TestWebApplicationFactory factory) : IC
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var fetched = await client.GetFromJsonAsync<SessionDto>($"/api/sessions/{session.Id}", cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(180, fetched!.Summary!.Desk!.LongestFocusSeconds);
-
-        var wrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=year&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.NotNull(wrapped);
-        Assert.Equal("year", wrapped.Kind);
-        Assert.True(wrapped.DaysObserved >= 1);
-        Assert.NotEmpty(wrapped.PaletteBarcode);
-        Assert.Equal(180, wrapped.LongestFocusSeconds);
-        Assert.Equal(84, wrapped.MeanPostureScore);
-
-        var monthWrapped = await client.GetFromJsonAsync<WrappedDto>("/api/stories/wrapped?kind=month&tz=UTC", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal("month", monthWrapped!.Kind);
-
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/stories/wrapped?kind=decade", TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(84, fetched.Summary.Bodies!.PostureScore);
     }
 }
