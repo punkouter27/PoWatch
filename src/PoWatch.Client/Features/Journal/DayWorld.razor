@@ -21,7 +21,8 @@
         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="PlayAsync">@(_playing ? "Pause" : "Play")</RadzenButton>
         <label class="world-seek">
             <span class="visually-hidden">Time of day</span>
-            <input type="range" min="0" max="1439" step="1" value="@_minute" @oninput="SeekAsync" />
+            <RadzenSlider TValue="int" Min="0" Max="1439" Step="1" Value="@_minute" Change="@SeekMinuteAsync"
+                          Style="width:100%" InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Time of day" })" />
         </label>
     </div>
 }
@@ -108,9 +109,9 @@
 
     private async Task PlayAsync() => _playing = await JS.TryInvokeAsync<bool>("powatchDiorama.toggle", _roomCanvas);
 
-    private async Task SeekAsync(ChangeEventArgs e)
+    private async Task SeekMinuteAsync(int minute)
     {
-        if (!int.TryParse(e.Value as string, CultureInfo.InvariantCulture, out _minute)) return;
+        _minute = minute;
         _playing = false;
         await JS.TryInvokeVoidAsync("powatchDiorama.seek", _roomCanvas, _minute);
     }

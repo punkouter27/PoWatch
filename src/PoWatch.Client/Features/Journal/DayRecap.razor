@@ -41,8 +41,8 @@ else
             {
                 if (part.IsTime)
                 {
-                    <button type="button" class="recap-time-link" title="@($"Jump replay to {part.Text}")"
-                            @onclick="() => JumpTimeAsync(part.Hour, part.Minute)">@part.Text</button>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain recap-time-link" title="@($"Jump replay to {part.Text}")"
+                                  Click="@(() => JumpTimeAsync(part.Hour, part.Minute))">@part.Text</RadzenButton>
                 }
                 else
                 {
@@ -60,11 +60,11 @@ else
                         var hour = h;
                         var occ = Recap.HourlyOccupancy[hour];
                         var pct = occ <= 0 ? 0 : Math.Max(8, (int)Math.Round(occ * 100));
-                        <button type="button" class="recap-rhythm-bar @(occ > 0 ? "is-lit" : null)"
-                                style="@($"height:{(occ > 0 ? pct : 6)}%;")"
-                                title="@($"{hour:00}:00 · {occ:P0} active — jump replay")"
-                                aria-label="@($"{hour:00}:00 {occ:P0} active")"
-                                @onclick="() => JumpTimeAsync(hour, 0)"></button>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@($"pw-plain recap-rhythm-bar {(occ > 0 ? "is-lit" : null)}")"
+                                      style="@($"height:{(occ > 0 ? pct : 6)}%;")"
+                                      title="@($"{hour:00}:00 · {occ:P0} active — jump replay")"
+                                      aria-label="@($"{hour:00}:00 {occ:P0} active")"
+                                      Click="@(() => JumpTimeAsync(hour, 0))" />
                     }
                 </div>
                 <div class="recap-rhythm-axis" aria-hidden="true">
@@ -79,11 +79,11 @@ else
             <div class="recap-filmstrip" data-test="recap-filmstrip">
                 @foreach (var moment in thumbs)
                 {
-                    <button type="button" class="recap-thumb" title="@($"{moment.AtUtc.ToLocalTime():HH:mm} · {moment.Text}")"
-                            @onclick="() => OnJumpToMoment.InvokeAsync(moment.AtUtc)">
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain recap-thumb" title="@($"{moment.AtUtc.ToLocalTime():HH:mm} · {moment.Text}")"
+                                  Click="@(() => OnJumpToMoment.InvokeAsync(moment.AtUtc))">
                         <img src="@moment.ImageUrl" alt="@moment.Text" loading="lazy" />
                         <span>@moment.AtUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)</span>
-                    </button>
+                    </RadzenButton>
                 }
             </div>
         }
