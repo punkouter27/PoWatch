@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # PoBuildStamp reads git history for the yyMMdd version badge
+          fetch-depth: 1   # PoBuildStamp only reads the HEAD commit timestamp
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -49,14 +49,11 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('src/**/*.csproj', 'Directory.Packages.props', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
-      - name: Build
-        run: dotnet build *.slnx -c Release
-
       - name: Publish
-        run: dotnet publish src/*.Api/*.csproj -c Release --no-build -o publish
+        run: dotnet publish src/PoWatch.Api/PoWatch.Api.csproj -c Release -o publish
 
       - uses: azure/login@v3
         with:

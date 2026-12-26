@@ -1,6 +1,6 @@
 @using PoWatch.Shared.Services
-@* Tile 2 ("This session"): shared minute-by-minute session timeline, Occupancy + Talk share /
-   This hour vs usual cards, and baseline trend facts. (Activity moved to LiveActivity; desk/posture to LiveDesk.) *@
+@* Tile 2 ("Session & activity"): shared minute timeline, Occupancy + Activity KPI cards,
+   talk share / day shape, active interactions, body activity breakdown, and baseline facts. *@
 
 <TerminalPanel Title="@LivePanels.Title("metrics")" Class="@(Unusual ? "cell-metrics panel-alert" : "cell-metrics")" Test="live-metrics" Flush="true">
     <Aside>
@@ -27,6 +27,19 @@
                 <TrendChart Values="@OccupancyTrend" Max="1" Format="{0:P0}" ShowMean="true" Title="Occupancy"
                             Reference="@(HasBaseline ? Anomaly("occupancy")?.Mean : null)" ReferenceTitle="Usual"
                             Class="metric-trend" Test="occupancy-trend" Label="Occupancy per minute over the session, against the usual level" />
+            </RadzenCard>
+            <RadzenCard class="metric-card" data-test="metric-motion-card">
+                <StatCell Label="Activity level" Value="@(Sensing.IsRunning ? L.Motion.ToString("P1", CultureInfo.InvariantCulture) : "—")"
+                          Hint="@(!Sensing.IsRunning ? "Available while observing" : HasBaseline ? $"Usual {DisplayText.Percent(Anomaly("motion")?.Mean)}" : "Share of frame moving")" Test="metric-motion">
+                    @if (HasBaseline)
+                    {
+                        <ZChip Z="@Anomaly("motion")?.Z" Today="@Anomaly("motion")?.Today" Mean="@Anomaly("motion")?.Mean" />
+                    }
+                </StatCell>
+                <TrendChart Values="@(Sensing.IsRunning && L.MotionMinutes.Points.Count > 1 ? L.MotionMinutes.Points : L.MotionHistory)"
+                            Title="Activity" Format="{0:P1}" ShowMean="true" AnnotatePeak="true"
+                            Reference="@UsualMotion()" ReferenceTitle="Usual"
+                            Class="metric-trend" Test="activity-trend" Label="Activity per minute with average, usual daily mean and peak" />
             </RadzenCard>
             @if (TalkShare is { } talk)
             {
@@ -57,12 +70,26 @@
                 </RadzenCard>
             }
         </div>
-        @if (HasBaseline)
+        <FactRow Test="metric-patterns" Facts="@([
+            new("Peak now", Sensing.IsRunning && L.MotionHistory.Count > 0 ? L.MotionHistory.Max().ToString("P0", CultureInfo.InvariantCulture) : null),
+            new("Longest still", Presence is { LongestStillSeconds: >= 1 } still ? DisplayText.Duration(still.LongestStillSeconds) : null),
+            new("Next busy", HasBaseline && Patterns?.NextBusyHour is { } hour ? $"{hour:00}:00" : null),
+            new("4-week trend", HasBaseline ? Trend : null),
+        ])" />
+        @if (Sensing.IsRunning && !L.Demo && L.ActiveInteractions.Count > 0)
         {
-            <FactRow Test="metric-patterns" Facts="@([
-                new("Next busy", Patterns?.NextBusyHour is { } hour ? $"{hour:00}:00" : null),
-                new("4-week trend", Trend),
-            ])" />
+            <p class="live-census" data-test="live-interactions">
+                <span class="live-heat-label">ACTIONS</span>@string.Join(" · ", L.ActiveInteractions.Select(i => i.ObjectLabel is { } o ? $"{i.PersonLabel} {i.Activity.ToLowerInvariant()} ({o})" : $"{i.PersonLabel} {i.Activity.ToLowerInvariant()}"))
+            </p>
+        }
+        @if (Sensing.IsRunning && !L.Demo && (B.InView.Count > 0 || B.ActivitySeconds.Any(p => p.Value >= 1)))
+        {
+            <ShareBar Label="Body activity this session" Test="body-activity-bar" Legend="true"
+                      Parts="@([.. B.ActivitySeconds.Where(p => p.Value >= 1).OrderByDescending(p => p.Value).Select(p => new ShareBar.Part(p.Key.ToString().ToLowerInvariant(), p.Value, Note: DisplayText.Duration(p.Value)))])" />
+            @if (B.InView.Count > 0)
+            {
+                <WhoList Rows="@Doing()" Label="What each body in view is doing" Test="body-activity" />
+            }
         }
     </ChildContent>
 </TerminalPanel>
@@ -73,6 +100,9 @@
     private bool _sameWeekday;
 
     [Inject] private SensingSession Sensing { get; set; } = default!;
+
+    private LiveSensingState L => Sensing.Live;
+    private BodyReadings B => Sensing.Bodies;
 
     private double? TalkShare => Sensing.IsRunning && Sensing.Listening && Sensing.DeskSeconds >= 60
         ? Math.Clamp(100 * Sensing.Desk.TalkingSeconds / Sensing.DeskSeconds, 0, 100)
@@ -94,7 +124,14 @@
 
     private bool HasBaseline => Baseline.Ready(Patterns);
 
-    private bool Unusual => HasBaseline && ZChip.IsUnusual(Anomaly("occupancy")?.Z);
+    private bool Unusual => HasBaseline && (ZChip.IsUnusual(Anomaly("occupancy")?.Z) || ZChip.IsUnusual(Anomaly("motion")?.Z));
+
+    private double? UsualMotion() =>
+        HasBaseline && Anomaly("motion")?.Mean is { } mean && mean > 0 ? mean : null;
+
+    private List<WhoList.Row> Doing() =>
+        [.. B.InView.Select(b => new WhoList.Row($"Body {b.Slot}",
+            $"{b.Activity.ToString().ToLowerInvariant()} · {b.Energy.ToString("P0", CultureInfo.InvariantCulture)}{(b.FullBody ? null : " upper")}"))];
 
     private string? Trend => Patterns is not { Calendar.Count: >= 7 } p
         ? null

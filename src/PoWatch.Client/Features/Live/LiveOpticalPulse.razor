@@ -236,11 +236,7 @@
         var now = DateTimeOffset.UtcNow;
         if (now - _lastPush < TimeSpan.FromMilliseconds(220)) return;
         _lastPush = now;
-        InvokeAsync(async () =>
-        {
-            StateHasChanged();
-            await PushHudAsync();
-        });
+        _ = InvokeAsync(StateHasChanged);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

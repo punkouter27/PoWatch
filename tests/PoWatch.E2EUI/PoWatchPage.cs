@@ -103,22 +103,27 @@ internal static class PoWatchPage
         await Assertions.Expect(page.GetByTestId("health-overall")).ToBeVisibleAsync(new() { Timeout = BootTimeoutMs });
     }
 
-    /// <summary>Operator details on /diag are stacked directly (no tabs), so this is a no-op kept for readability.</summary>
-    public static Task OpenSystemTabAsync(this IPage page, string tab) => Task.CompletedTask;
+    /// <summary>Opens the Operator details fold on /diag when collapsed so pipeline stats render.</summary>
+    public static async Task OpenSystemTabAsync(this IPage page, string tab)
+    {
+        var fold = page.GetByTestId("operator-fold");
+        if (await fold.CountAsync() > 0 && await fold.GetAttributeAsync("open") is null)
+            await fold.Locator("> summary").ClickAsync();
+    }
 
     /// <summary>The active key in the header names the section (there is no separate page title).</summary>
     public static Task ExpectSectionAsync(this IPage page, string section, int timeoutMs = 5_000) =>
         Assertions.Expect(page.GetByTestId($"nav-{section.ToLowerInvariant()}"))
             .ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bactive\b"), new() { Timeout = timeoutMs });
 
-    /// <summary>Settings has no gear (owner, 2026-11-23): it opens the way Ctrl+K does, on its Recording tab.</summary>
+    /// <summary>Opens Settings on its Recording tab.</summary>
     public static async Task OpenSettingsAsync(this IPage page)
     {
         await page.EvaluateAsync("Blazor.navigateTo('settings')");
         await page.WaitForURLAsync("**/settings");
     }
 
-    /// <summary>The demo scene has no button (owner, 2026-11-23): it starts the way Ctrl+K does, ?start=demo.</summary>
+    /// <summary>Starts the synthetic demo scene via query route (?start=demo).</summary>
     public static Task StartDemoAsync(this IPage page) => page.EvaluateAsync("Blazor.navigateTo('?start=demo')");
 
     /// <summary>Opens Settings at one of its tabs: recording, people, alerts, or advanced.</summary>

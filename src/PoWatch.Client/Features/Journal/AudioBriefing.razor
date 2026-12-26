@@ -1,0 +1,104 @@
+@* Shared spoken briefing control for Journal day, session, and period stories: uses Azure speech
+   when the server provides audio, otherwise falls back to the browser's speech synthesis with
+   paragraph-level active reading callbacks. *@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="extras-row">
+    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
+                  Click="ListenAsync" Disabled="@(_busy || Disabled)" data-test="@ListenTest">
+        @(_busy ? "Preparing…" : Label)
+    </RadzenButton>
+    @if (_reading)
+    {
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="StopAsync">Stop</RadzenButton>
+    }
+    @if (_briefing?.AudioDataUrl is { } audio)
+    {
+        <audio @ref="_audioEl" controls autoplay src="@audio" data-test="@AudioTest"></audio>
+    }
+    @if (_message is not null)
+    {
+        <span class="term-stat-hint" role="status">@_message</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "▶ Listen";
+    [Parameter, EditorRequired] public Func<Task<BriefingDto?>> LoadBriefing { get; set; } = default!;
+    [Parameter] public string? FallbackText { get; set; }
+    [Parameter] public int ParagraphCount { get; set; } = 1;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public object? ResetKey { get; set; }
+    [Parameter] public string? ListenTest { get; set; }
+    [Parameter] public string? AudioTest { get; set; }
+    [Parameter] public EventCallback<int> OnReadingIndexChanged { get; set; }
+
+    private object? _shown;
+    private BriefingDto? _briefing;
+    private ElementReference _audioEl;
+    private bool _audioTracked;
+    private bool _busy;
+    private bool _reading;
+    private string? _message;
+    private DotNetObjectReference<AudioBriefing>? _dotNetRef;
+
+    protected override void OnParametersSet()
+    {
+        if (Equals(ResetKey, _shown)) return;
+        if (_reading)
+        {
+            _ = JS.TryInvokeVoidAsync("powatchExtras.hush");
+            _ = OnReadingIndexChanged.InvokeAsync(-1);
+        }
+        (_shown, _briefing, _message, _reading, _audioTracked) = (ResetKey, null, null, false, false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_audioTracked && _briefing?.AudioDataUrl is not null)
+        {
+            _audioTracked = true;
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            await JS.TryInvokeVoidAsync("powatchExtras.trackAudio", _audioEl, Math.Max(1, ParagraphCount), _dotNetRef);
+        }
+    }
+
+    [JSInvokable]
+    public Task OnReadingIndex(int index) => OnReadingIndexChanged.InvokeAsync(index);
+
+    private async Task ListenAsync()
+    {
+        var key = _shown;
+        _busy = true;
+        _message = null;
+        _audioTracked = false;
+        var briefing = await LoadBriefing();
+        _busy = false;
+        if (!Equals(key, _shown)) return;
+        _briefing = briefing;
+        if (briefing is null)
+        {
+            _message = "The briefing could not be loaded.";
+        }
+        else if (briefing.AudioDataUrl is null)
+        {
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            _reading = await JS.TryInvokeAsync<bool>("powatchExtras.say", FallbackText ?? briefing.Text, _dotNetRef);
+            _message = _reading ? "Read by this browser's voice." : "This browser cannot read aloud.";
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        _reading = false;
+        await OnReadingIndexChanged.InvokeAsync(-1);
+        await JS.TryInvokeVoidAsync("powatchExtras.hush");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_reading) await JS.TryInvokeVoidAsync("powatchExtras.hush");
+        _dotNetRef?.Dispose();
+    }
+}

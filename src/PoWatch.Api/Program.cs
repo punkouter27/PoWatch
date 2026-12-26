@@ -62,10 +62,6 @@ builder.Services.AddSingleton<IValidateOptions<AzureOpenAiOptions>, AzureOpenAiO
 // Durable, shared Data Protection keyring so BFF auth cookies survive recycle/scale-out.
 builder.AddPoWatchDataProtection();
 
-// OpenAPI document at /openapi/v1.json, emitted at OpenAPI 3.1.
-builder.Services.AddOpenApi(options =>
-    options.OpenApiVersion = Microsoft.OpenApi.OpenApiSpecVersion.OpenApi3_1);
-
 // HybridCache for stats queries, tagged per user and evicted when a batch lands (entry lifetime: StatsEndpoints).
 builder.Services.AddHybridCache();
 
@@ -129,12 +125,6 @@ app.Use((context, next) =>
     context.Response.Headers["X-Commit"] = commit;
     return next(context);
 });
-
-// The API reference is a development aid: /openapi/v1.json.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi("/openapi/v1.json");
-}
 
 app.UseForwardedHeaders();
 app.UsePoWatchExceptionHandler();

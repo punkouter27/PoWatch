@@ -203,6 +203,7 @@ async function ollamaGenerate(model, bitmap, prompt, maxNewTokens, prevBitmap = 
         model,
         stream: false,
         keep_alive: '30m',
+        ...(model.startsWith('gemma4') ? { think: false } : {}),
         messages: [{ role: 'user', content: prompt, images }],
         options: { temperature: 0, num_predict: maxNewTokens },
       }),

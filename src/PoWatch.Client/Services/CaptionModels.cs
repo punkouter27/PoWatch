@@ -13,12 +13,12 @@ public static class CaptionModels
     /// MiniCPM-V was the best value when the same frames were captioned on an RTX 5070 Ti laptop
     /// (2026-10-17), nearly Qwen3-VL's accuracy at a third of the time. Ollama is optional; without it an
     /// Ollama pick captions with in-browser Florence-2. The browser keys run in this browser on WebGPU
-    /// (else the CPU): Florence-2 came closest to human captions on scripts/caption-eval, and SmolVLM
-    /// 500M is the one that reads the detector's hint.
+    /// (else the CPU); SmolVLM 500M reads the detector's hint.
     /// </summary>
     public static readonly IReadOnlyList<(string Key, string Label)> All =
     [
         ("minicpm-v", "MINICPM-V · OLLAMA"),
+        ("gemma4:12b", "GEMMA 4 12B · OLLAMA"),
         ("qwen3-vl:8b-instruct", "QWEN3-VL 8B · OLLAMA · MOST DETAIL"),
         ("qwen2.5vl:7b", "QWEN2.5-VL 7B · OLLAMA"),
         ("florence-2", "FLORENCE-2 · WEBGPU"),
@@ -31,10 +31,4 @@ public static class CaptionModels
     public static string Label(string key) => All.FirstOrDefault(m => m.Key == key).Label ?? All[0].Label;
 
     public static string Normalize(string? key) => All.Any(m => m.Key == key) ? key! : Default;
-
-    public static string Next(string key)
-    {
-        var i = All.Select(m => m.Key).ToList().IndexOf(key);
-        return All[(i + 1) % All.Count].Key;
-    }
 }

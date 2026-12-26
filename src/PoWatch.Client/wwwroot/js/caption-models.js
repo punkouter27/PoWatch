@@ -1,13 +1,12 @@
 // caption-models.js
 // The caption models PoWatch can run, and how the in-browser one is loaded, prompted and decoded. Shared
-// by inference-worker.js and the offline caption eval (scripts/caption-eval), which passes in its own
-// copy of transformers.js; nothing here touches the DOM or imports the library itself.
+// by inference-worker.js; nothing here touches the DOM or imports the library itself.
 
 // The models Settings offers. They run on this machine's GPU through its own Ollama server; each was
 // captioned against the same frames on an RTX 5070 Ti laptop (2026-10-17), and minicpm-v, the default,
 // was nearly as accurate as qwen3-vl at a third of the time. Models that made things up, stalled,
 // came back empty or filled the GPU were left out. Keys are Ollama tags.
-const OLLAMA_CAPTION_MODELS = ['minicpm-v', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
+const OLLAMA_CAPTION_MODELS = ['minicpm-v', 'gemma4:12b', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
 
 export function isOllamaModel(key) {
   return OLLAMA_CAPTION_MODELS.includes(key);
@@ -19,8 +18,7 @@ export function isOllamaModel(key) {
 // (NaN logits never throw).
 export const CAPTION_MODELS = {
   // A captioner rather than a chat model: a fixed task token, no instruction to echo, short sentences.
-  // On scripts/caption-eval it came closest to human captions (cosine 0.76 against 0.69 for SmolVLM
-  // 500M) with none rejected. It cannot take the detector's hint.
+  // Came closest to human captions in evaluation with none rejected. It cannot take the detector's hint.
   'florence-2': {
     id: 'onnx-community/Florence-2-base-ft',
     kind: 'florence',

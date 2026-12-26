@@ -13,6 +13,7 @@
     const scenes = new Map();
     const withGl = (fn) => (window.powatchGL3 ? fn() : window.powatchLoader.ensure(['js/three/gl-lite.js']).then(fn));
     let depthCall = null;
+    let measureCtx = null;
 
     const VS = `#version 300 es
 layout(location=0) in vec3 aPos;
@@ -74,7 +75,8 @@ void main() {
         depthCall ??= window.powatchWorkerRpc('sensing/depth-worker.js', 'depth');
         depthCall.keep();
         try {
-            return await depthCall({ type: 'depth', bitmap }, [bitmap]);
+            const run = () => depthCall({ type: 'depth', bitmap }, [bitmap]);
+            return await (window.powatchWorkerRpc.gpu ? window.powatchWorkerRpc.gpu.run(run) : run());
         } finally {
             depthCall.releaseAfter(window.powatchWorkerRpc.IDLE_MS);
         }
@@ -135,12 +137,12 @@ void main() {
 
     function paintMessage(state, text) {
         const r = state.r, width = Math.min(r.width - 16, 320);
-        const ctx2d = document.createElement('canvas').getContext('2d');
-        ctx2d.font = '13px system-ui, sans-serif';
+        measureCtx ??= document.createElement('canvas').getContext('2d');
+        measureCtx.font = '13px system-ui, sans-serif';
         const lines = [''];
         for (const word of text.split(' ')) {
             const next = `${lines[lines.length - 1]} ${word}`.trim();
-            if (ctx2d.measureText(next).width > width - 20 && lines[lines.length - 1]) lines.push(word);
+            if (measureCtx.measureText(next).width > width - 20 && lines[lines.length - 1]) lines.push(word);
             else lines[lines.length - 1] = next;
         }
         const height = lines.length * 18 + 14;
@@ -163,9 +165,22 @@ void main() {
         // A dark stage in either theme: light shows as light, and gaps at depth edges stay quiet.
         r.begin([0.035, 0.05, 0.1, 1]);
         if (!state.mesh) {
-            paintMessage(state, state.error ?? progressText());
-            return !state.error;
+            const msg = state.error ?? progressText();
+            paintMessage(state, msg);
+            if (state.error) return false;
+            if (msg !== state.lastMsg) {
+                state.lastMsg = msg;
+                state.nextMsgCheck = seconds + 0.25;
+            }
+            if (!state.msgTimer) {
+                state.msgTimer = setTimeout(() => {
+                    state.msgTimer = 0;
+                    state.loop?.invalidate();
+                }, 250);
+            }
+            return false;
         }
+        if (state.msgTimer) { clearTimeout(state.msgTimer); state.msgTimer = 0; }
         state.reveal = reduced ? 1 : Math.min(1, state.reveal + dt / 1.4);
         if (!reduced && !state.dragging) state.sway += dt;
         const { halfW, spacing } = state.cloud;
@@ -198,6 +213,7 @@ void main() {
         const state = scenes.get(canvas);
         if (!state) return;
         scenes.delete(canvas);
+        if (state.msgTimer) { clearTimeout(state.msgTimer); state.msgTimer = 0; }
         state.cancel();
         state.loop?.stop();
         state.detach?.();

@@ -48,7 +48,6 @@
                 <a class="term-button" href="@url" download="powatch-@(DayKey).webm" data-test="timelapse-save">Save video</a>
             }
             <span class="term-stat-hint">@DisplayText.Duration((double)_frames / Fps) at @Fps fps</span>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" role="switch" aria-checked="@(_soundtrack ? "true" : "false")" Click="ToggleSoundtrackAsync" data-test="soundtrack-toggle">Sound of the day: @(_soundtrack ? "ON" : "OFF")</RadzenButton>
         </div>
     }
 </div>
@@ -70,7 +69,6 @@
 
     private string DayKey => DisplayText.DayKey(Day);
 
-    private bool _soundtrack = true;
     private ElementReference _hologram;
     private string? _hologramUrl;
     private string? _hologramPending;
@@ -82,7 +80,6 @@
         await CloseHologramAsync();
         (_loadedFor, _moments, _videoUrl) = (Sessions, [], null);
         var day = Day;
-        _soundtrack = await JS.TryInvokeAsync<bool?>("powatchSoundscape.isOn") ?? true;
         _frames = await JS.TryInvokeAsync<int>("powatchTimelapse.count", DayKey);
         var moments = await Task.WhenAll(Sessions.Select(s => Api.GetMomentsAsync(s.Id)));
         if (day != Day) return; // A newer day owns the list now.
@@ -98,12 +95,6 @@
         _playing = true;
         _videoUrl = await JS.TryInvokeAsync<string>("powatchTimelapse.play", _timelapse, DayKey, Fps);
         _playing = false;
-    }
-
-    private async Task ToggleSoundtrackAsync()
-    {
-        await JS.TryInvokeVoidAsync("powatchSoundscape.setOn", !_soundtrack);
-        _soundtrack = !_soundtrack;
     }
 
     private async Task OpenHologramAsync(string url)

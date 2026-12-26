@@ -193,7 +193,9 @@ public sealed partial class FaceReadings
                 _gazeX is { } gx ? Math.Round(gx, 2) : null,
                 _gazeY is { } gy ? Math.Round(gy, 2) : null,
                 _focusStreakFrames > 0 ? Math.Round(_focusStreakFrames * 0.5, 1) : null,
-                _glanceAwayCount);
+                _glanceAwayCount,
+                CenterX is { } cx ? Math.Round(cx, 3) : null,
+                CenterY is { } cy ? Math.Round(cy, 3) : null);
         }
     }
 

@@ -36,6 +36,9 @@ export function judgeCaption(output, prompt) {
   // rejected one. Only the instruction line counts: words from the "Visible:" hint are meant to be reused.
   const instruction = (prompt ?? '').split('\n')[0].toLowerCase();
   const promptWords = new Set(instruction.match(/[a-z]{4,}/g) ?? []);
+  // Gender-neutral subject nouns encouraged by the prompt are valid scene words, not echoed instructions.
+  promptWords.delete('person');
+  promptWords.delete('people');
   const activityWords = activity.toLowerCase().match(/[a-z]{4,}/g) ?? [];
   const echoed = activityWords.filter((w) => promptWords.has(w)).length;
   if (/[<>]/.test(activity) || (activityWords.length >= 3 && echoed / activityWords.length >= 0.8)) {

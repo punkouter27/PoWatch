@@ -26,7 +26,9 @@ public sealed record BodyReadout(
     double? TorsoYawDeg = null,
     double? FidgetIndex = null,
     double StillStreakSeconds = 0,
-    double? WalkingSpeed = null);
+    double? WalkingSpeed = null,
+    double? HeadX = null,
+    double? HeadY = null);
 
 /// <summary>
 /// The bodies in front of the camera during one session (MediaPipe Pose, body-overlay.js) and what they
@@ -257,6 +259,19 @@ public sealed class BodyReadings
         body.TrunkDeg = pose.TrunkAngleDeg is { } tn ? (body.TrunkDeg is { } pt ? pt + (0.3 * (tn - pt)) : tn) : body.TrunkDeg;
         body.TorsoYawDeg = pose.TorsoYawDeg is { } yn ? (body.TorsoYawDeg is { } py ? py + (0.3 * (yn - py)) : yn) : body.TorsoYawDeg;
 
+        double? headX = null;
+        double? headY = null;
+        if (now.Seen(BodyGeometry.Nose))
+        {
+            headX = Math.Clamp(now.X(BodyGeometry.Nose), 0, 1);
+            headY = Math.Clamp(now.Y(BodyGeometry.Nose), 0, 1);
+        }
+        else if (now.Seen(BodyGeometry.LeftShoulder) && now.Seen(BodyGeometry.RightShoulder))
+        {
+            headX = Math.Clamp((now.X(BodyGeometry.LeftShoulder) + now.X(BodyGeometry.RightShoulder)) * 0.5, 0, 1);
+            headY = Math.Clamp((now.Y(BodyGeometry.LeftShoulder) + now.Y(BodyGeometry.RightShoulder)) * 0.5, 0, 1);
+        }
+
         body.Readout = new BodyReadout(
             slot,
             activity,
@@ -269,7 +284,9 @@ public sealed class BodyReadings
             body.TorsoYawDeg is { } yd ? Math.Round(yd, 1) : null,
             fidgetIndex ?? body.Readout?.FidgetIndex,
             Math.Round(body.StillRun, 1),
-            walkingSpeed);
+            walkingSpeed,
+            headX is { } hx ? Math.Round(hx, 3) : null,
+            headY is { } hy ? Math.Round(hy, 3) : null);
         if (pose.ShoulderTilt is { } tilt)
         {
             _tiltSum += tilt;

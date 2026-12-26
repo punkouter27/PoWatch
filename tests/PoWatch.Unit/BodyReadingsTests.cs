@@ -98,6 +98,7 @@ public sealed class BodyReadingsTests
         for (var i = 0; i <= 12; i++) still.OnLandmarks([1], Body(), i * 0.5);
         var body = Assert.Single(still.InView);
         Assert.Equal(1, body.Slot);
+        Assert.Equal(0.5, body.HeadX!.Value, 2);
         Assert.Equal(BodyActivity.Still, body.Activity);
         Assert.Equal(6, still.ActivitySeconds[BodyActivity.Still], 6);
         Assert.Equal(100, still.PostureScore);

@@ -74,6 +74,8 @@ public sealed class FaceReadingsTests
         rich.OnDepths([1], depths);
         rich.OnLandmarks([1], full);
         var f = Assert.Single(rich.InView);
+        Assert.NotNull(f.CenterX);
+        Assert.InRange(f.CenterX!.Value, 0.25, 0.45);
         Assert.NotNull(f.Features);
         Assert.InRange(f.Features!.CanthalTiltDeg, -20, 20);
         Assert.NotEmpty(f.Features.EyeSpacingLabel);

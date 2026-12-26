@@ -108,7 +108,8 @@
       throw err;
     }
     // A fresh worker (after a GPU reset) loads the model on its first frame: on wasm once the GPU has failed twice.
-    const pose = _pose && _passes++ % POSE_EVERY === 0;
+    const pass = _passes++;
+    const pose = _pose && pass % POSE_EVERY === 0;
     let result;
     try {
       const run = () => call({ type: 'DETECT', bitmap, threshold, pose, device: call.gpuLosses >= 2 ? 'wasm' : undefined }, [bitmap]);
@@ -125,12 +126,13 @@
 
   /** Samples median depth percentile (0 = closest, 1 = farthest) and torso apparel hex per box on WASM. */
   async function sampleSceneDepth(video, detections, dotnetRef) {
-    if (_depthBusy || !detections?.length || !window.powatchFrame.hasFrame(video)) return;
+    if (_depthBusy || rpc.gpu.busy || !detections?.length || !window.powatchFrame.hasFrame(video)) return;
     _depthBusy = true;
     try {
       _depthCall ??= rpc('sensing/depth-worker.js', 'depth');
       const bitmap = await window.powatchFrame.bitmap(video, 256);
-      const res = await _depthCall({ type: 'depth', bitmap }, [bitmap], 30000).catch((err) => {
+      const runDepth = () => _depthCall({ type: 'depth', bitmap }, [bitmap], 30000);
+      const res = await (rpc.gpu ? rpc.gpu.run(runDepth) : runDepth()).catch((err) => {
         bitmap.close?.();
         throw err;
       });

@@ -71,10 +71,11 @@
     {
         for (var i = 0; i < 4 && await JS.TryInvokeAsync<string>("powatchCues.level") is { } level && level != "low"; i++)
             await JS.TryInvokeAsync<string>("powatchCues.cycle");
+        await JS.TryInvokeAsync<string>("powatchCamera.select", string.Empty);
         await Sensing.ApplyPresetAsync(PoWatch.Shared.Services.ObservationPresets.FullId);
         await Sensing.SetFullBodyCaptureAsync(false);
         await Sensing.SetCaptionModelAsync(CaptionModels.Default);
-        await Sensing.SetEffectsAsync(new CameraEffects());
         await Size.ResetAsync();
+        _dataMessage = "Browser defaults restored.";
     }
 }

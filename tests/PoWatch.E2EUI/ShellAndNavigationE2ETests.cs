@@ -16,7 +16,7 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("term-header")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("app-navbar")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("session-status")).ToContainTextAsync("STANDBY");
-        // The Po shell: the name upper-left, the signed-in email upper-right, and no gear (owner removed it).
+        // The Po shell: the name upper-left, the signed-in email and settings gear upper-right.
         await Assertions.Expect(page.GetByTestId("header-title")).ToHaveTextAsync("PoWatch");
         // The exact signed-in email (the developer sign-in's guest), not just something with an @ in it.
         await Assertions.Expect(page.GetByTestId("header-email")).ToHaveTextAsync("guest@guest.localhost");
@@ -115,10 +115,12 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
 
-        // No Ask box, no demo button (owner, 2026-11-23); Explain on the metrics panel is the one question left.
+        // System status (/diag) is reached from the account menu.
         await Assertions.Expect(page.GetByTestId("ask-toggle")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("start-demo")).ToHaveCountAsync(0);
-        await Assertions.Expect(page.GetByTestId("session-health")).ToHaveAttributeAsync("href", "diag");
+        await page.Locator("[data-test=account-menu] > summary").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("account-diag")).ToHaveAttributeAsync("href", "diag");
+        await page.Keyboard.PressAsync("Escape");
         await Assertions.Expect(page.GetByTestId("live-metrics").Locator("table")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("live-pipeline")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("metric-motion")).ToContainTextAsync("Available while observing");

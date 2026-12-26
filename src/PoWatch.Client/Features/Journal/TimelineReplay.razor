@@ -122,6 +122,7 @@
         : $"powatch-{DayKey}.txt";
 
     private ElementReference _root;
+    private DotNetObjectReference<TimelineReplay>? _self;
     private (DateOnly, DateTimeOffset?, DateTimeOffset?)? _shown;
     private ReplayDayDto? _data;
     private List<TimelineEntry> _lines = [];
@@ -237,16 +238,26 @@
         };
     }
 
+    [JSInvokable]
+    public void OnReplayMinute(int minute)
+    {
+        var clamped = Math.Clamp(minute, 0, ScrubMax);
+        if (_scrubMinute == clamped) return;
+        _scrubMinute = clamped;
+        StateHasChanged();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_mounted || _data is not { Minutes.Count: > 0 }) return;
         _mounted = true;
+        _self ??= DotNetObjectReference.Create(this);
         // Ensure replay.js (+ heat-gl.js) is loaded before staging raw grids into globalThis.powatchReplay.
         await JS.EnsureBridgeAsync("powatchReplay");
         var data = _data;
         if (await ReplayGrids.TryStageAsync(Nav.BaseUri, DayKey, data.Grids))
             data = new ReplayDayDto { Window = data.Window, Minutes = data.Minutes, Events = data.Events };
-        await JS.TryInvokeVoidAsync("powatchReplay.mount", _root, JsonSerializer.Serialize(data, Json.ReplayDayDto), DayKey, StartAt ?? From?.ToUnixTimeMilliseconds());
+        await JS.TryInvokeVoidAsync("powatchReplay.mount", _root, JsonSerializer.Serialize(data, Json.ReplayDayDto), DayKey, StartAt ?? From?.ToUnixTimeMilliseconds(), _self);
     }
 
     /// <summary>Encodes the day's time-lapse frames (kept only in this browser) to a WebM and downloads it.</summary>
@@ -290,5 +301,6 @@
     public async ValueTask DisposeAsync()
     {
         await JS.TryInvokeVoidAsync("powatchReplay.unmount", _root);
+        _self?.Dispose();
     }
 }

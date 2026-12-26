@@ -19,6 +19,9 @@ public sealed class DetectorInfoPayload
     public string Device { get; init; } = string.Empty;
     /// <summary>The precision that passed calibration: fp16 or fp32 on WebGPU, q8 or fp32 on WASM.</summary>
     public string? Dtype { get; init; }
+    public string? Reason { get; init; }
+    public string[]? Rejected { get; init; }
+    public string? GpuInfo { get; init; }
 }
 
 public sealed class VlmResultPayload

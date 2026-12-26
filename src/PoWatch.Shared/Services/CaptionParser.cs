@@ -15,7 +15,7 @@ public static class CaptionParser
     public const int MaxLength = 200;
 
     /// <summary>The instruction line of every caption prompt.</summary>
-    public const string Instruction = "Describe what is happening in this scene in one short sentence.";
+    public const string Instruction = "Describe what is happening in this scene in one short sentence, referring to humans as a person or people.";
 
     /// <summary>Decode budget: one short sentence fits, and the parser keeps only the first anyway.</summary>
     public const int MaxNewTokens = 32;

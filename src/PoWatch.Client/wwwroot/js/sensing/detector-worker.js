@@ -51,6 +51,21 @@ class Poisoned extends Error {
   }
 }
 
+/** Probes WebGPU adapter availability and shader-f16 support before loading candidates. */
+async function probeWebGpu() {
+  if (typeof navigator === 'undefined' || !navigator.gpu) {
+    return { available: false, hasF16: false, info: null };
+  }
+  try {
+    const adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) return { available: false, hasF16: false, info: null };
+    const info = [adapter.info?.vendor, adapter.info?.architecture, adapter.info?.description].filter(Boolean).join(' ') || null;
+    return { available: true, hasF16: !!adapter.features?.has?.('shader-f16'), info };
+  } catch (err) {
+    return { available: false, hasF16: false, info: `requestAdapter failed: ${err?.message ?? err}` };
+  }
+}
+
 /** `from` and `prior` continue a load a poisoned worker gave up: the candidate to start at, and what was rejected. */
 async function load(forceDevice, from = 0, prior = []) {
   if (loaded) return loaded;
@@ -61,8 +76,10 @@ async function load(forceDevice, from = 0, prior = []) {
     const transformers = await loadTransformers();
     RawImage = transformers.RawImage;
 
-    const devices = forceDevice ? [forceDevice]
-      : typeof navigator !== 'undefined' && navigator.gpu ? ['webgpu', 'wasm'] : ['wasm'];
+    const gpu = forceDevice === 'wasm'
+      ? { available: false, hasF16: false, info: null }
+      : await probeWebGpu();
+    const devices = forceDevice ? [forceDevice] : gpu.available ? ['webgpu', 'wasm'] : ['wasm'];
     const candidates = MODELS.flatMap((model) => devices.flatMap((device) => model.dtypes[device].map((dtype) => ({ model, device, dtype }))));
     const errors = [...prior];
     // A backend whose calibration run itself failed is not known to be broken, only unchecked: it is
@@ -70,18 +87,22 @@ async function load(forceDevice, from = 0, prior = []) {
     let unchecked = null;
     const use = (candidate, model, device, dtype) => {
       detector = candidate;
-      loaded = { modelId: model.id, device, dtype, loadMs: Math.round(performance.now() - started), rejected: errors };
       // On the CPU, say why: the page tells the user once (AiSelectors.razor), since it is several times slower.
       const reason = device === 'webgpu' ? null
         : forceDevice === 'wasm' ? 'the GPU reset twice in this session'
-          : !(typeof navigator !== 'undefined' && navigator.gpu) ? 'this browser offers no WebGPU'
+          : !gpu.available ? 'this browser offers no WebGPU adapter'
             : 'WebGPU did not pass its check on this machine';
+      loaded = { modelId: model.id, device, dtype, loadMs: Math.round(performance.now() - started), rejected: errors, reason, gpuInfo: gpu.info };
       status.report({ phase: 'ready', model: model.id, device, dtype, loadMs: loaded.loadMs, reason, error: reason && errors.length ? errors.join(' | ') : null });
       return loaded;
     };
     for (let i = from; i < candidates.length; i++) {
       const { model, device, dtype } = candidates[i];
       const name = `${model.id}@${device}/${dtype}`;
+      if (device === 'webgpu' && dtype === 'fp16' && !gpu.hasF16) {
+        errors.push(`${name}: skipped (WebGPU adapter lacks shader-f16)`);
+        continue;
+      }
       try {
         const candidate = await transformers.pipeline('object-detection', model.id, { device, dtype, progress_callback: status.progress(model.id, device, dtype) });
         // The calibration frame is the first run, which is when WebGPU compiles its shaders.
@@ -127,6 +148,9 @@ async function calibrate(candidate) {
     const grey = new RawImage(new Uint8ClampedArray(width * height * 3).fill(128), width, height, 3);
     output = await candidate(grey, { threshold: 0.05, percentage: true });
   } catch (err) {
+    // A bare number is an ONNX Runtime WASM abort that poisoned this worker; rethrow so load()
+    // reports POISONED and detector-bridge.js retries the next candidate (e.g. webgpu/fp32) in a fresh worker.
+    if (typeof err === 'number') throw err;
     console.warn('Detector calibration run failed:', err);
     return 'unchecked';
   }

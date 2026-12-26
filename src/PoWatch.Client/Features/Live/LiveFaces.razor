@@ -25,7 +25,7 @@
             else
             {
                 <div class="face-kpi-row" data-test="face-trends">
-                    <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
+                    <StatCell Label="Mood" Value="@Now(f => f.Mood, "0")" Hint="@(T.Mood.Mean is { } mm ? $"Session {mm:0}" : Waiting)" Test="face-mood-trend" />
                     <StatCell Label="Age" Value="@Now(f => f.AgeYears, "0")" Unit="yrs" Hint="@Span(T.SessionAge, T.AgeRange, "0")" Test="face-age-trend" />
                 </div>
 
@@ -49,7 +49,6 @@
                                     {
                                         <span class="face-returning-badge" title="Recognised from previous sessions">Returning · @profile.SessionsSeen</span>
                                     }
-                                    <span>@(face.Beauty is { } beauty ? $"Beauty {beauty:0}" : "Beauty —")</span>
                                     @if (face.AgeYears is { } ageYears)
                                     {
                                         <span>Age @ageYears.ToString("0", CultureInfo.InvariantCulture) yrs</span>
@@ -58,7 +57,7 @@
                                     {
                                         <span class="cue-pill cue-pill--neutral">@qual</span>
                                     }
-                                    @if (face.Appearance is not null || face.Features is not null || face.Expressions is not null || face.GazeTarget is not null)
+                                    @if (face.Appearance is not null || face.GazeTarget is not null || face.Social is not null)
                                     {
                                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain face-why-btn"
                                                       Click="() => _expandedSlot = expanded ? null : slot"
@@ -95,16 +94,13 @@
                                                 </div>
                                             </div>
                                         }
-                                        @if (face.GazeTarget is not null || face.Expressions is not null || face.Social is not null)
+                                        @if (face.GazeTarget is not null || face.Social is not null)
                                         {
                                             <div class="face-drawer-group" data-test="face-group-gaze-facs">
-                                                <span class="face-drawer-title">GAZE &amp; FACS</span>
+                                                <span class="face-drawer-title">GAZE &amp; PRESENCE</span>
                                                 <div class="face-drawer-grid">
                                                     @if (face.GazeTarget is { } gt2) { <span>Gaze <b>@gt2</b></span> }
                                                     @if (face.GlanceAwayCount > 0) { <span>Glances away <b>@face.GlanceAwayCount</b></span> }
-                                                    @if (face.Expressions?.ActiveActionUnits is { } aus) { <span>AUs <b>@aus</b></span> }
-                                                    @if (face.Expressions?.ExpressionTransitions > 0) { <span>Transitions <b>@face.Expressions.ExpressionTransitions</b></span> }
-                                                    @if (face.Expressions?.ExpressionVelocity is { } vel) { <span>Velocity <b>@($"{vel:0.0}")</b></span> }
                                                     @if (face.Social?.MutualGazeShare is { } mg) { <span>Mutual gaze <b>@($"{mg:P0}")</b></span> }
                                                 </div>
                                             </div>
@@ -231,13 +227,33 @@
 
     private int? _expandedSlot;
     private DateTimeOffset _snoozedUntil;
+    private DateTimeOffset _lastRender;
+    private bool _wasRunning;
+    private int _lastFaceCount;
 
     private LiveSensingState L => Sensing.Live;
     private FaceTrends T => Sensing.FaceTrends;
 
-    protected override void OnInitialized() => Sensing.Changed += OnSensingChanged;
+    protected override void OnInitialized()
+    {
+        _wasRunning = Sensing.IsRunning;
+        _lastFaceCount = Sensing.Faces.Count;
+        Sensing.Changed += OnSensingChanged;
+    }
 
-    private void OnSensingChanged() => InvokeAsync(StateHasChanged);
+    private void OnSensingChanged()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var runningChanged = Sensing.IsRunning != _wasRunning;
+        var countChanged = Sensing.Faces.Count != _lastFaceCount;
+        if (!runningChanged && !countChanged && now - _lastRender < TimeSpan.FromMilliseconds(250))
+            return;
+
+        _wasRunning = Sensing.IsRunning;
+        _lastFaceCount = Sensing.Faces.Count;
+        _lastRender = now;
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private void SnoozeBreak() => _snoozedUntil = DateTimeOffset.UtcNow.AddMinutes(15);
 

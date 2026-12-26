@@ -107,15 +107,14 @@ public sealed class SensoryE2ETests(PlaywrightFixture fixture)
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
         var seeds = await page.EvaluateAsync<string[]>("""
             async () => {
-                await window.powatchLoader.ensure(['js/cues.js', 'js/fx.js', 'js/heat-gl.js', 'js/replay.js']);
+                await window.powatchLoader.ensure(['js/cues.js', 'js/heat-gl.js', 'js/replay.js']);
                 const root = document.createElement('div');
                 root.style.cssText = 'position:fixed;top:80px;left:20px;width:320px;z-index:90';
                 root.innerHTML = '<canvas data-replay="track"></canvas><input type="range" data-replay="scrub"><canvas data-replay="heat"></canvas>';
                 document.body.append(root);
                 const calls = [];
-                const sound = window.powatchCues.play, burst = window.powatchFx.burst;
+                const sound = window.powatchCues.play;
                 window.powatchCues.play = (_,pan,depth,energy,options) => calls.push(options.seed);
-                window.powatchFx.burst = (_,seed) => calls.push(seed);
                 const from = '2026-01-01T10:00:00Z', minute = '2026-01-01T10:01:00Z';
                 window.powatchReplay.mount(root, JSON.stringify({
                     window: { fromUtc: from, toUtc: '2026-01-01T10:02:00Z' },
@@ -128,11 +127,10 @@ public sealed class SensoryE2ETests(PlaywrightFixture fixture)
                 window.powatchReplay.unmount(root);
                 root.remove();
                 window.powatchCues.play = sound;
-                window.powatchFx.burst = burst;
                 return calls;
             }
             """);
-        Assert.Equal(4, seeds.Length);
+        Assert.Equal(2, seeds.Length);
         Assert.All(seeds, seed => Assert.Equal(seeds[0], seed));
         await page.AssertNoBlazorErrorAsync();
     }

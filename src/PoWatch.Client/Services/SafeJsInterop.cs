@@ -25,12 +25,10 @@ public static class SafeJsInterop
         ["powatchFiles"] = ["js/files.js"],
         ["powatchCues"] = ["js/cues.js"],
         ["powatchExtras"] = ["js/extras.js"],
-        ["powatchFx"] = ["js/fx/camera-fx.js"],
         ["powatchDiorama"] = ["js/three/gl-lite.js", "js/three/diorama.js"],
         ["powatchTerrarium"] = ["js/three/gl-lite.js", "js/three/terrarium.js"],
         ["powatchHologram"] = ["js/three/gl-lite.js", "js/three/hologram.js"],
-        ["powatchSoundscape"] = ["js/cues.js", "js/soundscape.js"],
-        ["powatchTimelapse"] = ["js/cues.js", "js/soundscape.js", "js/timelapse.js"],
+        ["powatchTimelapse"] = ["js/cues.js", "js/timelapse.js"],
         ["powatchBlobUpload"] = ["js/blob-upload.js"],
         ["powatchCaptionIndex"] = ["js/caption-index.js"],
         ["powatchCamera"] = ["js/sensing/camera.js"],
@@ -42,7 +40,7 @@ public static class SafeJsInterop
         ["powatchPulseHud"] = ["js/pulse-hud.js"],
         ["powatchBodies"] = ["js/mocap-store.js", "js/body-overlay.js"],
         ["powatchMocap"] = ["js/mocap-store.js", "js/mocap-solve.js", "js/mocap-glb.js", "js/mocap.js"],
-        ["powatchReplay"] = ["js/cues.js", "js/soundscape.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],
+        ["powatchReplay"] = ["js/cues.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],
     };
 
     private static readonly HashSet<string> LoadedBridges = new(StringComparer.Ordinal);

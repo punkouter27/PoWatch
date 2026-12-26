@@ -4,7 +4,7 @@
 self.importScripts('./service-worker-assets.js');
 self.addEventListener('install', event => event.waitUntil(onInstall()));
 self.addEventListener('activate', event => event.waitUntil(onActivate()));
-const serverRoutes = /^\/(api|auth|hubs|health|s|openapi|signin-oidc|signout-callback-oidc)(\/|$)/;
+const serverRoutes = /^\/(api|auth|hubs|health|s|signin-oidc|signout-callback-oidc)(\/|$)/;
 // Only the app's own files are answered here. Everything else is left to the browser untouched: a
 // request relayed through this worker loses its page (so Chrome cannot ask for local-network access
 // when captions call Ollama on localhost), and its failure surfaced here as an uncaught rejection.
@@ -21,8 +21,8 @@ const offlineAssetsInclude = [/\.dll$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, 
 const offlineAssetsExclude = [
     /^service-worker\.js$/,
     /^lib\//,
-    /^js\/(heat-gl|replay|local-ai|cues|soundscape|extras|timelapse|face-overlay|body-overlay|mocap.*)\.js$/,
-    /^js\/(fx|three)\//,
+    /^js\/(heat-gl|replay|local-ai|cues|extras|timelapse|face-overlay|body-overlay|mocap.*)\.js$/,
+    /^js\/three\//,
 ];
 
 const baseUrl = new URL('/', self.origin);

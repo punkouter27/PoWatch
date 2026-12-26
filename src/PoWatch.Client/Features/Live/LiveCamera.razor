@@ -1,6 +1,5 @@
 @inject SensingSession Sensing
 @inject IJSRuntime JS
-@implements IAsyncDisposable
 @using PoWatch.Shared.Services
 
 <TerminalPanel Title="@LivePanels.Title(LivePanels.Camera)" Class="live-camera" Test="live-camera" Flush="true">
@@ -23,10 +22,6 @@
                         }
                     }
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Fx.Fluid ? "true" : "false")" Click="() => SetEffectsAsync(Fx with { Fluid = !Fx.Fluid })" title="Movement stirs glowing smoke" data-test="cam-toggle-fluid"><span>Motion smoke</span><b>@OnOff(Fx.Fluid)</b></RadzenButton>
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Fx.Glass ? "true" : "false")" Click="() => SetEffectsAsync(Fx with { Glass = !Fx.Glass })" title="Detection boxes become glass lenses" data-test="cam-toggle-glass"><span>Glass lenses</span><b>@OnOff(Fx.Glass)</b></RadzenButton>
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Fx.Ghost ? "true" : "false")" Click="() => SetEffectsAsync(Fx with { Ghost = !Fx.Ghost })" title="Show a smoke silhouette instead of your picture; no snapshots are taken meanwhile" data-test="cam-toggle-ghost"><span>Ghost mode</span><b>@OnOff(Fx.Ghost)</b></RadzenButton>
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(Fx.Curtain ? "true" : "false")" Click="() => SetEffectsAsync(Fx with { Curtain = !Fx.Curtain })" title="Hang a curtain over the picture (drag it); no snapshots are taken meanwhile" data-test="cam-toggle-curtain"><span>Privacy curtain</span><b>@OnOff(Fx.Curtain)</b></RadzenButton>
                 </div>
             </details>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(Sensing.Paused ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="TogglePause" title="Pause or resume sensing without ending the session" data-test="cam-pause">
@@ -69,11 +64,17 @@
                     @* First run, in three steps; the demo is the one other way in (Journal no longer repeats it). *@
                     <div class="live-standby" data-test="live-standby">
                         <ol class="live-steps">
-                            <li><b>Start camera</b> (top right)</li>
-                            <li><b>Walk away</b>: it watches and listens on this device</li>
+                            <li><b>Start camera</b> to begin watching on this device</li>
+                            <li><b>Walk away</b>: stats, presence and narration run locally</li>
                             <li><b>Read the Journal</b> for what happened</li>
                         </ol>
-                        <a class="term-button try-demo" href="?start=demo" data-test="try-demo">Try the demo</a>
+                        <div class="live-standby-actions">
+                            <RadzenButton ButtonStyle="ButtonStyle.Primary" Size="ButtonSize.Small" Icon="videocam"
+                                          Disabled="@Starting" Click="OnStartCamera" data-test="standby-start-camera">
+                                @(Starting ? "Starting…" : "Start camera")
+                            </RadzenButton>
+                            <a class="term-button try-demo" href="?start=demo" data-test="try-demo">Try the demo</a>
+                        </div>
                     </div>
                 }
                 else if (Sensing.Paused)
@@ -105,10 +106,6 @@
                 }
             </div>
         </div>
-        @if (_fxMessage is not null)
-        {
-            <p class="term-stat-hint fx-message" role="status" data-test="fx-message">@_fxMessage</p>
-        }
     </ChildContent>
 </TerminalPanel>
 
@@ -117,6 +114,8 @@
     [Parameter] public EventCallback OnToggleExpand { get; set; }
     [Parameter] public bool OpticalFocus { get; set; }
     [Parameter] public EventCallback OnToggleOpticalFocus { get; set; }
+    [Parameter] public bool Starting { get; set; }
+    [Parameter] public EventCallback OnStartCamera { get; set; }
     [Parameter] public string? SelectedRegularId { get; set; }
     [Parameter] public bool PrivacyBlur { get; set; }
     [Parameter] public EventCallback<bool> PrivacyBlurChanged { get; set; }
@@ -130,67 +129,6 @@
     private bool _showPose = true;
 
     private LiveSensingState L => Sensing.Live;
-
-    private CameraEffects Fx => Sensing.Effects;
-    private bool _fxApplied;
-    private string? _fxMessage;
-
-    private async Task SetEffectsAsync(CameraEffects effects)
-    {
-        await Sensing.SetEffectsAsync(effects);
-        await ApplyEffectsAsync();
-    }
-
-    private async Task ApplyEffectsAsync()
-    {
-        _fxApplied = Sensing.IsRunning && !L.Demo && Fx.Any;
-        _fxMessage = null;
-        if (!_fxApplied)
-        {
-            await JS.TryInvokeVoidAsync("powatchFx.stop");
-            if (Fx.Any && L.Demo) _fxMessage = "Effects need the camera";
-            return;
-        }
-
-        // A dictionary, not an anonymous type, whose properties trimming could remove.
-        var state = await JS.TryInvokeAsync<FxSupport>("powatchFx.set",
-            new Dictionary<string, bool> { ["fluid"] = Fx.Fluid, ["ghost"] = Fx.Ghost, ["glass"] = Fx.Glass, ["curtain"] = Fx.Curtain });
-        if (state is { Supported: true }) return;
-
-        // Without WebGL2 the script still covers the picture with a plain panel for ghost and curtain, so
-        // those stay on (and snapshots stay off) until the user turns them off.
-        _fxMessage = state?.Reason ?? "The effects could not load; the camera is not covered.";
-        if (state is not null && Fx.CoversPicture) return;
-
-        await JS.TryInvokeVoidAsync("powatchFx.stop");
-        Sensing.Effects = new CameraEffects();
-        _fxApplied = false;
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        // A session that started or stopped since the last render turns the effects on or off with it.
-        if (_fxApplied != (Sensing.IsRunning && !L.Demo && Fx.Any)) await ApplyEffectsAsync();
-        if (!_fxApplied) return;
-
-        await JS.TryInvokeVoidAsync("powatchFx.latency", L.DetectorLatencyMs);
-        if (Fx.Glass)
-        {
-            var boxes = Sensing.Paused ? [] : L.Tracks.SelectMany(t => new[] { t.Box.X0, t.Box.Y0, t.Box.X1, t.Box.Y1, t.Label == "person" ? 1d : 0d }).ToArray();
-            await JS.TryInvokeVoidAsync("powatchFx.boxes", (object)boxes);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_fxApplied) await JS.TryInvokeVoidAsync("powatchFx.stop");
-    }
-
-    private sealed class FxSupport
-    {
-        public bool Supported { get; set; }
-        public string? Reason { get; set; }
-    }
 
     private static string OnOff(bool on) => on ? "ON" : "OFF";
     private static string Pct(double value) => DisplayText.Fraction(value);

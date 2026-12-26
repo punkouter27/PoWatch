@@ -22,10 +22,12 @@ public sealed class ViewportFitE2ETests
 
     public static IEnumerable<object[]> PhoneAndDesktopViewports()
     {
-        // 360×640 = the lowest common denominator Android/iOS portrait.
+        // 360×640 = lowest common denominator Android/iOS portrait.
+        // 390×844 = modern mobile portrait standard.
         // 768×1024 = iPad portrait — middle tier where the layout must still work.
-        // 1440×900 = typical desktop.
+        // 1440×900 = typical desktop landscape.
         yield return new object[] { 360, 640 };
+        yield return new object[] { 390, 844 };
         yield return new object[] { 768, 1024 };
         yield return new object[] { 1440, 900 };
     }
@@ -37,7 +39,11 @@ public sealed class ViewportFitE2ETests
         {
             // Live opens on sign-in; its panels need a beat longer to settle than the other pages.
             ("Live", page => page.WaitForTimeoutAsync(1000)),
-            ("Journal", async page => { await page.GoToAsync("/journal", "JOURNAL"); await page.WaitForTimeoutAsync(500); }),
+            ("Live Large", async page => { await page.GetByTestId("live-size-toggle").ClickAsync(); await page.WaitForTimeoutAsync(400); }),
+            ("Live Pulse HUD", async page => { await page.GetByTestId("cam-optical-focus").ClickAsync(); await page.WaitForTimeoutAsync(400); }),
+            ("Journal", async page => { await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/journal"); await Assertions.Expect(page.GetByTestId("history-toolbar")).ToBeVisibleAsync(new() { Timeout = 30_000 }); await page.WaitForTimeoutAsync(400); }),
+            ("People", async page => { await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/people"); await Assertions.Expect(page.GetByTestId("people-page")).ToBeVisibleAsync(new() { Timeout = 30_000 }); await page.WaitForTimeoutAsync(400); }),
+            ("Settings", async page => { await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/settings"); await Assertions.Expect(page.GetByTestId("settings-page")).ToBeVisibleAsync(new() { Timeout = 30_000 }); }),
             ("System", async page => { await page.GoToSystemAsync(); await page.WaitForTimeoutAsync(500); }),
         })
         {
@@ -48,6 +54,8 @@ public sealed class ViewportFitE2ETests
                 await open(page);
 
                 await AssertBodyFitsViewportAsync(page, $"{name} at {scenario[0]}×{scenario[1]}");
+                var horizOverflow = await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > window.innerWidth + 1");
+                Assert.False(horizOverflow, $"{name} at {scenario[0]}×{scenario[1]} scrolls horizontally.");
                 await page.AssertNoBlazorErrorAsync();
             }
         }
@@ -147,9 +155,9 @@ public sealed class ViewportFitE2ETests
                 """);
             Assert.True(fit[0] <= 1, $"Live at {width}×{height}: horizontal scroll by {fit[0]} px.");
             Assert.True(fit[1] <= 1, $"Live at {width}×{height}: vertical page scroll by {fit[1]} px.");
-            Assert.Equal(9, fit[2]);
-            Assert.True(fit[3] == 3 && fit[4] == 3, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 3×3.");
-            Assert.Equal(5, fit[5]);
+            Assert.Equal(6, fit[2]);
+            Assert.True(fit[3] == 3 && fit[4] == 2, $"Live at {width}×{height}: {fit[3]} columns × {fit[4]} rows, not 3×2.");
+            Assert.Equal(3, fit[5]);
             await page.AssertNoBlazorErrorAsync();
         }
     }

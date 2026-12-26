@@ -17,12 +17,14 @@
         else
         {
             <DayRecap Day="@Day" Recap="@_recap" Presence="@_presence" Loaded="@_loaded" Rewriting="@_rewriting"
-                      Style="@_style" Length="@_length" RoomLabel="@_roomLabel" ReadingIndex="@_readingIndex"
-                      OnStyleChanged="OnStyleChangedAsync" OnLengthChanged="OnLengthChangedAsync"
-                      OnRoomLabelChanged="OnRoomLabelChangedAsync" OnRetell="RetellAsync"
+                      ReadingIndex="@_readingIndex"
                       OnJumpToTime="JumpToTimeAsync" OnJumpToMoment="JumpToMomentAsync" />
-            <DayBriefing Day="@Day" Style="@_style" Length="@_length" RoomLabel="@_roomLabel"
-                         OnReadingIndexChanged="@(idx => { _readingIndex = idx; StateHasChanged(); })" />
+            <AudioBriefing Label="▶ Listen to this day"
+                           LoadBriefing="@(() => Api.GetBriefingAsync(Day, TimeZoneInfo.Local.Id, RecapStyles.Story, RecapLengths.Standard, null))"
+                           ResetKey="@Day"
+                           ListenTest="briefing-listen"
+                           AudioTest="briefing-audio"
+                           OnReadingIndexChanged="@(idx => { _readingIndex = idx; StateHasChanged(); })" />
 
             <div class="term-stats reader-numbers" data-test="history-numbers">
                 <StatCell Label="Occupancy" Value="@DisplayText.Percent(_presence.Occupancy)" Test="history-occupancy" />
@@ -76,10 +78,6 @@
 </TerminalPanel>
 
 @code {
-    private const string StyleKey = "powatch:recap-style";
-    private const string LengthKey = "powatch:recap-length";
-    private const string RoomKey = "powatch:room-label";
-
     [Parameter, EditorRequired] public DateOnly Day { get; set; }
 
     /// <summary>The minute to open the replay on (Unix ms), from a caption search.</summary>
@@ -87,11 +85,7 @@
 
     private TimelineReplay? _replay;
     private DateOnly? _shown;
-    private string _style = RecapStyles.Story;
-    private string _length = RecapLengths.Standard;
-    private string _roomLabel = string.Empty;
     private int _readingIndex = -1;
-    private bool _prefsLoaded;
     private bool _loaded;
     private bool _rewriting;
     private PresenceStatsDto? _presence;
@@ -101,45 +95,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        if (!_prefsLoaded)
-        {
-            _prefsLoaded = true;
-            _style = RecapStyles.Normalize(await JS.TryInvokeAsync<string>("localStorage.getItem", StyleKey));
-            _length = RecapLengths.Normalize(await JS.TryInvokeAsync<string>("localStorage.getItem", LengthKey));
-            _roomLabel = (await JS.TryInvokeAsync<string>("localStorage.getItem", RoomKey))?.Trim() ?? string.Empty;
-        }
         if (Day == _shown) return;
         _shown = Day;
         _readingIndex = -1;
         await LoadDayAsync();
     }
-
-    private async Task OnStyleChangedAsync(string style)
-    {
-        var next = RecapStyles.Normalize(style);
-        if (next == _style) return;
-        _style = next;
-        await JS.TryInvokeVoidAsync("localStorage.setItem", StyleKey, _style);
-        await RewordRecapAsync(Day);
-    }
-
-    private async Task OnLengthChangedAsync(string length)
-    {
-        var next = RecapLengths.Normalize(length);
-        if (next == _length) return;
-        _length = next;
-        await JS.TryInvokeVoidAsync("localStorage.setItem", LengthKey, _length);
-        await RewordRecapAsync(Day);
-    }
-
-    private async Task OnRoomLabelChangedAsync(string room)
-    {
-        _roomLabel = room.Trim();
-        await JS.TryInvokeVoidAsync("localStorage.setItem", RoomKey, _roomLabel);
-        await RewordRecapAsync(Day);
-    }
-
-    private Task RetellAsync() => RewordRecapAsync(Day);
 
     private Task JumpToTimeAsync((int Hour, int Minute) hm) =>
         _replay is null ? Task.CompletedTask : _replay.SeekToTimeAsync(hm.Hour, hm.Minute);
@@ -156,7 +116,7 @@
         var presence = Api.GetPresenceAsync(query);
         var environment = Api.GetEnvironmentAsync(query);
         var sessions = Api.ListSessionsBetweenAsync(start, start.AddDays(1));
-        var recap = Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: false, style: _style, length: _length, room: string.IsNullOrWhiteSpace(_roomLabel) ? null : _roomLabel);
+        var recap = Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: false, style: RecapStyles.Story, length: RecapLengths.Standard);
         await Task.WhenAll(presence, environment, sessions, recap);
         if (day != Day) return;
 
@@ -170,24 +130,21 @@
     private async Task RewordRecapAsync(DateOnly day)
     {
         if (_recap is not { } template || _presence is not { SecondsObserved: > 0 }) return;
-        var style = _style;
-        var length = _length;
-        var room = string.IsNullOrWhiteSpace(_roomLabel) ? null : _roomLabel;
         _rewriting = true;
         StateHasChanged();
 
-        var reworded = await Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: true, style: style, length: length, room: room);
+        var reworded = await Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: true, style: RecapStyles.Story, length: RecapLengths.Standard);
         if (reworded is null || reworded.Source == "template")
         {
-            var prompt = RecapPrompt.User(template, roomLabel: room);
-            var text = await JS.TryInvokeAsync<string>("powatchLocalAi.rewrite", RecapPrompt.SystemFor(style, length, room) + " Reply with the summary paragraph only.", prompt);
+            var prompt = RecapPrompt.User(template);
+            var text = await JS.TryInvokeAsync<string>("powatchLocalAi.rewrite", RecapPrompt.SystemFor(RecapStyles.Story, RecapLengths.Standard) + " Reply with the summary paragraph only.", prompt);
             reworded = !string.IsNullOrWhiteSpace(text) && RecapPrompt.KeepsToFacts(text, prompt)
-                ? RecapPrompt.Rewritten(template, text, "this browser's model") with { Style = style, Length = length == RecapLengths.Standard ? null : length }
+                ? RecapPrompt.Rewritten(template, text, "this browser's model") with { Style = RecapStyles.Story }
                 : null;
         }
 
         _rewriting = false;
-        if (day == Day && style == _style && length == _length && reworded is not null) _recap = reworded;
+        if (day == Day && reworded is not null) _recap = reworded;
         StateHasChanged();
     }
 }

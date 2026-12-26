@@ -1,5 +1,5 @@
 // diorama.js
-// Replays a day in a little room (models/room-diorama.glb, built by scripts/blender/build_assets.py):
+// Replays a day in a little room (models/room-diorama.glb):
 // the sun through the window follows the clock, the lamp and a presence glow follow what was seen,
 // little figures stand for people and sparkles mark moments. Drag to look around.
 // Uses gl-lite.js (loaded on first use).
@@ -123,6 +123,146 @@
         state.status.draw((r.width - w) / 2, r.height / 2 - 15);
     }
 
+    const ROOM_BOUND = 2.35;
+    const MIN_PEER_DIST = 0.65;
+    const OBSTACLES = [
+        // Central desk/table footprint kept clear by walking agents.
+        { x: -0.05, z: -0.45, r: 0.72 },
+    ];
+    const WRAP_ANGLE = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    function initAgents(anchors) {
+        return anchors.figures.map((spot, i) => ({
+            x: spot[0], y: spot[1], z: spot[2],
+            vx: 0, vz: 0,
+            yaw: FACING[i % FACING.length],
+            targetIdx: i,
+            stride: i * 1.7,
+            present: 0,
+            seated: spot[1] > 0.3,
+        }));
+    }
+
+    function pickWaypoint(index, minute, total) {
+        if (total <= 0) return 0;
+        const bucket = Math.floor(Math.max(0, minute) / 18);
+        return (index + bucket * 2 + Math.floor(index / 2)) % total;
+    }
+
+    function stepAgents(state, dt, minute, now, ease, reduced) {
+        const a = state.anchors;
+        const count = a.figures.length;
+        const occupied = Math.min(count, now.people);
+        if (!state.agents || state.agents.length !== count) state.agents = initAgents(a);
+
+        const movingAllowed = !reduced && state.playing && !state.snap && now.motion > 0.12;
+        const stepDt = Math.min(0.05, Math.max(0.001, dt));
+        for (let i = 0; i < count; i++) {
+            const ag = state.agents[i];
+            const wanted = i < occupied ? 1 : 0;
+            ag.present += (wanted - ag.present) * ease;
+            const home = a.figures[i];
+            const targetIdx = pickWaypoint(i, minute, count);
+            const target = movingAllowed && !ag.seated ? a.figures[targetIdx] : home;
+
+            if (state.snap || reduced || ag.seated || !movingAllowed) {
+                if (state.snap || ag.present < 0.05) {
+                    ag.x = home[0];
+                    ag.y = home[1];
+                    ag.z = home[2];
+                    ag.vx = 0;
+                    ag.vz = 0;
+                    ag.yaw = FACING[i % FACING.length];
+                } else {
+                    ag.vx *= Math.exp(-stepDt * 8);
+                    ag.vz *= Math.exp(-stepDt * 8);
+                    ag.x += ag.vx * stepDt;
+                    ag.z += ag.vz * stepDt;
+                }
+                continue;
+            }
+
+            // Desired steering velocity toward waypoint (capped by motion energy).
+            let dx = target[0] - ag.x;
+            let dz = target[2] - ag.z;
+            const dist = Math.hypot(dx, dz);
+            const maxSpeed = 0.25 + now.motion * 0.65;
+            let desiredVx = 0, desiredVz = 0;
+            if (dist > 0.08) {
+                const s = Math.min(maxSpeed, dist * 1.6);
+                desiredVx = (dx / dist) * s;
+                desiredVz = (dz / dist) * s;
+            }
+
+            // Tangential repulsion around room obstacles.
+            for (const obs of OBSTACLES) {
+                const ox = ag.x - obs.x;
+                const oz = ag.z - obs.z;
+                const od = Math.hypot(ox, oz) || 1e-4;
+                if (od < obs.r + 0.35) {
+                    const push = ((obs.r + 0.35 - od) / 0.35) * 0.9;
+                    desiredVx += (ox / od) * push;
+                    desiredVz += (oz / od) * push;
+                }
+            }
+
+            // Pairwise peer separation so agents never clip into each other.
+            for (let j = 0; j < count; j++) {
+                if (j === i) continue;
+                const other = state.agents[j];
+                if (other.present < 0.1 || other.seated) continue;
+                const px = ag.x - other.x;
+                const pz = ag.z - other.z;
+                const pd = Math.hypot(px, pz) || 1e-4;
+                if (pd < MIN_PEER_DIST) {
+                    const push = ((MIN_PEER_DIST - pd) / MIN_PEER_DIST) * 1.1;
+                    desiredVx += (px / pd) * push;
+                    desiredVz += (pz / pd) * push;
+                }
+            }
+
+            const steer = 1 - Math.exp(-stepDt * 5);
+            ag.vx += (desiredVx - ag.vx) * steer;
+            ag.vz += (desiredVz - ag.vz) * steer;
+            const speed = Math.hypot(ag.vx, ag.vz);
+            if (speed > maxSpeed) {
+                ag.vx = (ag.vx / speed) * maxSpeed;
+                ag.vz = (ag.vz / speed) * maxSpeed;
+            }
+            ag.x = clamp(ag.x + ag.vx * stepDt, -ROOM_BOUND, ROOM_BOUND);
+            ag.z = clamp(ag.z + ag.vz * stepDt, -ROOM_BOUND, ROOM_BOUND);
+            ag.y = home[1];
+
+            if (speed > 0.04) {
+                const wantYaw = Math.atan2(ag.vx, ag.vz);
+                ag.yaw += WRAP_ANGLE(wantYaw - ag.yaw) * (1 - Math.exp(-stepDt * 7));
+                ag.stride += stepDt * (4 + speed * 8);
+            } else {
+                const restYaw = FACING[i % FACING.length];
+                ag.yaw += WRAP_ANGLE(restYaw - ag.yaw) * (1 - Math.exp(-stepDt * 3));
+            }
+        }
+        return occupied;
+    }
+
+    function notifyMinute(state) {
+        const whole = Math.floor(state.minute);
+        if (whole === state.lastReportedMinute) return;
+        state.lastReportedMinute = whole;
+        state.dotnetRef?.invokeMethodAsync('OnDioramaMinute', whole, Boolean(state.playing)).catch(() => { });
+    }
+
+    function scrubAtPointer(state, x) {
+        const width = Math.max(120, state.r.width - 16);
+        const t = clamp01((x - 14) / Math.max(1, width - 12));
+        state.minute = Math.round(t * 1439);
+        state.playing = false;
+        state.snap = true;
+        notifyMinute(state);
+        state.loop?.invalidate();
+    }
+
     function paintOverlay(state, minute, now) {
         const r = state.r, gl3 = window.powatchGL3;
         const moment = state.data.moments.some((m) => minute >= m && minute < m + MOMENT_MINUTES);
@@ -143,7 +283,7 @@
 
         const width = Math.max(120, r.width - 16);
         const head = Math.round(clamp01(minute / 1439) * (width - 12)) + 6;
-        state.bar.paint(head, width, 24, (ctx) => {
+        state.bar.paint(`${head}|${width}|${state.data.points.length}`, width, 24, (ctx) => {
             gl3.pill(ctx, 0, 0, width, 24);
             const x = (m) => 6 + m / 1439 * (width - 12);
             ctx.fillStyle = '#7c74ff';
@@ -166,6 +306,7 @@
             const before = state.minute;
             state.minute += dt * MINUTES_PER_SECOND;
             if ((before < data.end && state.minute >= data.end) || state.minute >= 1440) state.minute = data.start;
+            notifyMinute(state);
         }
         const minute = state.minute;
         const now = sample(data, minute);
@@ -177,7 +318,6 @@
 
         // Ease the things that would otherwise pop when samples change.
         const ease = state.snap ? 1 : 1 - Math.exp(-dt * 6);
-        state.snap = false;
         const { sky, sunColor, sunDir, day } = skyFor(minute);
         const roomLight = now.light ?? day * 0.7;
         const lampWanted = (now.occ > 0.15 || now.people > 0) && (day < 0.45 || roomLight < 0.3) ? 1 : 0;
@@ -195,8 +335,9 @@
         const glowColor = V.mix([0.15, 0.75, 0.85], [1.0, 0.25, 0.75], clamp01(state.motion * 1.6));
         const lampColor = [1.0, 0.56, 0.22];
         const a = state.anchors;
-        const occupied = Math.min(a.figures.length, now.people);
-        for (let i = 0; i < a.figures.length; i++) state.present[i] += ((i < occupied ? 1 : 0) - state.present[i]) * ease;
+        const occupied = stepAgents(state, dt, minute, now, ease, reduced);
+        state.snap = false;
+        for (let i = 0; i < a.figures.length; i++) state.present[i] = state.agents[i].present;
 
         const ambient = 0.3 + roomLight * 0.7;
         const points = new Float32Array(9), colors = new Float32Array(9), ranges = new Float32Array([5.5, 4.6, 2.4]);
@@ -236,10 +377,10 @@
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        a.figures.forEach((spot, i) => {
-            const p = state.present[i];
-            if (p < 0.02 || spot[1] > 0.3) return;
-            state.lit.set({ uModel: M.place([spot[0], 0.045, spot[2]], 0, 0.32 * p), uColor: [0, 0, 0], uEmissive: [0, 0, 0], uOpacity: 0.35 * p });
+        state.agents.forEach((ag) => {
+            const p = ag.present;
+            if (p < 0.02 || ag.seated) return;
+            state.lit.set({ uModel: M.place([ag.x, 0.045, ag.z], 0, 0.32 * p), uColor: [0, 0, 0], uEmissive: [0, 0, 0], uOpacity: 0.35 * p });
             state.disc.draw();
         });
         if (state.glow > 0.02) {
@@ -251,16 +392,15 @@
         gl.disable(gl.BLEND);
         state.lit.set({ uOpacity: 1 });
 
-        a.figures.forEach((spot, i) => {
-            const p = state.present[i];
+        state.agents.forEach((ag, i) => {
+            const p = ag.present;
             if (p < 0.02) return;
-            const seated = spot[1] > 0.3;
             const pop = 1 + Math.sin(clamp01(p) * Math.PI) * 0.18;
-            const scale = (seated ? 0.95 : 1.12) * clamp01(p) * pop;
-            const bob = reduced ? 0 : Math.abs(Math.sin(seconds * 5 + i * 1.7)) * 0.09 * state.motion;
-            const y = seated ? spot[1] - 0.14 : spot[1];
-            const turn = reduced ? 0 : Math.sin(seconds * 1.3 + i * 2.1) * 0.35 * state.motion;
-            const model = M.place([spot[0], y + bob, spot[2]], FACING[i] + turn, scale);
+            const scale = (ag.seated ? 0.95 : 1.12) * clamp01(p) * pop;
+            const speed = Math.hypot(ag.vx, ag.vz);
+            const bob = reduced || ag.seated ? 0 : Math.abs(Math.sin(ag.stride)) * Math.min(0.06, speed * 0.075);
+            const y = ag.seated ? ag.y - 0.14 : ag.y;
+            const model = M.place([ag.x, y + bob, ag.z], ag.yaw, scale);
             for (const part of figure) {
                 const body = part.material === 'Figure';
                 const tint = lin(TINTS[i % TINTS.length]);
@@ -272,8 +412,9 @@
         sparkles(state, viewProj, minute, seconds, fovy, reduced);
         paintOverlay(state, minute, now);
 
-        // Keep going while playing, dragging or still easing; otherwise sleep until something changes.
-        const settling = Math.abs(lampWanted - state.lamp) > 0.01 || Math.abs(now.occ - state.glow) > 0.01
+        // Keep going while playing, dragging, agents still moving/settling; otherwise sleep until something changes.
+        const agentMoving = state.agents.some((ag) => Math.hypot(ag.vx, ag.vz) > 0.01);
+        const settling = agentMoving || Math.abs(lampWanted - state.lamp) > 0.01 || Math.abs(now.occ - state.glow) > 0.01
             || state.present.some((p, i) => Math.abs((i < occupied ? 1 : 0) - p) > 0.01);
         return state.playing || settling;
     }
@@ -323,7 +464,7 @@
         state.r?.dispose();
     }
 
-    function mount(canvas, json) {
+    function mount(canvas, json, dotnetRef) {
         if (!canvas) return false;
         release(canvas);
         const gl3 = window.powatchGL3;
@@ -334,22 +475,34 @@
         }
         const data = parse(json);
         // Paused on the first recorded minute until toggle() starts the replay.
+        const initialMinute = data.points.length ? data.points[0].m : 720;
         const state = {
-            r, data, released: false, failed: false, snap: true,
-            minute: data.points.length ? data.points[0].m : 720,
-            playing: false, yaw: HOME.yaw, pitch: HOME.pitch, dragging: false,
-            lamp: 0, glow: 0, motion: 0, present: [0, 0, 0, 0, 0, 0],
+            r, data, dotnetRef: dotnetRef ?? null, released: false, failed: false, snap: true,
+            minute: initialMinute, lastReportedMinute: Math.floor(initialMinute),
+            playing: false, yaw: HOME.yaw, pitch: HOME.pitch, dragging: false, scrubbingBar: false,
+            lamp: 0, glow: 0, motion: 0, present: [0, 0, 0, 0, 0, 0], agents: null,
         };
         scenes.set(canvas, state);
         build(state);
         state.detach = gl3.pointer(canvas, {
-            down: () => { state.dragging = true; },
-            drag: (_, dx, dy) => {
+            down: (pt) => {
+                if (state.r.height >= 150 && pt.y >= state.r.height - 36) {
+                    state.scrubbingBar = true;
+                    scrubAtPointer(state, pt.x);
+                } else {
+                    state.dragging = true;
+                }
+            },
+            drag: (pt, dx, dy) => {
+                if (state.scrubbingBar) {
+                    scrubAtPointer(state, pt.x);
+                    return;
+                }
                 state.yaw = Math.max(HOME.yaw - 0.7, Math.min(HOME.yaw + 0.7, state.yaw - dx * 0.008));
                 state.pitch = Math.max(0.2, Math.min(1.15, state.pitch + dy * 0.006));
                 state.loop.invalidate();
             },
-            up: () => { state.dragging = false; },
+            up: () => { state.dragging = false; state.scrubbingBar = false; },
         });
         state.onLost = (e) => e.preventDefault();
         state.onRestored = () => {
@@ -377,12 +530,14 @@
         const state = scenes.get(canvas);
         if (!state || !Number.isFinite(Number(minute))) return;
         state.minute = Math.max(0, Math.min(1439, Number(minute)));
+        state.lastReportedMinute = Math.floor(state.minute);
+        state.playing = false;
         state.snap = true;
         state.loop.invalidate();
     }
 
     window.powatchDiorama = {
-        mount: (canvas, json) => withGl(() => mount(canvas, json)),
+        mount: (canvas, json, dotnetRef) => withGl(() => mount(canvas, json, dotnetRef)),
         toggle: (canvas) => withGl(() => toggle(canvas)),
         seek: (canvas, minute) => withGl(() => seek(canvas, minute)),
         release: (canvas) => withGl(() => release(canvas)),

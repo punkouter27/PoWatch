@@ -1,4 +1,5 @@
 @inherits StatsTabBase<PipelineStatsDto>
+@implements IDisposable
 @inject SensingSession Sensing
 
 @if (Data is null)
@@ -36,15 +37,43 @@ else
         <TerminalPanel Title="This browser" Class="term-span-4">
             <div class="term-stats">
                 <StatCell Label="Pixel layer" Value="@Number(Sensing.Live.PixelHz, "0.0")" Unit="Hz" Hint="@($"{Sensing.Live.PixelSamples:N0} frames this session")" Test="stat-pixel-hz" />
-                <StatCell Label="Detector" Value="@(Sensing.Live.DetectorModel?.Split('/').Last() ?? "—")" Hint="@(Sensing.Live.DetectorDevice ?? "not loaded")" />
+                <StatCell Label="Detector" Value="@(Sensing.Live.DetectorModel?.Split('/').Last() ?? "—")" Hint="@DetectorHint" />
                 <StatCell Label="Detector latency" Value="@Number(Sensing.Live.DetectorLatencyMs, "0")" Unit="ms" />
                 <StatCell Label="Batches sent" Value="@Sensing.Live.BatchesSent.ToString()" Hint="@($"{Sensing.Live.PendingBatches} queued · {Sensing.Live.RejectedBatches} refused")" />
                 <StatCell Label="Lost ticks" Value="@Sensing.Live.LostTicks.ToString()" Hint="dropped when the outbox overflowed" />
             </div>
+            @if (!string.IsNullOrWhiteSpace(Sensing.Live.DetectorFallbackDetails))
+            {
+                <p class="term-stat-hint" data-test="detector-fallback-details">@Sensing.Live.DetectorFallbackDetails</p>
+            }
         </TerminalPanel>
     </div>
 }
 
 @code {
+    private DateTimeOffset _lastBrowserRender;
+
+    private string DetectorHint => Sensing.Live.DetectorDevice is not { } device
+        ? "not loaded"
+        : string.IsNullOrWhiteSpace(Sensing.Live.DetectorFallbackReason)
+            ? device
+            : $"{device} · {Sensing.Live.DetectorFallbackReason}";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Sensing.Changed += OnSensingChanged;
+    }
+
+    private void OnSensingChanged()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastBrowserRender < TimeSpan.FromSeconds(1)) return;
+        _lastBrowserRender = now;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Sensing.Changed -= OnSensingChanged;
+
     protected override Task<PipelineStatsDto?> LoadAsync(StatsQuery query) => Api.GetPipelineAsync(query);
 }

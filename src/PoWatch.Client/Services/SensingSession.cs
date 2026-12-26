@@ -264,7 +264,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         _highlights = new HighlightRules(time);
         _sitting = new SittingStreak(TimeSpan.FromMinutes(SitNudgeMinutes));
         _observing.Clear();
-        _calledFrom.Clear();
         _depthByTrack.Clear();
         _apparelByTrack.Clear();
         Conversation = new ConversationTracker();

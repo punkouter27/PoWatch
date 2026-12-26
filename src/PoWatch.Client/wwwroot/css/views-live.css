@@ -41,6 +41,7 @@
 .dash-grid .term-panel { grid-column: auto; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 
 .live-slot { display: grid; min-width: 0; min-height: 280px; }
+.live-slot:not([data-panel="camera"]) { container: cell / inline-size; }
 .live-slot > .term-panel > .term-panel-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
 .live-slot[data-panel="camera"] { min-height: 280px; }
 .live-slot[data-panel="narration"] .cell-narration { display: flex; flex-direction: column; height: 100%; }
@@ -129,6 +130,9 @@
         aspect-ratio: 1 / 1;
         min-height: 360px;
     }
+    .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .live-slot:not([data-panel="camera"]) {
+        container: cell / size;
+    }
     .dash--sm { height: 100%; min-height: 0; padding-bottom: 0; }
     .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) {
         flex: 1 1 0;
@@ -137,7 +141,7 @@
         max-width: none;
         width: 100%;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
         gap: 8px;
         align-items: stretch;
     }
@@ -158,7 +162,7 @@
     .dash--sm .dash-grid:not(.dash-grid--optical-pulse) .cell-pulse .pulse-console { padding: 6px; gap: 5px; }
     .dash--sm .dash-grid:not(.dash-grid--optical-pulse) .cell-pulse .pulse-card { padding: 5px 7px; gap: 3px; }
     .dash--sm .dash-grid:not(.dash-grid--optical-pulse) .cell-pulse .pulse-canvas { height: 40px; }
-    .dash--sm .cell-regulars .regulars-list .rz-datalist-data { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+    .dash--sm .cell-inframe .regulars-list .rz-datalist-data { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
     .dash--sm .dash-grid:not(.dash-grid--optical-pulse):not(.dash-grid--cam-expanded) .term-empty { padding: 8px; font-size: 12px; }
     .dash--sm .live-steps { padding: 8px 10px 8px 24px; font-size: 11px; gap: 2px; }
     .dash--sm .try-demo { padding: 4px 10px; font-size: 11px; }
@@ -190,12 +194,11 @@
 .term-panel-body--flush > .fact-row:first-child { border-top: 0; }
 .share-bar-track > span { transition: opacity 240ms ease-out; }
 
-/* Faces & posture tile + Activity tile */
+/* Faces & posture tile */
 .face-kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--term-line); }
 .face-kpi-row .term-stat { padding: 0; border: 0; }
 .cell-faces .desk-habits { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
-.cell-activity .metric-card .term-stat-value { font-size: 20px; }
-.cell-regulars .regulars-list .rz-datalist-data { grid-template-columns: minmax(0, 1fr); }
+.cell-inframe .regulars-list .rz-datalist-data { grid-template-columns: minmax(0, 1fr); }
 .term-panel.panel-alert { border-color: var(--term-amber); }
 .term-panel.panel-alert::before {
     content: "";
@@ -244,7 +247,7 @@
 /* ── Live: moving and hiding panels ───────────────────────────────────── */
 
 /* The grip and × at the right of each Live panel's title bar (TerminalPanel's PanelTools). */
-.dash-grid .term-panel-head { cursor: grab; user-select: none; }
+.dash-grid .term-panel-head { user-select: none; }
 .dash-grid .term-panel-head :is(button, a, summary, input, select) { cursor: pointer; }
 .live-slot { transition: opacity 160ms ease-out, transform 180ms var(--spring-soft); }
 
@@ -585,6 +588,7 @@
 
 .live-steps { margin: 0; padding-left: 1.4em; text-align: left; line-height: 1.6; }
 .live-steps b { color: #fff; }
+.live-standby-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
 
 .live-error { color: var(--term-red); font: 12px var(--term-mono); margin: 6px 0 0; }
 

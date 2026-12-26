@@ -47,7 +47,9 @@ public sealed record FaceReadout(
     double? GazeX = null,
     double? GazeY = null,
     double? FocusStreakSec = null,
-    int GlanceAwayCount = 0)
+    int GlanceAwayCount = 0,
+    double? CenterX = null,
+    double? CenterY = null)
 {
     /// <summary>Mean of the φ, thirds and fifths proportion scores (0–1); null before any was read.</summary>
     public double? Proportions
@@ -175,6 +177,9 @@ public sealed partial class FaceReadings
                 if (face.FocusStreakSec > _sessionLongestFocusSec) _sessionLongestFocusSec = face.FocusStreakSec;
                 _lastFrame.Add((slot, m));
                 var cx = (meshes[offset + (234 * 2)] + meshes[offset + (454 * 2)]) * 0.5;
+                var cy = (meshes[offset + (10 * 2) + 1] + meshes[offset + (152 * 2) + 1]) * 0.5;
+                face.CenterX = double.IsFinite(cx) ? Math.Clamp(cx, 0, 1) : null;
+                face.CenterY = double.IsFinite(cy) ? Math.Clamp(cy, 0, 1) : null;
                 framePositions.Add((slot, cx, m.YawDeg, m.SmileScore, m.LookingAtScreen, m.GazeTarget));
                 // Pose- and neutral-mouth-gated, roll-aligned Beauty & Geometry scoring (falls back on first frame so a score appears promptly).
                 var allowBeauty = face.Beauty is null || (m.IsFrontal && m.IsNeutralMouth);
@@ -203,6 +208,10 @@ public sealed partial class FaceReadings
             }
             else if (MediaPipeFace.ToIbug68(meshes, offset) is { } points && FaceGeometry.Read(points) is { } score)
             {
+                var cx = (meshes[offset + (234 * 2)] + meshes[offset + (454 * 2)]) * 0.5;
+                var cy = (meshes[offset + (10 * 2) + 1] + meshes[offset + (152 * 2) + 1]) * 0.5;
+                face.CenterX = double.IsFinite(cx) ? Math.Clamp(cx, 0, 1) : null;
+                face.CenterY = double.IsFinite(cy) ? Math.Clamp(cy, 0, 1) : null;
                 face.Beauty = face.Beauty is { } shown
                     ? shown + (BeautySmoothing * (score.Beauty - shown))
                     : score.Beauty;

@@ -12,7 +12,6 @@ public sealed partial class SensingSession
     public const string FacesKey = "powatch:faces";
     public const string SitNudgeKey = "powatch:sit-nudge";
     public const string MocapKey = "powatch:mocap";
-    public const string FxKey = "powatch:fx";
 
     /// <summary>The observation preset matching the current switches, or <see cref="ObservationPresets.CustomId"/>.</summary>
     public string ActivePreset => ObservationPresets.Match(Captions, Listening, ReadPosture, ReadFaces, SitNudgeMinutes);
@@ -26,9 +25,8 @@ public sealed partial class SensingSession
         var faces = Stored(FacesKey);
         var sitNudge = Stored(SitNudgeKey);
         var mocap = Stored(MocapKey);
-        var fx = Stored(FxKey);
         var captionModel = Stored(CaptionModels.Key);
-        await Task.WhenAll(captions, listening, posture, faces, sitNudge, mocap, fx, captionModel);
+        await Task.WhenAll(captions, listening, posture, faces, sitNudge, mocap, captionModel);
 
         if (await captions == "off") Captions = false;
         if (await listening == "off") Listening = false;
@@ -36,7 +34,6 @@ public sealed partial class SensingSession
         if (await faces == "off") ReadFaces = false;
         if (await mocap == "on") FullBodyCapture = true;
         if (int.TryParse(await sitNudge, CultureInfo.InvariantCulture, out var nudge)) SitNudgeMinutes = nudge;
-        Effects = CameraEffects.Parse(await fx);
         CaptionModel = CaptionModels.Normalize(await captionModel);
     }
 
@@ -59,13 +56,6 @@ public sealed partial class SensingSession
     {
         FullBodyCapture = on;
         return Store(MocapKey, on ? "on" : "off");
-    }
-
-    /// <summary>Updates camera shader effects and persists the choice in this browser.</summary>
-    public Task SetEffectsAsync(CameraEffects effects)
-    {
-        Effects = effects;
-        return Store(FxKey, effects.Serialize());
     }
 
     /// <summary>Applies a built-in <see cref="ObservationPreset"/> and remembers every switch in this browser.</summary>

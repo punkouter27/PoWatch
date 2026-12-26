@@ -52,6 +52,7 @@
     private string? _message;
     private ElementReference _roomCanvas;
     private ElementReference _gardenCanvas;
+    private DotNetObjectReference<DayWorld>? _self;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -93,12 +94,22 @@
         return _message is null;
     }
 
+    [JSInvokable]
+    public void OnDioramaMinute(int minute, bool playing)
+    {
+        if (_minute == minute && _playing == playing) return;
+        _minute = minute;
+        _playing = playing;
+        StateHasChanged();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_mountRoom && _room)
         {
             _mountRoom = false;
-            await JS.TryInvokeVoidAsync("powatchDiorama.mount", _roomCanvas, RoomJson(_replay!));
+            _self ??= DotNetObjectReference.Create(this);
+            await JS.TryInvokeVoidAsync("powatchDiorama.mount", _roomCanvas, RoomJson(_replay!), _self);
         }
         if (_mountGarden && _garden)
         {
@@ -163,5 +174,9 @@
         if (_garden) await JS.TryInvokeVoidAsync("powatchTerrarium.release", _gardenCanvas);
     }
 
-    public async ValueTask DisposeAsync() => await ReleaseAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await ReleaseAsync();
+        _self?.Dispose();
+    }
 }

@@ -1,15 +1,29 @@
 @page "/people"
 @inject PoWatchApiClient Api
+@inject DialogService Dialogs
 
 <PageTitle>People · PoWatch</PageTitle>
 <h1 class="visually-hidden">People</h1>
 
 <div class="people-stack">
-<TerminalPanel Title="People" Class="people-page" Test="people-page">
+<div class="people-filter-bar">
+    <RadzenSelectBar TValue="string" @bind-Value="_view" Size="ButtonSize.Small" aria-label="Show people lists" data-test="people-view-filter">
+        <Items>
+            <RadzenSelectBarItem Text="All" Value="@("all")" />
+            <RadzenSelectBarItem Text="Face profiles" Value="@("faces")" />
+            <RadzenSelectBarItem Text="Visitors &amp; pets" Value="@("regulars")" />
+        </Items>
+    </RadzenSelectBar>
+    <span class="term-stat-hint">Face profiles match people by face; Visitors &amp; pets track recurring people and animals by appearance.</span>
+</div>
+
+@if (_view is "all" or "faces")
+{
+<TerminalPanel Title="Face profiles" Class="people-page" Test="people-page">
     <Aside>@(_loadError is not null ? "UNAVAILABLE" : $"{_people.Count} IDENTIFIED")</Aside>
     <ChildContent>
         <p class="term-stat-hint">
-            Unique people detected by the camera start as <b>Person #1</b>, <b>Person #2</b>, etc.
+            Unique people matched by face start as <b>Person #1</b>, <b>Person #2</b>, etc.
             Give anyone a real name below and PoWatch will use it on the Camera, Faces panel, and future sessions.
             If the camera saw the same person twice, type a name that's already used (or click <b>Same as</b>) to merge them into one.
         </p>
@@ -17,6 +31,10 @@
         @if (!string.IsNullOrEmpty(_notice))
         {
             <p class="people-notice" role="status" data-test="people-notice">@_notice</p>
+        }
+        @if (!string.IsNullOrEmpty(_actionError))
+        {
+            <p class="live-error" role="alert" data-test="people-action-error">@_actionError</p>
         }
 
         @if (!_loaded)
@@ -139,12 +157,8 @@
                         </div>
 
                         <FactRow Facts="@([
-                            new("Beauty", person.Stats.BeautyMean is { } bm ? $"{bm:0}" : null, person.Stats.BeautyLow is { } bl && person.Stats.BeautyHigh is { } bh ? $"Range {bl:0}–{bh:0}" : null),
                             new("Age", person.Stats.AgeMean is { } am ? $"{am:0} yrs" : person.Stats.AgeBand),
                             new("Mood", person.Stats.MoodMean is { } md ? $"{md:0}" : null, person.Stats.Emotion is { } em ? $"Most often {em}" : null),
-                            new("Symmetry", person.Stats.SymmetryMean is { } sy ? $"{sy:P0}" : null),
-                            new("Proportions", person.Stats.ProportionsMean is { } pr ? $"{pr:P0}" : null, "Mean of φ, thirds and fifths fit"),
-                            new("Shape", person.Stats.FaceShape),
                             new("Focus", person.Stats.AttentionShare is { } att ? $"{att:P0}" : null),
                             new("Smile", person.Stats.SmileMean is { } sm ? $"{sm:0}" : null),
                             new("Blinks/m", person.Stats.BlinkRateMean is { } br ? $"{br:0}" : null),
@@ -176,15 +190,21 @@
         }
     </ChildContent>
 </TerminalPanel>
+}
 
+@if (_view is "all" or "regulars")
+{
 <KnownRegulars />
+}
 </div>
 
 @code {
     private bool _loaded;
     private string? _loadError;
+    private string? _actionError;
     private bool _busy;
     private string? _notice;
+    private string _view = "all";
     private List<PersonProfileDto> _people = [];
     private IReadOnlyList<PersonMergeSuggestionDto> _suggestions = [];
     private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
@@ -211,6 +231,7 @@
     {
         _busy = true;
         _notice = null;
+        _actionError = null;
         try
         {
             var draft = GetDraft(person).Trim();
@@ -226,6 +247,10 @@
                 _drafts[person.Id] = updated.CustomName ?? string.Empty;
                 _notice = $"Saved {updated.DisplayName}.";
                 await LoadAsync();
+            }
+            else
+            {
+                _actionError = $"Could not save the name for {person.DisplayName}. Please try again.";
             }
         }
         finally { _busy = false; }
@@ -247,6 +272,7 @@
     {
         _busy = true;
         _notice = null;
+        _actionError = null;
         try { await MergeCoreAsync(sourceId, targetId); }
         finally { _busy = false; }
     }
@@ -261,18 +287,33 @@
             _notice = $"Merged into {merged.DisplayName}.";
             await LoadAsync();
         }
+        else
+        {
+            _actionError = "Could not merge those profiles. Please try again.";
+        }
     }
 
     private async Task DeleteAsync(PersonProfileDto person)
     {
+        var sure = await Dialogs.Confirm(
+            $"Delete {person.DisplayName}? Their saved name and history will be removed.",
+            "Delete person?",
+            new ConfirmOptions { OkButtonText = "Delete", CancelButtonText = "Keep" });
+        if (sure != true) return;
+
         _busy = true;
         _notice = null;
+        _actionError = null;
         try
         {
             if (await Api.DeletePersonAsync(person.Id))
             {
                 _notice = $"Deleted {person.DisplayName}.";
                 await LoadAsync();
+            }
+            else
+            {
+                _actionError = $"Could not delete {person.DisplayName}. Please try again.";
             }
         }
         finally { _busy = false; }

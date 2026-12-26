@@ -118,6 +118,8 @@ public sealed partial class FaceReadings
         public IReadOnlyList<double>? LastDepths => _lastDepths;
         public double LastQuality { get; private set; } = 1.0;
         public string? QualityLabel { get; private set; }
+        public double? CenterX { get; set; }
+        public double? CenterY { get; set; }
         public string? DistanceBand { get; private set; }
         public string? FaceShape { get; private set; }
         public double? HeadTiltDeg { get; private set; }

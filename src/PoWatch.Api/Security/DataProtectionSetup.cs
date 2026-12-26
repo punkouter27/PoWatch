@@ -53,9 +53,10 @@ public static class DataProtectionSetup
         }
         else
         {
-            // Local/dev/test (or storage intentionally skipped): a stable on-disk keyring — survives
-            // restarts on a single box and needs no external dependency for cookie encryption to work.
-            var keysDir = Path.Combine(builder.Environment.ContentRootPath, ".dataprotection-keys");
+            // Local/dev/test (or storage intentionally skipped): a stable on-disk keyring outside src/ —
+            // survives restarts on a single box and needs no external dependency for cookie encryption to work.
+            var localRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var keysDir = Path.Combine(string.IsNullOrWhiteSpace(localRoot) ? Path.GetTempPath() : localRoot, "PoWatch", "dataprotection-keys");
             Directory.CreateDirectory(keysDir);
             dp.PersistKeysToFileSystem(new DirectoryInfo(keysDir));
         }

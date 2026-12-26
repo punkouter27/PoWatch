@@ -1,7 +1,10 @@
-@* Tile 6 ("People & objects"): tracked now, dwell summary, recent comings/goings, changes, and object census.
-   (Posture/sit-break moved to LiveDesk; known regulars moved to LiveRegulars.) *@
+@* Tile 5 ("People & regulars"): tracked now, dwell summary, recent comings/goings, changes,
+   object census, and known recurring visitors with click-to-highlight & context menu. *@
 @using PoWatch.Shared.Services
+@implements IDisposable
 @inject SensingSession Sensing
+@inject ContextMenuService Menu
+@inject NavigationManager Navigation
 
 @{ var census = CensusRows(); }
 <TerminalPanel Title="@LivePanels.Title("inframe")" Class="cell-inframe" Test="live-tracks" Flush="true">
@@ -84,6 +87,51 @@
                 }
             </div>
         }
+        @{ var ordered = OrderedRegulars(); }
+        <div class="sub-card" data-test="live-regulars">
+            <p class="panel-subhead">REGULARS · @(ordered.Count == 0 ? "NONE YET" : $"{ordered.Count} KNOWN")</p>
+            @if (ordered.Count == 0)
+            {
+                <p class="term-empty" data-test="regulars-list-empty">
+                    Nobody known yet. Manage names on <a class="term-link" href="people">People →</a>
+                </p>
+            }
+            else
+            {
+                <RadzenDataList TItem="RegularDto" Data="@ordered" WrapItems="false" class="live-who regulars-list" aria-label="Regulars seen this session" data-test="regulars-list">
+                    <Template Context="r">
+                        @{
+                            var here = Here(r.Id);
+                            var selected = SelectedRegularId == r.Id;
+                            var swatch = L.RegularColor(r.Id);
+                            var sessionSec = L.RegularSessionSeconds(r.Id);
+                        }
+                        <div class="regular-row @(selected ? "is-selected" : null)" @oncontextmenu="e => OpenMenu(e, r)" @oncontextmenu:preventDefault="true">
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain regular-pick"
+                                          Click="() => OnSelectRegular.InvokeAsync(r)"
+                                          title="Click to highlight on Camera and filter Narration; right-click for more">
+                                <span class="regular-id">
+                                    @if (swatch is not null)
+                                    {
+                                        <i class="regular-swatch" style="background: @swatch" aria-hidden="true"></i>
+                                    }
+                                    @if (here)
+                                    {
+                                        <span class="regular-live-dot" aria-hidden="true"></span>
+                                    }
+                                    <b>@r.DisplayName</b>
+                                </span>
+                                <span class="regular-meta" title="@StatusNote(r, here, sessionSec)">
+                                    <span>@StatusNote(r, here, sessionSec)</span>
+                                </span>
+                            </RadzenButton>
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain regular-more" Click="e => OpenMenu(e, r)"
+                                          title="@($"More for {r.DisplayName}")" aria-label="@($"More for {r.DisplayName}")" data-test="regular-more">⋯</RadzenButton>
+                        </div>
+                    </Template>
+                </RadzenDataList>
+            }
+        </div>
         @if (Sensing.IsRunning && Sparks() is { Count: > 0 } sparks)
         {
             <div class="live-class-sparks" data-test="class-sparks" aria-label="Each thing over this session">
@@ -102,11 +150,82 @@
 @code {
     [Parameter] public ObjectStatsDto? Objects { get; set; }
     [Parameter] public PresenceStatsDto? Presence { get; set; }
+    [Parameter] public string? SelectedRegularId { get; set; }
+    [Parameter] public EventCallback<RegularDto?> OnSelectRegular { get; set; }
 
     private ObjectStatsDto? _indexed;
     private Dictionary<string, ClassStatDto> _knownClasses = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _lastRender;
+    private bool _wasRunning;
+    private int _lastRegularCount;
 
     private LiveSensingState L => Sensing.Live;
+
+    protected override void OnInitialized()
+    {
+        _wasRunning = Sensing.IsRunning;
+        _lastRegularCount = L.Regulars.Count;
+        Sensing.Changed += OnSensingChanged;
+    }
+
+    private void OnSensingChanged()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var runningChanged = Sensing.IsRunning != _wasRunning;
+        var countChanged = L.Regulars.Count != _lastRegularCount;
+        if (!runningChanged && !countChanged && now - _lastRender < TimeSpan.FromSeconds(1))
+            return;
+
+        _wasRunning = Sensing.IsRunning;
+        _lastRegularCount = L.Regulars.Count;
+        _lastRender = now;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Sensing.Changed -= OnSensingChanged;
+
+    private void OpenMenu(MouseEventArgs e, RegularDto regular) =>
+        Menu.Open(e,
+            [
+                new ContextMenuItem { Text = SelectedRegularId == regular.Id ? "Stop highlighting" : "Highlight on camera and show their lines", Value = "highlight" },
+                new ContextMenuItem { Text = "Open People (name, merge, delete)", Value = "people" },
+            ],
+            async args =>
+            {
+                Menu.Close();
+                switch (args.Value as string)
+                {
+                    case "highlight":
+                        await OnSelectRegular.InvokeAsync(regular);
+                        break;
+                    case "people":
+                        Navigation.NavigateTo("people");
+                        break;
+                }
+            });
+
+    private List<RegularDto> OrderedRegulars() =>
+        L.Regulars
+            .OrderByDescending(r => Here(r.Id))
+            .ThenByDescending(r => L.RegularLastSeen(r.Id) ?? r.LastSeenUtc)
+            .ToList();
+
+    private bool Here(string regularId) =>
+        L.Tracks.Any(t => L.RegularFor(t.TrackId)?.Id == regularId);
+
+    private string StatusNote(RegularDto regular, bool here, double sessionSeconds)
+    {
+        if (here)
+        {
+            var track = L.Tracks.FirstOrDefault(t => L.RegularFor(t.TrackId)?.Id == regular.Id);
+            var stay = track is not null ? DisplayText.Duration((DateTimeOffset.UtcNow - track.FirstSeenUtc).TotalSeconds) : null;
+            return stay is not null ? $"HERE NOW · {stay}" : "HERE NOW";
+        }
+        var last = L.RegularLastSeen(regular.Id) ?? regular.LastSeenUtc;
+        var ago = Math.Max(0, (DateTimeOffset.UtcNow - last).TotalSeconds);
+        var agoText = ago < 10 ? "just left" : $"last seen {DisplayText.Duration(ago)} ago";
+        return sessionSeconds >= 1 ? $"{agoText} · {DisplayText.Duration(sessionSeconds)} this session" : agoText;
+    }
 
     private List<TimelineEntry> Comings() =>
         [.. L.Narration.Reverse().Where(e => e.Kind is "enter" or "exit").Take(4)];

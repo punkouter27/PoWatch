@@ -238,7 +238,6 @@ public sealed partial class SensingSession
         Live.RecordSceneGraph(Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
             id => Live.RegularFor(id)?.DisplayName));
         foreach (var entered in frame.Entered) Announce(entered);
-        CallWhenMoving(atUtc, frame);
         Consider(_highlights.OnDetections(frame), atUtc);
         NudgeIfSittingLong(atUtc, frame);
         RecogniseStableTracks(frame);
@@ -255,7 +254,7 @@ public sealed partial class SensingSession
     }
 
     /// <summary>
-    /// A soft blip (or a synthesised animal call) from the side of the frame a person or animal entered on, plus
+    /// A soft blip from the side of the frame a person or animal entered on, plus
     /// an alert for any watch rule the arrival matches, people, animals or things.
     /// </summary>
     private void Announce(TrackEntered track)
@@ -265,7 +264,7 @@ public sealed partial class SensingSession
         {
             var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
             var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
-            Cue(IsAnimal(track.Label) ? $"animal:{track.Label.ToLowerInvariant()}" : "enter", pan, depth: 0, energy: energy);
+            Cue("enter", pan, depth: 0, energy: energy);
         }
 
         var now = time.GetLocalNow();
@@ -281,33 +280,6 @@ public sealed partial class SensingSession
             // The hub relays it to every open tab of this user, this one included (the tray lists it).
             _ = api.RaiseAlertAsync(text);
         }
-    }
-
-    private static bool IsAnimal(string label) =>
-        CentroidTracker.IsPresence(label) && !string.Equals(label, "person", StringComparison.OrdinalIgnoreCase);
-
-    private readonly Dictionary<string, (double X, double Y, DateTimeOffset At)> _calledFrom = [];
-
-    /// <summary>A pet that has moved well away from where it last called speaks again: left or right by where it is, further by how small it looks.</summary>
-    private void CallWhenMoving(DateTimeOffset atUtc, TrackerFrame frame)
-    {
-        foreach (var track in frame.Active.Where(t => IsAnimal(t.Label)))
-        {
-            var (x, y) = (track.Box.CentreX, track.Box.CentreY);
-            if (!_calledFrom.TryGetValue(track.TrackId, out var last))
-            {
-                _calledFrom[track.TrackId] = (x, y, atUtc);
-                continue;
-            }
-
-            var moved = Math.Sqrt(((x - last.X) * (x - last.X)) + ((y - last.Y) * (y - last.Y)));
-            if (moved < 0.15 || atUtc - last.At < TimeSpan.FromSeconds(12)) continue;
-            _calledFrom[track.TrackId] = (x, y, atUtc);
-            Cue($"animal:{track.Label.ToLowerInvariant()}", pan: (x * 2) - 1,
-                depth: Math.Clamp(1 - ((track.Box.Y1 - track.Box.Y0) * 2), 0, 1), energy: Math.Clamp(moved * 3, 0.3, 1));
-        }
-
-        foreach (var exit in frame.Exited) _calledFrom.Remove(exit.TrackId);
     }
 
     /// <summary>Says once, and again after each further stretch, that someone has sat for <see cref="SitNudgeMinutes"/> minutes without a break.</summary>
@@ -342,7 +314,7 @@ public sealed partial class SensingSession
     private void Consider(Highlight? highlight, DateTimeOffset atUtc)
     {
         if (highlight is null) return;
-        if (_scene is not null || _capturing || _video is null || Effects.CoversPicture)
+        if (_scene is not null || _capturing || _video is null)
         {
             AddMoment(highlight, atUtc, imagePath: null);
             return;
@@ -414,9 +386,6 @@ public sealed partial class SensingSession
         if (sound.Sound is { } label)
         {
             AddSound(now, label, 0.8);
-            // In synthetic demo mode (no live mic), synthesize the matching procedural animal cue.
-            if (CentroidTracker.IsPresence(label) && !string.Equals(label, "person", StringComparison.OrdinalIgnoreCase))
-                Cue($"animal:{label.ToLowerInvariant()}", pan: 0.35, depth: 0.25, energy: Math.Clamp(sound.Level, 0.3, 1.0));
         }
         if (_demoStep++ % 4 == 0) AddDetections(now, frame.Detections);
         if (frame.Caption is { } caption)
@@ -467,6 +436,10 @@ public sealed partial class SensingSession
 
         Live.DetectorModel = info.ModelId;
         Live.DetectorDevice = info.Dtype is null ? info.Device : $"{info.Device} · {info.Dtype}";
+        Live.DetectorFallbackReason = info.Reason;
+        Live.DetectorFallbackDetails = info.Rejected is { Length: > 0 } rejected
+            ? string.Join(" · ", rejected)
+            : info.GpuInfo;
         s_detecting = this;
         await js.TryInvokeVoidAsync("powatchDetector.start", video, _self, 1000, CentroidTracker.LowScore, ReadPosture);
         Notify();

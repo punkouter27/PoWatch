@@ -495,10 +495,7 @@ void main() { fragColor = texelFetch(uScene, ivec2(gl_FragCoord.xy), 0); }`;
             uPointRange: new Float32Array([2.4, 0, 0]), uRim: 0.12,
         });
         state.meshes.solid.draw();
-        if (state.meshes.glow) {
-            state.lit.set({ uEmissive: [1.0, 0.75, 0.25] });
-            state.meshes.glow.draw();
-        }
+        // Fireflies are drawn live via animated state.points below; the static glow mesh is kept for exportGlb().
         const flies = state.grown.fireflies;
         if (flies.length) {
             const positions = new Float32Array(120), sizes = new Float32Array(40), colors = new Float32Array(160);

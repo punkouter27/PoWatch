@@ -1,6 +1,7 @@
 /* ── People naming & profile management page (/people) ── */
 
 .people-stack { display: grid; gap: 12px; min-width: 0; }
+.people-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .people-notice { margin: 8px 0; padding: 6px 10px; border-radius: var(--term-radius); border: 1px solid var(--term-green); background: color-mix(in srgb, var(--term-green) 14%, transparent); font: 12px var(--term-mono); color: var(--term-text); }
 .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; margin-top: 12px; }
 .person-card { display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel-2); min-width: 0; }
@@ -126,7 +127,7 @@
 .export-menu > summary { display: inline-flex; align-items: center; list-style: none; cursor: pointer; }
 .export-menu > summary::-webkit-details-marker { display: none; }
 .export-menu[open] > summary { border-color: var(--term-accent); }
-.export-menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 280px; padding: 4px; background: var(--term-panel); border: 1px solid var(--term-line); border-radius: var(--term-radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
+.export-menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: min(280px, calc(100vw - 24px)); max-width: calc(100vw - 16px); padding: 4px; background: var(--term-panel); border: 1px solid var(--term-line); border-radius: var(--term-radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
 /* A <button> item does not stretch like an <a> one, so its arrow sat by its label (Settings, Sign out) while
    a link's (System status) sat at the edge. Full width puts every arrow in one column. */
 .export-menu-items > .term-menu-item { width: 100%; box-sizing: border-box; }
@@ -148,7 +149,7 @@
 
 /* The header is frosted glass. The blur sits on a layer behind its contents, not on the header itself:
    backdrop-filter there would trap the phone tab bar (fixed) and unfrost the drawers hanging from it. */
-.term-header { z-index: 40; background: color-mix(in srgb, var(--term-surface) 66%, transparent); }
+.term-header { z-index: var(--po-z-header); background: color-mix(in srgb, var(--term-surface) 66%, transparent); }
 .term-header::before {
     content: '';
     position: absolute;

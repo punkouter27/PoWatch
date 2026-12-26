@@ -160,7 +160,7 @@ main:focus { outline: none; }
 .po-error-panel { padding: 16px; }
 
 /* Radzen popups and inputs (the theme variables above cover the rest). */
-/* Dropdowns and text boxes keep the compact terminal size the native controls had: the page's own
+/* Dropdowns and text boxes keep the compact terminal size the native controls had. */
 .rz-dropdown { display: inline-flex; flex-direction: row; align-items: center; height: auto; box-sizing: border-box; }
 .rz-dropdown .rz-dropdown-label { flex: 1 1 auto; min-width: 0; padding: 0 4px 0 0; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rz-dropdown .rz-dropdown-trigger { position: static; height: auto; }
@@ -683,6 +683,9 @@ a.term-button { display: inline-flex; align-items: center; text-decoration: none
 }
 
 @media (max-width: 899.98px) {
+    .term-header { gap: 4px; padding: 0 8px; }
+    .term-header .term-status { display: none; }
+    .term-header .po-header__email { max-width: 10ch; }
 }
 
 @media (max-width: 719.98px) {
@@ -846,6 +849,10 @@ details > :not(summary) { animation: fx-pop 160ms var(--spring-soft); }
     opacity: 1;
     transform: translate3d(0, 0, 0);
     transition: opacity 180ms ease-out, transform 240ms var(--spring-soft), display 240ms allow-discrete;
+}
+@media (max-width: 719.98px) {
+    .term-drawer { width: 100vw; }
+    .term-drawer-body { padding-bottom: calc(10px + var(--term-bottom-bar)); }
 }
 .term-drawer[hidden] { display: none; opacity: 0; transform: translate3d(28px, 0, 0); pointer-events: none; }
 @starting-style {

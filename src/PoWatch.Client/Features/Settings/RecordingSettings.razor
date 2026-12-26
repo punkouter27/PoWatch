@@ -38,9 +38,6 @@
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="CycleSoundAsync" data-test="sound-toggle">
                 <span>Sound cues <i>off · low · mid · high</i></span><b>@_sound.ToUpperInvariant()</b>
             </RadzenButton>
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_animals ? "true" : "false")" Click="ToggleAnimalsAsync" data-test="animal-voices">
-                <span>Animal voices <i>synthesised calls when pets or wildlife move</i></span><b>@(_animals ? "ON" : "OFF")</b>
-            </RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch"
                           aria-checked="@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "true" : "false")"
                           Disabled="@(!Sensing.ReadPosture)"
@@ -65,14 +62,12 @@
 
 @code {
     private string _sound = "low";
-    private bool _animals = true;
     private string _camera = string.Empty;
     private (string Id, string Label)[] _cameras = [];
 
     protected override async Task OnInitializedAsync()
     {
         _sound = await JS.TryInvokeAsync<string>("powatchCues.level") ?? _sound;
-        _animals = await JS.TryInvokeAsync<bool?>("powatchCues.animals") ?? true;
         _camera = await JS.TryInvokeAsync<string>("powatchCamera.selected") ?? string.Empty;
         _cameras = Parse(await JS.TryInvokeAsync<string>("powatchCamera.list"));
     }
@@ -98,6 +93,4 @@
     private string ActivePresetLabel => ObservationPresets.Find(Sensing.ActivePreset)?.Name.ToUpperInvariant() ?? "CUSTOM";
 
     private async Task CycleSoundAsync() => _sound = await JS.TryInvokeAsync<string>("powatchCues.cycle") ?? _sound;
-
-    private async Task ToggleAnimalsAsync() => _animals = await JS.TryInvokeAsync<bool?>("powatchCues.animals", !_animals) ?? _animals;
 }

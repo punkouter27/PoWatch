@@ -52,6 +52,7 @@
             case LivePanels.Camera:
                 <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
                             OpticalFocus="@_opticalFocus" OnToggleOpticalFocus="ToggleOpticalFocusAsync"
+                            Starting="@_starting" OnStartCamera="() => StartAsync(demo: false)"
                             SelectedRegularId="@_selectedRegularId" @bind-PrivacyBlur="_privacyBlur" />
                 break;
             case "pulse":
@@ -68,20 +69,14 @@
             case "metrics":
                 <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
                 break;
-            case "activity":
-                <LiveActivity Patterns="@_patterns" Presence="@_presence" />
-                break;
             case "faces":
                 <LiveFaces Presence="@_presence" />
                 break;
             case "inframe":
-                <InFrame Objects="@_objects" Presence="@_presence" />
+                <InFrame Objects="@_objects" Presence="@_presence" SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
                 break;
             case "space":
                 <LiveSpace Space="@_space" />
-                break;
-            case "regulars":
-                <LiveRegulars SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
                 break;
         }
     };

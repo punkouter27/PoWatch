@@ -50,6 +50,8 @@ public sealed partial class SensingSession
     private readonly Dictionary<int, string> _thumbBySlot = [];
     private readonly List<BehavioralTelemetryPoint> _behavioralHistory = [];
     private double _lastBehavioralSampleSec = double.NegativeInfinity;
+    private DateTimeOffset _lastPulseVisualsPush;
+    private DateTimeOffset _lastPulseNotify;
     private double? _baselineBlinkRate;
     private int? _lockedPulseSlot;
 
@@ -137,14 +139,58 @@ public sealed partial class SensingSession
     }
 
     /// <summary>
-    /// One face and one person in view are the same person: the person's regular takes the face's name,
-    /// so every panel uses one label. With more people it is not known which face is on which body.
+    /// Pairs each face in view to its closest person track (1-to-1 greedy horizontal matching) so
+    /// 2+ people each get their own regular named accurately instead of falling back to single-person only.
     /// </summary>
     private void LinkFaceToRegular(IReadOnlyList<FaceReadout> faces)
     {
-        if (faces.Count != 1 || _personBySlot.GetValueOrDefault(faces[0].Slot) is not { } person) return;
-        var people = Live.Tracks.Where(t => t.Label == "person").Take(2).ToList();
-        if (people.Count == 1 && Live.RegularFor(people[0].TrackId) is { } regular) Live.NameRegular(regular.Id, person.DisplayName);
+        var people = Live.Tracks.Where(t => t.Label == "person").ToList();
+        if (faces.Count == 0 || people.Count == 0) return;
+
+        if (faces.Count == 1 && people.Count == 1)
+        {
+            if (_personBySlot.GetValueOrDefault(faces[0].Slot) is { } singlePerson
+                && Live.RegularFor(people[0].TrackId) is { } singleRegular)
+            {
+                Live.NameRegular(singleRegular.Id, singlePerson.DisplayName);
+            }
+            return;
+        }
+
+        var candidates = (from face in faces
+                          let person = _personBySlot.GetValueOrDefault(face.Slot)
+                          where person is not null && face.CenterX.HasValue
+                          let fx = face.CenterX.GetValueOrDefault()
+                          from track in people
+                          let dist = Math.Abs(fx - track.Box.CentreX)
+                          let inside = fx >= track.Box.X0 - 0.08 && fx <= track.Box.X1 + 0.08
+                          where inside || dist <= 0.15
+                          orderby inside descending, dist
+                          select (face.Slot, person.DisplayName, track.TrackId)).ToList();
+
+        var usedFaces = new HashSet<int>();
+        var usedTracks = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (slot, name, trackId) in candidates)
+        {
+            if (!usedFaces.Add(slot) || !usedTracks.Add(trackId)) continue;
+            if (Live.RegularFor(trackId) is { } regular) Live.NameRegular(regular.Id, name);
+        }
+    }
+
+    private BodyReadout? MatchBodyForFace(FaceReadout face)
+    {
+        var bodies = Bodies.InView;
+        if (bodies.Count == 0) return null;
+        if (bodies.Count == 1 && _faces.InView.Count == 1) return bodies[0];
+        if (face.CenterX is not { } fx) return null;
+
+        return bodies
+            .Where(b => b.HeadX is not null)
+            .Select(b => (Body: b, Dist: Math.Abs(b.HeadX!.Value - fx)))
+            .Where(x => x.Dist <= 0.25)
+            .OrderBy(x => x.Dist)
+            .Select(x => x.Body)
+            .FirstOrDefault();
     }
 
     /// <summary>
@@ -285,8 +331,17 @@ public sealed partial class SensingSession
 
         var active = ActivePulseFace;
         RecordBehavioralPoint(active);
-        PushFacePulseVisuals(faces, active?.Slot);
-        Notify();
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastPulseVisualsPush >= TimeSpan.FromMilliseconds(100))
+        {
+            _lastPulseVisualsPush = now;
+            PushFacePulseVisuals(faces, active?.Slot);
+        }
+        if (now - _lastPulseNotify >= TimeSpan.FromMilliseconds(150))
+        {
+            _lastPulseNotify = now;
+            Notify();
+        }
     }
 
     private void PushFacePulseVisuals(IReadOnlyList<FaceReadout> faces, int? activeSlot)
@@ -324,7 +379,7 @@ public sealed partial class SensingSession
         var blinksHalted = face.BlinkRatePerMin is { } curBr
             && ((_baselineBlinkRate is { } b && b >= 8 && curBr <= b * 0.45) || curBr < 3);
 
-        var bodyCues = Bodies.InView.Count > 0 ? Bodies.InView[0].Cues : BodyCues.None;
+        var bodyCues = MatchBodyForFace(face)?.Cues ?? BodyCues.None;
         var bodyText = FormatBodyCues(bodyCues);
         var quirk = face.Expressions?.ActiveQuirk;
 
@@ -424,8 +479,9 @@ public sealed partial class SensingSession
 
         var bodies = Bodies.InView;
         var singleBody = bodies.Count == 1;
-        // With one face and one body in view they are the same person, so the body's activity is theirs.
-        var activity = singleBody && _faces.InView.Count == 1 ? bodies[0].Activity.ToString() : null;
+        // Match face to its own body skeleton spatially so 2+ people each get accurate activity attribution.
+        var matchedBody = MatchBodyForFace(face);
+        var activity = matchedBody?.Activity.ToString();
         var request = new ObservePersonRequestDto
         {
             SessionId = session.Id,

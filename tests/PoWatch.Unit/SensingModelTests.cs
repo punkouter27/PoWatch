@@ -105,6 +105,35 @@ public sealed class SensingModelTests
         Assert.Contains(later.Detections, detection => detection.Label == "cat");
         Assert.DoesNotContain(afterCatLeaves.Detections, detection => detection.Label == "cat");
         Assert.Contains(afterCatLeaves.Detections, detection => detection.Label == "cup");
+
+        // Same seed produces deterministic detections.
+        var replay = new SyntheticScene();
+        var replayStart = replay.Next(Now);
+        Assert.Equal(start.Detections.Count, replayStart.Detections.Count);
+
+        // Two-person co-presence maintains non-overlapping separation, and dog avoids clipping the cat.
+        var twoPeople = scene.Next(Now.AddSeconds(8), withCaption: true);
+        var people = twoPeople.Detections.Where(d => d.Label == "person").ToList();
+        Assert.Equal(2, people.Count);
+        Assert.True(Math.Abs(people[0].CentreX - people[1].CentreX) >= 0.16, "Two synthetic people must stay separated.");
+        Assert.Equal("Two people cross paths in the room.", twoPeople.Caption);
+
+        var catAndDog = scene.Next(Now.AddSeconds(5));
+        var cat = catAndDog.Detections.FirstOrDefault(d => d.Label == "cat");
+        var dog = catAndDog.Detections.FirstOrDefault(d => d.Label == "dog");
+        if (cat is not null && dog is not null)
+        {
+            var overlaps = cat.X0 < dog.X1 && dog.X0 < cat.X1 && cat.Y0 < dog.Y1 && dog.Y0 < cat.Y1;
+            Assert.False(overlaps, "Dog should steer around the napping cat.");
+        }
+
+        // Edge-triggered audio delivers speech once per crossing even when ticks arrive past the 250 ms mark.
+        var audioScene = new SyntheticScene();
+        audioScene.Hear(Now);
+        var lateSpeech = audioScene.Hear(Now.AddSeconds(9.5));
+        var duplicate = audioScene.Hear(Now.AddSeconds(10.0));
+        Assert.NotNull(lateSpeech.Speech);
+        Assert.Null(duplicate.Speech);
     }
 
     [Fact]

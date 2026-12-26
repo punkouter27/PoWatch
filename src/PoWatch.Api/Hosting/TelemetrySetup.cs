@@ -33,9 +33,10 @@ public static class TelemetrySetup
 
         if (ctx.HostingEnvironment.IsDevelopment())
         {
+            var logPath = Path.Combine(Path.GetTempPath(), "PoWatch", "logs", "powatch-.log");
             cfg.WriteTo.File(
                 formatProvider: CultureInfo.InvariantCulture,
-                path: "logs/powatch-.log",
+                path: logPath,
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 30,
                 outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss} {Level:u3}] [{UserId}] [{SessionId}] {SourceContext}: {Message:lj}{NewLine}{Exception}");

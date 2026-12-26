@@ -49,7 +49,7 @@
     }
 
     /** `startAt` (Unix ms, optional) opens the replay on that minute — a caption search result. */
-    function mount(root, json, day, startAt) {
+    function mount(root, json, day, startAt, dotnetRef) {
         unmount(root);
         // Taken whether or not this mount goes ahead, so a day that never mounts does not stay staged.
         const stagedGrids = staged.get(day);
@@ -73,7 +73,7 @@
 
         const isInput = scrub.tagName === 'INPUT';
         const maxMinute = Math.max(0, Math.round((to - from) / 60000) - 1);
-        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, seekMinute: null, line: null, heat, trackW: 0, trackH: 0, marks: [], pick: null };
+        const state = { at: startAt >= from && startAt < to ? startAt : minutes.length ? minutes[0].at : from, timer: 0, frames: [], frameUrl: null, colors: null, observer: null, theme: null, detach: null, seekMinute: null, line: null, heat, trackW: 0, trackH: 0, marks: [], pick: null, dotnetRef: dotnetRef ?? null, lastReportedMinute: -1 };
         mounted.set(root, state);
 
         if (isInput) {
@@ -236,8 +236,17 @@
 
         function seek(at, fromSlider) {
             const previous = state.at;
-            state.at = Math.min(Math.max(at, from), to - 60000);
-            if (!fromSlider) syncScrub(Math.round((state.at - from) / 60000));
+            state.at = Math.min(Math.max(at, from), Math.max(from, to - 60000));
+            const minuteIndex = Math.round((state.at - from) / 60000);
+            if (!fromSlider) {
+                syncScrub(minuteIndex);
+                if (minuteIndex !== state.lastReportedMinute) {
+                    state.lastReportedMinute = minuteIndex;
+                    state.dotnetRef?.invokeMethodAsync('OnReplayMinute', minuteIndex).catch(() => { });
+                }
+            } else {
+                state.lastReportedMinute = minuteIndex;
+            }
             render();
             if (state.at !== previous && !state.timer) {
                 const moment = moments.find(e => e.at >= state.at && e.at < state.at + 60000);

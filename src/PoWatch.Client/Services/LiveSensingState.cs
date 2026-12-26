@@ -22,6 +22,8 @@ public sealed class LiveSensingState
     public double DetectorLatencyMs { get; set; }
     public string? DetectorModel { get; set; }
     public string? DetectorDevice { get; set; }
+    public string? DetectorFallbackReason { get; set; }
+    public string? DetectorFallbackDetails { get; set; }
 
     public int PeopleNow { get; private set; }
     public int AnimalsNow { get; private set; }
