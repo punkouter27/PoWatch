@@ -94,7 +94,8 @@ else
                                 {
                                     <section class="analysis-block" data-test="analysis-space">
                                         <h3>Space &amp; movement</h3>
-                                        <HeatGrid Values="@(space.PresenceHeat.Count > 0 ? space.PresenceHeat : space.MotionHeat)" Label="Session activity heat map" />
+                                        <HeatGrid Values="@(space.PresenceHeat.Count > 0 ? space.PresenceHeat : space.MotionHeat)"
+                                                  Label="@(space.PresenceHeat.Count > 0 ? "Where people and animals were centred (brightest cell is Favourite)" : "Session motion heat map (brightest cell is Hot spot)")" />
                                         <FactRow Facts="@([
                                             new("Hot spot", space.HottestCell >= 0 ? ColorNamer.ZoneName(space.HottestCell) : "—"),
                                             new("Favourite", space.FavouriteSpotCell >= 0 ? ColorNamer.ZoneName(space.FavouriteSpotCell) : "—"),
@@ -144,7 +145,14 @@ else
                                             new("Mood", Mean(faces.Mood, "0"), faces.EmotionShares.Count > 0 ? $"Mostly {faces.EmotionShares.MaxBy(e => e.Value).Key}" : null),
                                             new("Smile", Mean(faces.Smile, "0"), Range(faces.Smile, "0")),
                                             new("Blinks", Mean(faces.BlinkRate, "0", "/min"), Range(faces.BlinkRate, "0")),
+                                            new("Gaze", faces.DominantGazeTarget),
+                                            new("Focus streak", faces.LongestFocusStreakSec is >= 1 ? DisplayText.Duration(faces.LongestFocusStreakSec.Value) : null),
+                                            new("Mutual gaze", faces.MutualGazeShare is > 0 ? faces.MutualGazeShare.Value.ToString("P0", CultureInfo.InvariantCulture) : null),
                                         ])" />
+                                        @if (faces.TopActionUnits.Count > 0)
+                                        {
+                                            <p class="term-stat-hint">FACS AUs: @string.Join(" · ", faces.TopActionUnits.Take(5))@(faces.ExpressionTransitions > 0 ? $" · {faces.ExpressionTransitions} transitions" : null)</p>
+                                        }
                                         @if (faces.Mood?.History is { Count: > 1 } moodLine)
                                         {
                                             <Sparkline Values="@moodLine" Max="100" Average="@faces.Mood.Mean" Cyan="true" Label="Mean mood over the session" />
@@ -161,11 +169,53 @@ else
                                             new("Energy", bodies.MeanEnergy is { } me ? me.ToString("P0", CultureInfo.InvariantCulture) : null),
                                             new("Open", bodies.ObservedSeconds >= 1 ? (bodies.OpenSeconds / bodies.ObservedSeconds).ToString("P0", CultureInfo.InvariantCulture) : null),
                                             new("Arm L/R", bodies.ArmBalance is { } ab ? $"{ab * 100:0}/{(1 - ab) * 100:0}" : null),
+                                            new("Neck angle", bodies.MeanNeckAngleDeg is { } na ? $"{na:0}°" : null),
+                                            new("Trunk lean", bodies.MeanTrunkAngleDeg is { } ta ? $"{ta:0}°" : null),
+                                            new("Fidget", bodies.MeanFidgetIndex is { } fi ? $"{fi:0}" : null),
+                                            new("Spacing", bodies.InterpersonalDistanceMeters is { } d ? $"{d:0.0} m" : null),
                                         ])" />
                                         @if (bodies.ActivitySeconds.Count > 0)
                                         {
                                             <ShareBar Label="Body activity breakdown"
                                                       Parts="@([.. bodies.ActivitySeconds.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value).Take(4).Select(kv => new ShareBar.Part(kv.Key.ToLowerInvariant(), kv.Value, Note: DisplayText.Duration(kv.Value)))])" />
+                                        }
+                                    </section>
+                                }
+
+                                @if (_session.Summary?.Scene is { } scene)
+                                {
+                                    <section class="analysis-block" data-test="analysis-scene">
+                                        <h3>Scene, audio &amp; interactions</h3>
+                                        <FactRow Facts="@([
+                                            new("Lighting", scene.MeanColorTempKelvin is { } k ? $"{scene.LightingTone} · {k}K" : scene.LightingTone),
+                                            new("Turns", scene.ConversationTurns > 0 ? $"{scene.ConversationTurns} ({scene.TurnSwitches} sw)" : null),
+                                            new("Speaking rate", scene.MeanWordsPerMin is { } wpm ? $"{wpm:0} wpm" : null),
+                                            new("Pitch", scene.MeanPitchHz is { } hz ? $"{hz:0} Hz" : null),
+                                        ])" />
+                                        @if (scene.InteractionSeconds.Any(kv => kv.Value >= 1))
+                                        {
+                                            <ShareBar Label="Detected activities"
+                                                      Parts="@([.. scene.InteractionSeconds.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value).Take(5).Select(kv => new ShareBar.Part(kv.Key.ToLowerInvariant(), kv.Value, Note: DisplayText.Duration(kv.Value)))])" />
+                                        }
+                                        @if (scene.VisibleTextOcr.Count > 0)
+                                        {
+                                            <p class="term-stat-hint">OCR: @string.Join(" · ", scene.VisibleTextOcr.Take(6))</p>
+                                        }
+                                        @if (scene.SceneRegions.Count > 0)
+                                        {
+                                            <p class="term-stat-hint">Details: @string.Join(", ", scene.SceneRegions.Take(6))</p>
+                                        }
+                                        @if (scene.ConcurrentSounds.Count > 0)
+                                        {
+                                            <p class="term-stat-hint">Sounds: @string.Join(", ", scene.ConcurrentSounds.Take(6))</p>
+                                        }
+                                        @if (scene.SpeakerWordShares.Count > 0)
+                                        {
+                                            <p class="term-stat-hint">Speakers: @string.Join(", ", scene.SpeakerWordShares.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} {kv.Value:0}%"))</p>
+                                        }
+                                        @if (scene.ApparelColors.Count > 0 || scene.SpatialRelations.Count > 0)
+                                        {
+                                            <p class="term-stat-hint">@string.Join(" · ", new[] { scene.ApparelColors.Count > 0 ? $"Apparel: {string.Join(", ", scene.ApparelColors.Take(4))}" : null, scene.SpatialRelations.Count > 0 ? $"Layout: {string.Join("; ", scene.SpatialRelations.Take(3))}" : null }.Where(x => x is not null))</p>
                                         }
                                     </section>
                                 }

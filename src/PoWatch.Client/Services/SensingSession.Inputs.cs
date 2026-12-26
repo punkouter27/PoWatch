@@ -121,8 +121,8 @@ public sealed partial class SensingSession
                 _apparelByTrack[track.TrackId] = ColorNamer.Describe(rgb);
             }
         }
-        Live.SceneGraph = Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
-            id => Live.RegularFor(id)?.DisplayName);
+        Live.RecordSceneGraph(Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
+            id => Live.RegularFor(id)?.DisplayName));
         Notify();
     }
 
@@ -230,9 +230,13 @@ public sealed partial class SensingSession
         }
         var interactionEvents = Interactions.Observe(atUtc, frame, Bodies.InView, Faces, id => Live.RegularFor(id)?.DisplayName);
         Live.ActiveInteractions = Interactions.Active;
-        foreach (var evt in interactionEvents) Live.RecordInteraction(atUtc, evt);
-        Live.SceneGraph = Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
-            id => Live.RegularFor(id)?.DisplayName);
+        foreach (var evt in interactionEvents)
+        {
+            Live.RecordInteraction(atUtc, evt);
+            _batcher.AddCaption(atUtc, evt);
+        }
+        Live.RecordSceneGraph(Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
+            id => Live.RegularFor(id)?.DisplayName));
         foreach (var entered in frame.Entered) Announce(entered);
         CallWhenMoving(atUtc, frame);
         Consider(_highlights.OnDetections(frame), atUtc);
@@ -440,7 +444,8 @@ public sealed partial class SensingSession
             {
                 var at = time.GetUtcNow();
                 AddCaption(at, string.IsNullOrWhiteSpace(result.Caption) ? result.Activity : result.Caption, result.Embedding);
-                Live.RecordSceneExtras(at, result.OcrText, result.SceneRegions);
+                foreach (var ocrLine in Live.RecordSceneExtras(at, result.OcrText, result.SceneRegions))
+                    _batcher.AddCaption(at, ocrLine);
             }
         }
         finally

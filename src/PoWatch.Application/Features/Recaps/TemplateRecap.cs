@@ -298,6 +298,51 @@ public static partial class TemplateRecap
         }
         if (facts.DaySummary?.Bodies is { PostureScore: { } posture })
             highlights.Add($"Posture: {posture:0}% upright.");
+        if (facts.DaySummary?.Scene is { } scene)
+        {
+            var topActs = scene.InteractionSeconds.Where(kv => kv.Value >= 5).OrderByDescending(kv => kv.Value).Take(4)
+                .Select(kv => $"{kv.Key.ToLowerInvariant()} ({ShortDuration(kv.Value)})").ToList();
+            if (topActs.Count > 0) highlights.Add($"Activities: {string.Join(", ", topActs)}.");
+            if (scene.VisibleTextOcr.Count > 0) highlights.Add($"Visible text read: “{string.Join(" · ", scene.VisibleTextOcr.Take(5))}”.");
+            if (scene.SceneRegions.Count > 0) highlights.Add($"Scene details: {string.Join(", ", scene.SceneRegions.Take(5))}.");
+            if (scene.ConversationTurns > 0)
+            {
+                var parts = new List<string> { $"{scene.ConversationTurns} turns ({scene.TurnSwitches} switches)" };
+                if (scene.SpeakerWordShares.Count > 0)
+                    parts.Add(string.Join(", ", scene.SpeakerWordShares.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} {kv.Value:0}%")));
+                if (scene.MeanWordsPerMin is { } wpm) parts.Add($"~{wpm:0} wpm");
+                if (scene.MeanPitchHz is { } hz) parts.Add($"{hz:0} Hz");
+                highlights.Add($"Conversation: {string.Join(" · ", parts)}.");
+            }
+            if (scene.ConcurrentSounds.Count > 0) highlights.Add($"Sounds heard: {string.Join(", ", scene.ConcurrentSounds.Take(5))}.");
+            var envParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(scene.LightingTone) && scene.MeanColorTempKelvin is { } k) envParts.Add($"lighting {scene.LightingTone.ToLowerInvariant()} ({k}K)");
+            if (scene.ApparelColors.Count > 0) envParts.Add($"apparel: {string.Join(", ", scene.ApparelColors.Take(4))}");
+            if (scene.SpatialRelations.Count > 0) envParts.Add($"layout: {string.Join(", ", scene.SpatialRelations.Take(3))}");
+            if (envParts.Count > 0) highlights.Add($"Scene context: {string.Join(" · ", envParts)}.");
+        }
+        if (facts.DaySummary?.Faces is { } faceSum)
+        {
+            var gazeParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(faceSum.DominantGazeTarget))
+            {
+                var share = faceSum.GazeTargetShares.TryGetValue(faceSum.DominantGazeTarget, out var pct) ? $" ({pct:0}%)" : string.Empty;
+                gazeParts.Add($"gaze mostly {faceSum.DominantGazeTarget.ToLowerInvariant()}{share}");
+            }
+            if (faceSum.LongestFocusStreakSec is >= 5) gazeParts.Add($"longest focus {ShortDuration(faceSum.LongestFocusStreakSec.Value)}");
+            if (faceSum.MutualGazeShare is >= 0.01) gazeParts.Add($"mutual gaze {faceSum.MutualGazeShare.Value:P0}");
+            if (faceSum.TopActionUnits.Count > 0) gazeParts.Add($"expressions: {string.Join(", ", faceSum.TopActionUnits.Take(4))}");
+            if (gazeParts.Count > 0) highlights.Add($"Gaze & expressions: {string.Join(" · ", gazeParts)}.");
+        }
+        if (facts.DaySummary?.Bodies is { } bodySum)
+        {
+            var kinParts = new List<string>();
+            if (bodySum.MeanNeckAngleDeg is { } na) kinParts.Add($"{na:0}° neck bend");
+            if (bodySum.MeanTrunkAngleDeg is { } ta) kinParts.Add($"{ta:0}° trunk lean");
+            if (bodySum.MeanFidgetIndex is { } fi) kinParts.Add($"fidget {fi:0}");
+            if (bodySum.InterpersonalDistanceMeters is { } dist) kinParts.Add($"spacing {dist:0.0} m");
+            if (kinParts.Count > 0) highlights.Add($"Kinematics: {string.Join(", ", kinParts)}.");
+        }
         if (facts.Space is { HottestCell: >= 0 } space)
             highlights.Add($"Most active zone: {ColorNamer.ZoneName(space.HottestCell)}.");
 

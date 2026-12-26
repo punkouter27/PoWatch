@@ -101,6 +101,12 @@ public sealed partial class FaceReadings
         private int _noseSneerCount;
 
         public double LatestLipActivity { get; private set; }
+        public double FocusStreakSec => _focusStreakFrames * 0.5;
+        public int GlanceAwayCount => _glanceAwayCount;
+        public int ExpressionTransitions => _exprTransitions;
+        public int ExpressionVelocityCount => _auVelocityCount;
+        public double? LastExpressionVelocity { get; private set; }
+        public IReadOnlyList<string> LatestActiveAus { get; private set; } = [];
 
         public string? Label { get; set; }
         public double? Beauty { get; set; }
@@ -452,6 +458,8 @@ public sealed partial class FaceReadings
             {
                 var diff = 0.0;
                 for (var i = 0; i < auVec.Length; i++) diff += Math.Abs(auVec[i] - _prevAuVector[i]);
+                var vel = (diff / auVec.Length) * 100.0;
+                LastExpressionVelocity = vel;
                 _auVelocitySum += diff / auVec.Length;
                 _auVelocityCount++;
             }
@@ -473,6 +481,7 @@ public sealed partial class FaceReadings
                 ("AU10 Upper lip", mouthUpperUp),
             ];
             var active = aus.Where(x => x.Score >= 0.30).OrderByDescending(x => x.Score).Take(3).Select(x => x.Code).ToList();
+            LatestActiveAus = active;
             _activeAus = active.Count > 0 ? string.Join(", ", active) : null;
             var dominant = active.Count > 0 ? active[0] : "Neutral";
             if (_lastDominantExpr is not null && !string.Equals(_lastDominantExpr, dominant, StringComparison.Ordinal))

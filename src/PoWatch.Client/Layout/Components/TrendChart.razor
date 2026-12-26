@@ -2,35 +2,38 @@
    with optional dashed mean, a reference line (the usual value), a second series, markers and an annotated
    peak. Mini draws no axes and no margins: a strip the height its CSS gives it. Hover shows each minute. *@
 <div class="trend @(Mini ? "trend--mini" : null) @Class" data-test="@Test">
-    <RadzenChart Animate="false" aria-label="@Label"
-                 MarginTop="@(Mini ? 1 : null)" MarginBottom="@(Mini ? 1 : null)" MarginLeft="@(Mini ? 0 : null)" MarginRight="@(Mini ? 0 : null)">
-        @if (Line)
-        {
-            <RadzenLineSeries Data="@_points" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@Title" Smooth="true" StrokeWidth="1.5">
-                @Overlays
-            </RadzenLineSeries>
-        }
-        else
-        {
-            <RadzenAreaSeries Data="@_points" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@Title" Smooth="true" StrokeWidth="1.5">
-                @Overlays
-            </RadzenAreaSeries>
-        }
-        @if (_second.Count > 0)
-        {
-            <RadzenLineSeries Data="@_second" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@SecondTitle" Smooth="true" StrokeWidth="1.5">
-                <RadzenMarkers Visible="@Markers" MarkerType="MarkerType.Circle" Size="4" />
-            </RadzenLineSeries>
-        }
-        <RadzenCategoryAxis Min="@(1 - _slots)" Max="0" Step="@TickStep" Visible="@(!Mini)" Formatter="@MinuteLabel">
-            <RadzenGridLines Visible="false" />
-        </RadzenCategoryAxis>
-        <RadzenValueAxis Min="0" Max="@Max" Visible="@(!Mini)" FormatString="@Format">
-            <RadzenGridLines Visible="false" />
-        </RadzenValueAxis>
-        <RadzenLegend Visible="@(!Mini && _second.Count > 0)" Position="LegendPosition.Top" />
-        <RadzenChartTooltipOptions Visible="true" Shared="@(_second.Count > 0)" />
-    </RadzenChart>
+    @if (_points.Count >= 2)
+    {
+        <RadzenChart Animate="false" aria-label="@Label"
+                     MarginTop="@(Mini ? 1 : 14)" MarginBottom="@(Mini ? 1 : 22)" MarginLeft="@(Mini ? 0 : null)" MarginRight="@(Mini ? 0 : null)">
+            @if (Line)
+            {
+                <RadzenLineSeries Data="@_points" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@Title" Smooth="true" StrokeWidth="1.5">
+                    @Overlays
+                </RadzenLineSeries>
+            }
+            else
+            {
+                <RadzenAreaSeries Data="@_points" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@Title" Smooth="true" StrokeWidth="1.5">
+                    @Overlays
+                </RadzenAreaSeries>
+            }
+            @if (_second.Count > 0)
+            {
+                <RadzenLineSeries Data="@_second" CategoryProperty="@nameof(Point.X)" ValueProperty="@nameof(Point.Y)" Title="@SecondTitle" Smooth="true" StrokeWidth="1.5">
+                    <RadzenMarkers Visible="@Markers" MarkerType="MarkerType.Circle" Size="4" />
+                </RadzenLineSeries>
+            }
+            <RadzenCategoryAxis Min="@(1 - _slots)" Max="0" Step="@TickStep" Visible="@(!Mini)" Formatter="@MinuteLabel">
+                <RadzenGridLines Visible="false" />
+            </RadzenCategoryAxis>
+            <RadzenValueAxis Min="0" Max="@EffectiveMax" Visible="@(!Mini)" FormatString="@Format">
+                <RadzenGridLines Visible="false" />
+            </RadzenValueAxis>
+            <RadzenLegend Visible="@(!Mini && _second.Count > 0)" Position="LegendPosition.Top" />
+            <RadzenChartTooltipOptions Visible="true" Shared="@(_second.Count > 0)" />
+        </RadzenChart>
+    }
 </div>
 
 @code {
@@ -93,15 +96,23 @@
         _slots = Math.Max(2, Slots ?? Math.Max(Values.Count, second.Count));
         _points = Align(Values);
         _second = Align(second);
-        _peak = AnnotatePeak && _points.Count > 1 ? _points.MaxBy(p => p.Y) : null;
+        _peak = AnnotatePeak && _points.Count >= 3 ? _points.MaxBy(p => p.Y) : null;
     }
 
-    private static List<Point> Align(IReadOnlyList<double> values) =>
-        [.. values.Select((v, i) => new Point(i - (values.Count - 1), double.IsFinite(v) ? v : 0))];
+    private static List<Point> Align(IReadOnlyList<double> values)
+    {
+        if (values.Count == 0) return [];
+        if (values.Count == 1)
+        {
+            var v = double.IsFinite(values[0]) ? values[0] : 0;
+            return [new Point(-1, v), new Point(0, v)];
+        }
+        return [.. values.Select((v, i) => new Point(i - (values.Count - 1), double.IsFinite(v) ? v : 0))];
+    }
 
     private RenderFragment Overlays => @<text>
         <RadzenMarkers Visible="@Markers" MarkerType="MarkerType.Circle" Size="4" />
-        @if (ShowMean && _points.Count > 1)
+        @if (ShowMean && _points.Count >= 3 && _points.Any(p => p.Y > 0))
         {
             <RadzenSeriesMeanLine Visible="true" />
         }
@@ -109,11 +120,25 @@
         {
             <RadzenSeriesReferenceLine Value="@reference" Title="@ReferenceTitle" />
         }
-        @if (_peak is { } peak && peak.Y > 0)
+        @if (_peak is { } peak && peak.Y > 0 && _points.Count >= 3)
         {
-            <RadzenSeriesAnnotation TItem="Point" Data="@peak" Text="@string.Format(CultureInfo.InvariantCulture, Format, peak.Y)" OffsetY="-8" />
+            <RadzenSeriesAnnotation TItem="Point" Data="@peak" Text="@string.Format(CultureInfo.InvariantCulture, Format, peak.Y)"
+                                    OffsetX="@(peak.X <= (1 - _slots) + 0.5 ? 24 : 0)" OffsetY="-10" />
         }
     </text>;
+
+    /// <summary>Safe upper axis bound: avoids [0, 0] SVG NaN paths and adds headroom above annotated peaks.</summary>
+    private double? EffectiveMax
+    {
+        get
+        {
+            if (Max is not null) return Max;
+            var dataMax = _points.Concat(_second).Select(p => p.Y).Where(double.IsFinite).DefaultIfEmpty(0).Max();
+            if (Reference is { } r && double.IsFinite(r) && r > dataMax) dataMax = r;
+            if (dataMax <= 0) return 1.0;
+            return AnnotatePeak ? Math.Max(0.05, dataMax * 1.25) : null;
+        }
+    }
 
     /// <summary>Whole minutes between ticks, about four ticks across, so no two ticks round to one label.</summary>
     private double TickStep => Math.Max(1, Math.Ceiling((_slots - 1) / 4.0));

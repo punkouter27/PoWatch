@@ -1,3 +1,8 @@
+using PoWatch.Application;
+using PoWatch.Application.Features.Recaps;
+using PoWatch.Application.Features.Stories;
+using PoWatch.Domain.Models;
+using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
 
 namespace PoWatch.Integration;
@@ -185,5 +190,109 @@ public sealed class SceneUnderstandingTests
         var readout = readings.InView.Single(b => b.Slot == 1);
         Assert.NotNull(readout.TorsoYawDeg);
         Assert.NotNull(readout.FidgetIndex);
+    }
+
+    private static SessionSummaryDto BuildRichSummary() => new()
+    {
+        Faces = new FaceSummaryDto
+        {
+            MeanAge = 32,
+            DominantGazeTarget = "Screen",
+            GazeTargetShares = new Dictionary<string, double> { ["Screen"] = 78, ["Desk / down"] = 22 },
+            LongestFocusStreakSec = 45,
+            TotalGlancesAway = 3,
+            MutualGazeShare = 0.4,
+            TopActionUnits = ["AU12 Smile", "AU4 Brow furrow"],
+            ExpressionTransitions = 6,
+            MeanExpressionVelocity = 12.5,
+        },
+        Bodies = new BodySummaryDto
+        {
+            ObservedSeconds = 120,
+            PostureScore = 82,
+            MeanNeckAngleDeg = 18,
+            MeanTrunkAngleDeg = 11,
+            MeanFidgetIndex = 24,
+            LongestStillStreakSeconds = 35,
+            InterpersonalDistanceMeters = 1.4,
+        },
+        Scene = new SceneSummaryDto
+        {
+            VisibleTextOcr = ["EXIT", "Coffee Menu"],
+            SceneRegions = ["wooden desk", "open notebook"],
+            InteractionSeconds = new Dictionary<string, double> { ["Using laptop"] = 90, ["Drinking"] = 18 },
+            ConversationTurns = 4,
+            TurnSwitches = 2,
+            SpeakerWordShares = new Dictionary<string, double> { ["Alex"] = 65, ["Sam"] = 35 },
+            MeanWordsPerMin = 132,
+            MeanPitchHz = 158,
+            ConcurrentSounds = ["Music", "Typing"],
+            LightingTone = "Warm",
+            MeanColorTempKelvin = 3200,
+            ApparelColors = ["Deep blue"],
+            SpatialRelations = ["Alex in front of couch"],
+        },
+    };
+
+    [Fact]
+    public void Session_summary_round_trips_all_rich_signals_into_journal_recap_and_ai_prompt()
+    {
+        var raw = SessionSummaryJson.Serialize(BuildRichSummary());
+        var parsed = SessionSummaryJson.Parse(raw);
+        Assert.NotNull(parsed);
+        Assert.Equal("Warm", parsed!.Scene!.LightingTone);
+        Assert.Equal(3200, parsed.Scene.MeanColorTempKelvin);
+        Assert.Equal("Screen", parsed.Faces!.DominantGazeTarget);
+        Assert.Equal(18, parsed.Bodies!.MeanNeckAngleDeg);
+
+        var t0 = new DateTimeOffset(2026, 12, 25, 19, 0, 0, TimeSpan.Zero);
+        var window = new StatsWindowDto { Range = "day", FromUtc = t0, ToUtc = t0.AddHours(1), Grain = "minute", TimeZoneId = "UTC" };
+        var facts = new RecapFacts(
+            "Friday 25 December 2026",
+            "Daily recap · UTC",
+            t0,
+            t0.AddHours(1),
+            TimeZoneInfo.Utc,
+            new PresenceStatsDto { Window = window, SecondsObserved = 120, Occupancy = 0.8, Visits = 1 },
+            new ObjectStatsDto { Window = window },
+            new EnvironmentStatsDto { Window = window },
+            null,
+            [],
+            DaySummary: parsed);
+
+        var recap = TemplateRecap.Build(facts);
+        var prompt = RecapPrompt.User(recap);
+
+        Assert.Contains("EXIT", prompt);
+        Assert.Contains("using laptop", prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("132 wpm", prompt);
+        Assert.Contains("158 Hz", prompt);
+        Assert.Contains("3200K", prompt);
+        Assert.Contains("Deep blue", prompt);
+        Assert.Contains("AU12 Smile", prompt);
+        Assert.Contains("18° neck bend", prompt);
+        Assert.Contains("1.4 m", prompt);
+    }
+
+    [Fact]
+    public void Story_beats_includes_rich_session_summary_notes_for_ai_story_translation()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 25, 19, 0, 0, TimeSpan.Zero);
+        var events = new[]
+        {
+            new SceneEvent { SessionId = Guid.NewGuid(), AtUtc = t0, Kind = SceneEventKind.TrackEnter, TrackId = "p1", Class = "person", Edge = FrameEdge.Left },
+            new SceneEvent { SessionId = Guid.NewGuid(), AtUtc = t0.AddSeconds(30), Kind = SceneEventKind.Caption, Text = "A person at a desk." },
+        };
+        var plan = StoryBeats.Plan(events, [], TimeZoneInfo.Utc, new Dictionary<string, string>());
+        var lines = StoryBeats.Lines(plan, BuildRichSummary());
+        var prompt = RecapPrompt.StoryUser(lines);
+
+        Assert.Contains("SCENE & BODY NOTES", prompt);
+        Assert.Contains("Coffee Menu", prompt);
+        Assert.Contains("Alex in front of couch", prompt);
+        Assert.Contains("132 wpm", prompt);
+        Assert.Contains("AU4 Brow furrow", prompt);
+        Assert.Contains("neck 18°", prompt);
+        Assert.True(RecapPrompt.KeepsToFacts("Under warm 3200K lighting, speech averaged 132 wpm with neck angle 18°.", prompt));
     }
 }

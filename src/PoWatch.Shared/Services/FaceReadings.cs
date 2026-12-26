@@ -96,9 +96,49 @@ public sealed partial class FaceReadings
     private readonly FaceLabeler _labeler = new(DescriptorMatchDistance);
     private readonly SortedDictionary<int, Face> _faces = [];
     private readonly List<(int Slot, FaceFrameMetrics Metrics)> _lastFrame = [];
+    private readonly Dictionary<string, int> _sessionGazeCounts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _sessionAuCounts = new(StringComparer.Ordinal);
+    private double _sessionLongestFocusSec;
+    private int _sessionGlancesAway;
+    private int _sessionMutualGazeCount;
+    private int _sessionMultiFaceCount;
+    private int _sessionExprTransitions;
+    private double _sessionExprVelSum;
+    private int _sessionExprVelCount;
 
     public int Labelled => _labeler.Count;
     public bool HasRead { get; private set; }
+
+    /// <summary>Session-wide gaze target distribution (0–100%), sorted largest first.</summary>
+    public Dictionary<string, double> SessionGazeTargetShares()
+    {
+        var total = _sessionGazeCounts.Values.Sum();
+        if (total == 0) return [];
+        return _sessionGazeCounts
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .ToDictionary(kv => kv.Key, kv => Math.Round((double)kv.Value / total * 100.0, 1));
+    }
+
+    public string? SessionDominantGazeTarget =>
+        _sessionGazeCounts.Count == 0 ? null
+            : _sessionGazeCounts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).First().Key;
+
+    public double? SessionLongestFocusStreakSec =>
+        _sessionLongestFocusSec > 0 ? Math.Round(_sessionLongestFocusSec, 1) : null;
+
+    public int SessionTotalGlancesAway => _sessionGlancesAway;
+
+    public double? SessionMutualGazeShare =>
+        _sessionMultiFaceCount == 0 ? null : Math.Round((double)_sessionMutualGazeCount / _sessionMultiFaceCount, 2);
+
+    public List<string> SessionTopActionUnits(int max = 5) =>
+        [.. _sessionAuCounts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(max).Select(kv => kv.Key)];
+
+    public int SessionExpressionTransitions => _sessionExprTransitions;
+
+    public double? SessionMeanExpressionVelocity =>
+        _sessionExprVelCount == 0 ? null : Math.Round(_sessionExprVelSum / _sessionExprVelCount, 1);
 
     public IReadOnlyList<FaceReadout> InView =>
         [.. _faces.Select(pair => pair.Value.Readout(pair.Key))];
@@ -128,7 +168,11 @@ public sealed partial class FaceReadings
             var metrics = FaceMetrics.Analyze(meshes, offset);
             if (metrics is { } m)
             {
+                var prevGlances = face.GlanceAwayCount;
                 face.ObserveMetrics(m);
+                _sessionGazeCounts[m.GazeTarget] = _sessionGazeCounts.GetValueOrDefault(m.GazeTarget) + 1;
+                if (face.GlanceAwayCount > prevGlances) _sessionGlancesAway++;
+                if (face.FocusStreakSec > _sessionLongestFocusSec) _sessionLongestFocusSec = face.FocusStreakSec;
                 _lastFrame.Add((slot, m));
                 var cx = (meshes[offset + (234 * 2)] + meshes[offset + (454 * 2)]) * 0.5;
                 framePositions.Add((slot, cx, m.YawDeg, m.SmileScore, m.LookingAtScreen, m.GazeTarget));
@@ -188,6 +232,8 @@ public sealed partial class FaceReadings
                 : framePositions.All(p => p.Looking) ? "Facing screen" : "Looking away";
             var mutualGaze = facingEachOther
                 || framePositions.All(p => p.GazeTarget is "Camera" or "Screen");
+            _sessionMultiFaceCount++;
+            if (mutualGaze) _sessionMutualGazeCount++;
             foreach (var pos in framePositions)
             {
                 if (_faces.TryGetValue(pos.Slot, out var face))
@@ -265,12 +311,22 @@ public sealed partial class FaceReadings
                 }
                 if (stride >= 29)
                 {
+                    var prevTrans = face.ExpressionTransitions;
+                    var prevVelCount = face.ExpressionVelocityCount;
                     face.ObserveFullBlendshapes(
                         values[at + 17], values[at + 18], values[at + 19], values[at + 20],
                         values[at + 21], values[at + 22], values[at + 23], values[at + 24],
                         values[at + 25], values[at + 26], values[at + 27], values[at + 28],
                         values[at], values[at + 1], values[at + 4], values[at + 3],
                         values[at + 6], Math.Max(Math.Max(values[at + 11], values[at + 12]), values[at + 13]));
+                    if (face.ExpressionTransitions > prevTrans) _sessionExprTransitions++;
+                    if (face.ExpressionVelocityCount > prevVelCount && face.LastExpressionVelocity is { } vel)
+                    {
+                        _sessionExprVelSum += vel;
+                        _sessionExprVelCount++;
+                    }
+                    foreach (var au in face.LatestActiveAus)
+                        _sessionAuCounts[au] = _sessionAuCounts.GetValueOrDefault(au) + 1;
                 }
             }
         }

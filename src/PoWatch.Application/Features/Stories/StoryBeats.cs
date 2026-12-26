@@ -123,7 +123,7 @@ public static class StoryBeats
     }
 
     /// <summary>The plan as the lines a prompt is fenced from, one per line.</summary>
-    public static IReadOnlyList<string> Lines(StoryPlan plan)
+    public static IReadOnlyList<string> Lines(StoryPlan plan, PoWatch.Shared.Models.SessionSummaryDto? summary = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.IsEmpty) return [];
@@ -131,7 +131,66 @@ public static class StoryBeats
         if (plan.Cast.Count > 0) lines.AddRange(["CAST", .. plan.Cast]);
         lines.AddRange(["TIMELINE", .. plan.Timeline]);
         if (plan.Room is { Length: > 0 } room) lines.AddRange(["ROOM (the whole session)", room]);
+        var notes = SummaryLines(summary);
+        if (notes.Count > 0) lines.AddRange(["SCENE & BODY NOTES", .. notes]);
         return lines;
+    }
+
+    /// <summary>Concise factual notes extracted from <see cref="PoWatch.Shared.Models.SessionSummaryDto"/> for AI story translation.</summary>
+    public static IReadOnlyList<string> SummaryLines(PoWatch.Shared.Models.SessionSummaryDto? summary)
+    {
+        if (summary is null) return [];
+        var notes = new List<string>();
+        if (summary.Scene is { } s)
+        {
+            if (s.InteractionSeconds.Count > 0)
+            {
+                var acts = s.InteractionSeconds.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value).Take(5)
+                    .Select(kv => $"{kv.Key.ToLowerInvariant()} ({Math.Round(kv.Value):0}s)");
+                notes.Add($"Activities: {string.Join(", ", acts)}");
+            }
+            if (s.VisibleTextOcr.Count > 0) notes.Add($"Visible text (OCR): {string.Join(" | ", s.VisibleTextOcr.Take(6))}");
+            if (s.SceneRegions.Count > 0) notes.Add($"Scene details: {string.Join(", ", s.SceneRegions.Take(6))}");
+            if (s.ConversationTurns > 0)
+            {
+                var speakers = s.SpeakerWordShares.Count > 0
+                    ? $"; shares: {string.Join(", ", s.SpeakerWordShares.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} {kv.Value:0}%"))}"
+                    : string.Empty;
+                var prosody = string.Join(", ", new[]
+                {
+                    s.MeanWordsPerMin is { } wpm ? $"{wpm:0} wpm" : null,
+                    s.MeanPitchHz is { } hz ? $"{hz:0} Hz" : null,
+                }.Where(x => x is not null));
+                notes.Add($"Conversation: {s.ConversationTurns} turns, {s.TurnSwitches} switches{speakers}{(prosody.Length > 0 ? $"; prosody: {prosody}" : string.Empty)}");
+            }
+            if (s.ConcurrentSounds.Count > 0) notes.Add($"Sounds: {string.Join(", ", s.ConcurrentSounds.Take(6))}");
+            if (!string.IsNullOrWhiteSpace(s.LightingTone) && s.MeanColorTempKelvin is { } k)
+                notes.Add($"Lighting: {s.LightingTone.ToLowerInvariant()} ({k}K)");
+            if (s.ApparelColors.Count > 0) notes.Add($"Apparel colors: {string.Join(", ", s.ApparelColors.Take(4))}");
+            if (s.SpatialRelations.Count > 0) notes.Add($"3D layout: {string.Join("; ", s.SpatialRelations.Take(4))}");
+        }
+        if (summary.Faces is { } f)
+        {
+            var faceParts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(f.DominantGazeTarget)) faceParts.Add($"gaze mostly {f.DominantGazeTarget.ToLowerInvariant()}");
+            if (f.LongestFocusStreakSec is >= 1) faceParts.Add($"longest focus {f.LongestFocusStreakSec:0}s");
+            if (f.TotalGlancesAway > 0) faceParts.Add($"{f.TotalGlancesAway} glances away");
+            if (f.MutualGazeShare is > 0) faceParts.Add($"mutual gaze {f.MutualGazeShare:P0}");
+            if (f.TopActionUnits.Count > 0) faceParts.Add($"FACS: {string.Join(", ", f.TopActionUnits.Take(4))}");
+            if (f.ExpressionTransitions > 0) faceParts.Add($"{f.ExpressionTransitions} expression shifts");
+            if (faceParts.Count > 0) notes.Add($"Face & gaze: {string.Join(", ", faceParts)}");
+        }
+        if (summary.Bodies is { } b)
+        {
+            var bodyParts = new List<string>();
+            if (b.MeanNeckAngleDeg is { } na) bodyParts.Add($"neck {na:0}°");
+            if (b.MeanTrunkAngleDeg is { } ta) bodyParts.Add($"trunk lean {ta:0}°");
+            if (b.MeanFidgetIndex is { } fi) bodyParts.Add($"fidget {fi:0}");
+            if (b.LongestStillStreakSeconds >= 10) bodyParts.Add($"still streak {b.LongestStillStreakSeconds:0}s");
+            if (b.InterpersonalDistanceMeters is { } d) bodyParts.Add($"spacing {d:0.0}m");
+            if (bodyParts.Count > 0) notes.Add($"Body kinematics: {string.Join(", ", bodyParts)}");
+        }
+        return notes;
     }
 
     /// <summary>Who was there, longest stay first: a story needs the person who stayed, not the tenth cup.</summary>

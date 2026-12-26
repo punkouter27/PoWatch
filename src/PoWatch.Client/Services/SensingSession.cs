@@ -345,10 +345,19 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
     /// <summary>Snapshots the current on-device face, body and (when opted in) desk session aggregates into a storable DTO.</summary>
     public SessionSummaryDto? BuildSummary()
     {
-        var hasFaces = FaceTrends.SessionBeauty is not null || FaceTrends.SessionAge is not null || FaceTrends.FacesHistory.Count > 0 || FacesLabelled > 0;
-        var hasBodies = Bodies.ObservedSeconds >= 1 || Bodies.PostureScore is not null || Bodies.MeanEnergy is not null;
+        var hasFaces = FaceTrends.SessionBeauty is not null || FaceTrends.SessionAge is not null || FaceTrends.FacesHistory.Count > 0 || FacesLabelled > 0 || _faces.SessionDominantGazeTarget is not null;
+        var hasBodies = Bodies.ObservedSeconds >= 1 || Bodies.PostureScore is not null || Bodies.MeanEnergy is not null || Bodies.MeanNeckAngleDeg is not null;
         var desk = Desk.ToSummary();
-        if (!hasFaces && !hasBodies && desk is null) return null;
+        var conv = Conversation.Summary();
+        var hasScene = Live.AllOcrText.Count > 0
+            || Live.AllSceneRegions.Count > 0
+            || Interactions.ActivitySeconds.Any(kv => kv.Value >= 1)
+            || conv.TotalTurns > 0
+            || Live.AllSoundsHeard.Count > 0
+            || Live.MeanColorTempKelvin is not null
+            || Live.AllApparelColors.Count > 0
+            || Live.AllSpatialRelations.Count > 0;
+        if (!hasFaces && !hasBodies && desk is null && !hasScene) return null;
 
         FaceSummaryDto? faces = hasFaces ? new FaceSummaryDto
         {
@@ -373,7 +382,15 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
             FaceShape = FaceTrends.CommonShape?.Shape,
             FaceShapeShare = FaceTrends.CommonShape?.Share,
             FaceRatio = Summarise(FaceTrends.FaceRatio, 3),
-            HeartRate = Summarise(FaceTrends.HeartRate, 0)
+            HeartRate = Summarise(FaceTrends.HeartRate, 0),
+            DominantGazeTarget = _faces.SessionDominantGazeTarget,
+            GazeTargetShares = _faces.SessionGazeTargetShares(),
+            LongestFocusStreakSec = _faces.SessionLongestFocusStreakSec,
+            TotalGlancesAway = _faces.SessionTotalGlancesAway,
+            MutualGazeShare = _faces.SessionMutualGazeShare,
+            TopActionUnits = _faces.SessionTopActionUnits(),
+            ExpressionTransitions = _faces.SessionExpressionTransitions,
+            MeanExpressionVelocity = _faces.SessionMeanExpressionVelocity,
         } : null;
 
         BodySummaryDto? bodies = hasBodies ? new BodySummaryDto
@@ -391,10 +408,32 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
             OpenSeconds = Math.Round(Bodies.OpenSeconds, 1),
             ActivitySeconds = Bodies.ActivitySeconds.ToDictionary(kv => kv.Key.ToString(), kv => Math.Round(kv.Value, 1)),
             CueSeconds = Bodies.CueSeconds.ToDictionary(kv => kv.Key.ToString(), kv => Math.Round(kv.Value, 1)),
-            EnergyHistory = [.. Bodies.EnergyHistory.Select(v => Math.Round(v, 3))]
+            EnergyHistory = [.. Bodies.EnergyHistory.Select(v => Math.Round(v, 3))],
+            MeanNeckAngleDeg = Bodies.MeanNeckAngleDeg,
+            MeanTrunkAngleDeg = Bodies.MeanTrunkAngleDeg,
+            MeanFidgetIndex = Bodies.MeanFidgetIndex,
+            LongestStillStreakSeconds = Math.Round(Bodies.LongestStillStreakSeconds, 1),
+            InterpersonalDistanceMeters = Bodies.InterpersonalDistanceMeters,
         } : null;
 
-        return new SessionSummaryDto { Faces = faces, Bodies = bodies, Desk = desk };
+        SceneSummaryDto? scene = hasScene ? new SceneSummaryDto
+        {
+            VisibleTextOcr = [.. Live.AllOcrText],
+            SceneRegions = [.. Live.AllSceneRegions],
+            InteractionSeconds = Interactions.ActivitySeconds.Where(kv => kv.Value >= 1).ToDictionary(kv => kv.Key, kv => Math.Round(kv.Value, 1)),
+            ConversationTurns = conv.TotalTurns,
+            TurnSwitches = conv.TurnSwitches,
+            SpeakerWordShares = conv.Shares.ToDictionary(s => s.Speaker, s => Math.Round(s.Share * 100.0, 1)),
+            MeanWordsPerMin = Live.MeanWordsPerMin,
+            MeanPitchHz = Live.MeanPitchHz,
+            ConcurrentSounds = [.. Live.AllSoundsHeard],
+            LightingTone = Live.MeanColorTempKelvin is { } mk ? (mk < 3800 ? "Warm" : mk > 5600 ? "Cool" : "Neutral") : null,
+            MeanColorTempKelvin = Live.MeanColorTempKelvin,
+            ApparelColors = [.. Live.AllApparelColors],
+            SpatialRelations = [.. Live.AllSpatialRelations],
+        } : null;
+
+        return new SessionSummaryDto { Faces = faces, Bodies = bodies, Desk = desk, Scene = scene };
     }
 
     private async Task SaveSummaryAsync()

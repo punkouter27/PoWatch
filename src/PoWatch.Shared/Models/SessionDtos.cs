@@ -35,6 +35,28 @@ public sealed class SessionSummaryDto
     public FaceSummaryDto? Faces { get; init; }
     public BodySummaryDto? Bodies { get; init; }
     public DeskSummaryDto? Desk { get; init; }
+    public SceneSummaryDto? Scene { get; init; }
+}
+
+/// <summary>
+/// Aggregate session summary of on-device scene understanding, audio prosody, speaker turns,
+/// interactions, OCR text, lighting temperature, apparel colors, and 3D spatial relations.
+/// </summary>
+public sealed class SceneSummaryDto
+{
+    public List<string> VisibleTextOcr { get; init; } = [];
+    public List<string> SceneRegions { get; init; } = [];
+    public Dictionary<string, double> InteractionSeconds { get; init; } = [];
+    public int ConversationTurns { get; init; }
+    public int TurnSwitches { get; init; }
+    public Dictionary<string, double> SpeakerWordShares { get; init; } = [];
+    public double? MeanWordsPerMin { get; init; }
+    public double? MeanPitchHz { get; init; }
+    public List<string> ConcurrentSounds { get; init; } = [];
+    public string? LightingTone { get; init; }
+    public int? MeanColorTempKelvin { get; init; }
+    public List<string> ApparelColors { get; init; } = [];
+    public List<string> SpatialRelations { get; init; } = [];
 }
 
 /// <summary>
@@ -96,6 +118,18 @@ public sealed class FaceSummaryDto
 
     /// <summary>Experimental camera heart rate, beats per minute.</summary>
     public MetricSummaryDto? HeartRate { get; init; }
+
+    /// <summary>Most frequent gaze target and per-target percentage shares (0–100).</summary>
+    public string? DominantGazeTarget { get; init; }
+    public Dictionary<string, double> GazeTargetShares { get; init; } = [];
+    public double? LongestFocusStreakSec { get; init; }
+    public int TotalGlancesAway { get; init; }
+    public double? MutualGazeShare { get; init; }
+
+    /// <summary>Most frequent observable FACS Action Units, transition count, and mean velocity.</summary>
+    public List<string> TopActionUnits { get; init; } = [];
+    public int ExpressionTransitions { get; init; }
+    public double? MeanExpressionVelocity { get; init; }
 }
 
 /// <summary>One face metric over a session: its mean, lowest and highest 5-second stretch, and the stretches themselves.</summary>
@@ -123,6 +157,13 @@ public sealed class BodySummaryDto
     public Dictionary<string, double> ActivitySeconds { get; init; } = [];
     public Dictionary<string, double> CueSeconds { get; init; } = [];
     public List<double> EnergyHistory { get; init; } = [];
+
+    /// <summary>Mechanical body kinematics over the session (never medical claims).</summary>
+    public double? MeanNeckAngleDeg { get; init; }
+    public double? MeanTrunkAngleDeg { get; init; }
+    public double? MeanFidgetIndex { get; init; }
+    public double LongestStillStreakSeconds { get; init; }
+    public double? InterpersonalDistanceMeters { get; init; }
 }
 
 /// <summary>One ten-minute chapter of a session's story.</summary>

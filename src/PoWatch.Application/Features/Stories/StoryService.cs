@@ -97,7 +97,8 @@ public sealed class StoryService(
         // rather than chapters of finished sentences that each restated the room's light as though it
         // had happened in that ten minutes. Rows pruned away falls back to the chapters.
         var plan = await PlanAsync(userId, session, cancellationToken);
-        var facts = plan is { IsEmpty: false } ? RecapPrompt.StoryUser(StoryBeats.Lines(plan)) : RecapPrompt.StoryUser(told);
+        var summary = SessionSummaryJson.Parse(session.SummaryJson);
+        var facts = plan is { IsEmpty: false } ? RecapPrompt.StoryUser(StoryBeats.Lines(plan, summary)) : RecapPrompt.StoryUser(told);
         try
         {
             var (chat, text) = await chatClients.FirstAnswerAsync("story", AiTimeout, async (model, ct) =>

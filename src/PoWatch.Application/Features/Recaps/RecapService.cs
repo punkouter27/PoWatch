@@ -90,7 +90,8 @@ public sealed class RecapService(
             daySummary: daySummary,
             namedPeople: named,
             style: RecapStyles.Normalize(style));
-        return useAi ? await WriteAsync(facts, cancellationToken) : TemplateRecap.Build(facts);
+        var recap = useAi ? await WriteAsync(facts, cancellationToken) : TemplateRecap.Build(facts);
+        return daySummary is null ? recap : recap with { SessionSummary = daySummary };
     }
 
     public async Task<IReadOnlyList<MomentDto>> MomentsAsync(string userId, Session session, CancellationToken cancellationToken)
@@ -146,20 +147,37 @@ public sealed class RecapService(
 
         var bodies = summaries.Select(s => s.Bodies).OfType<BodySummaryDto>().ToList();
         var scoredBodies = bodies.Where(b => b.PostureScore is not null && b.ObservedSeconds > 0).ToList();
+        static double? Avg(IEnumerable<double?> vals, int digits = 1)
+        {
+            var list = vals.OfType<double>().ToList();
+            return list.Count == 0 ? null : Math.Round(list.Average(), digits);
+        }
         BodySummaryDto? bodyAgg = bodies.Count == 0 ? null : new BodySummaryDto
         {
             ObservedSeconds = bodies.Sum(b => b.ObservedSeconds),
             PostureScore = scoredBodies.Count == 0 ? null
                 : Math.Round(scoredBodies.Sum(b => b.PostureScore!.Value * b.ObservedSeconds) / scoredBodies.Sum(b => b.ObservedSeconds), 0),
+            MeanNeckAngleDeg = Avg(bodies.Select(b => b.MeanNeckAngleDeg)),
+            MeanTrunkAngleDeg = Avg(bodies.Select(b => b.MeanTrunkAngleDeg)),
+            MeanFidgetIndex = Avg(bodies.Select(b => b.MeanFidgetIndex), 0),
+            LongestStillStreakSeconds = bodies.Max(b => b.LongestStillStreakSeconds),
+            InterpersonalDistanceMeters = Avg(bodies.Select(b => b.InterpersonalDistanceMeters), 2),
         };
 
         var faces = summaries.Select(s => s.Faces).OfType<FaceSummaryDto>().ToList();
         var emotions = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var gazeShares = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var auCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in faces)
         {
             foreach (var (k, v) in f.EmotionShares)
                 emotions[k] = emotions.GetValueOrDefault(k) + v;
+            foreach (var (k, v) in f.GazeTargetShares)
+                gazeShares[k] = gazeShares.GetValueOrDefault(k) + v;
+            foreach (var au in f.TopActionUnits)
+                auCounts[au] = auCounts.GetValueOrDefault(au) + 1;
         }
+        var mergedGaze = gazeShares.Count == 0 ? [] : gazeShares.OrderByDescending(kv => kv.Value).ToDictionary(kv => kv.Key, kv => Math.Round(kv.Value / faces.Count, 1));
         FaceSummaryDto? faceAgg = faces.Count == 0 ? null : new FaceSummaryDto
         {
             MeanAge = faces.Select(f => f.MeanAge).OfType<double>().ToList() is { Count: > 0 } ages ? Math.Round(ages.Average(), 1) : null,
@@ -168,9 +186,51 @@ public sealed class RecapService(
             Mood = faces.Select(f => f.Mood?.Mean).OfType<double>().ToList() is { Count: > 0 } moods
                 ? new MetricSummaryDto { Mean = Math.Round(moods.Average(), 0) }
                 : null,
+            DominantGazeTarget = mergedGaze.Count > 0 ? mergedGaze.First().Key : faces.Select(f => f.DominantGazeTarget).FirstOrDefault(x => !string.IsNullOrEmpty(x)),
+            GazeTargetShares = mergedGaze,
+            LongestFocusStreakSec = faces.Select(f => f.LongestFocusStreakSec).OfType<double>().DefaultIfEmpty().Max() is var lf && lf > 0 ? Math.Round(lf, 1) : null,
+            TotalGlancesAway = faces.Sum(f => f.TotalGlancesAway),
+            MutualGazeShare = Avg(faces.Select(f => f.MutualGazeShare), 2),
+            TopActionUnits = [.. auCounts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal).Take(5).Select(kv => kv.Key)],
+            ExpressionTransitions = faces.Sum(f => f.ExpressionTransitions),
+            MeanExpressionVelocity = Avg(faces.Select(f => f.MeanExpressionVelocity)),
         };
 
-        return new SessionSummaryDto { Desk = deskAgg, Bodies = bodyAgg, Faces = faceAgg };
+        var scenes = summaries.Select(s => s.Scene).OfType<SceneSummaryDto>().ToList();
+        SceneSummaryDto? sceneAgg = null;
+        if (scenes.Count > 0)
+        {
+            var interactions = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            var speakerShares = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (var sc in scenes)
+            {
+                foreach (var (k, v) in sc.InteractionSeconds)
+                    interactions[k] = interactions.GetValueOrDefault(k) + v;
+                foreach (var (k, v) in sc.SpeakerWordShares)
+                    speakerShares[k] = speakerShares.GetValueOrDefault(k) + v;
+            }
+            var avgKelvin = scenes.Select(s => s.MeanColorTempKelvin).OfType<int>().ToList() is { Count: > 0 } ks
+                ? (int)Math.Round(ks.Average())
+                : (int?)null;
+            sceneAgg = new SceneSummaryDto
+            {
+                VisibleTextOcr = [.. scenes.SelectMany(s => s.VisibleTextOcr).Distinct(StringComparer.OrdinalIgnoreCase).Take(20)],
+                SceneRegions = [.. scenes.SelectMany(s => s.SceneRegions).Distinct(StringComparer.OrdinalIgnoreCase).Take(20)],
+                InteractionSeconds = interactions.OrderByDescending(kv => kv.Value).ToDictionary(kv => kv.Key, kv => Math.Round(kv.Value, 1)),
+                ConversationTurns = scenes.Sum(s => s.ConversationTurns),
+                TurnSwitches = scenes.Sum(s => s.TurnSwitches),
+                SpeakerWordShares = speakerShares.Count == 0 ? [] : speakerShares.OrderByDescending(kv => kv.Value).ToDictionary(kv => kv.Key, kv => Math.Round(kv.Value / scenes.Count, 1)),
+                MeanWordsPerMin = Avg(scenes.Select(s => s.MeanWordsPerMin), 0),
+                MeanPitchHz = Avg(scenes.Select(s => s.MeanPitchHz), 0),
+                ConcurrentSounds = [.. scenes.SelectMany(s => s.ConcurrentSounds).Distinct(StringComparer.OrdinalIgnoreCase).Take(15)],
+                MeanColorTempKelvin = avgKelvin,
+                LightingTone = avgKelvin is { } kelvin ? (kelvin < 3800 ? "Warm" : kelvin > 5600 ? "Cool" : "Neutral") : scenes.Select(s => s.LightingTone).FirstOrDefault(x => !string.IsNullOrEmpty(x)),
+                ApparelColors = [.. scenes.SelectMany(s => s.ApparelColors).Distinct(StringComparer.OrdinalIgnoreCase).Take(8)],
+                SpatialRelations = [.. scenes.SelectMany(s => s.SpatialRelations).Distinct(StringComparer.OrdinalIgnoreCase).Take(8)],
+            };
+        }
+
+        return new SessionSummaryDto { Desk = deskAgg, Bodies = bodyAgg, Faces = faceAgg, Scene = sceneAgg };
     }
 
     private async Task<IReadOnlyList<MomentDto>> SignMomentsAsync(string userId, IReadOnlyList<SceneEvent> notable, CancellationToken cancellationToken) =>

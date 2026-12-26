@@ -66,7 +66,11 @@
                     var wentOut = space.Exits.Values.Sum();
                     var net = cameIn - wentOut;
                     var netLabel = net == 0 ? "balanced" : $"{(net > 0 ? "+" : "")}{net} net";
-                    var hot = space.HottestCell >= 0 ? ColorNamer.ZoneName(space.HottestCell) : null;
+                    var liveHot = Sensing.IsRunning && !_peopleHeat && L.Heat.Any(v => v > 0)
+                        ? L.Heat.Select((v, idx) => (v, idx)).MaxBy(x => x.v).idx
+                        : -1;
+                    var hotCell = liveHot >= 0 ? liveHot : space.HottestCell;
+                    var hot = hotCell >= 0 ? ColorNamer.ZoneName(hotCell) : null;
                     var favourite = space.FavouriteSpotCell >= 0 ? ColorNamer.ZoneName(space.FavouriteSpotCell) : null;
                     var sameSpot = hot is not null && hot == favourite;
                     <FactRow Test="stats-space" Facts="@([
@@ -84,16 +88,13 @@
                 }
                 @if (Sensing.IsRunning && L.SceneGraph is { } sg && (sg.Nodes.Count > 0 || sg.ColorTempKelvin is not null))
                 {
+                    var sceneParts = new List<string>();
+                    if (sg.LightingTone is { } tone && sg.ColorTempKelvin is { } kelvin)
+                        sceneParts.Add($"{tone} · {kelvin}K");
+                    if (sg.Nodes.Count > 0)
+                        sceneParts.Add(string.Join(", ", sg.Nodes.Take(4).Select(n => n.ApparelColor is { } ac ? $"{n.Label} ({n.DepthBand.ToLowerInvariant()}, {ac.ToLowerInvariant()})" : $"{n.Label} ({n.DepthBand.ToLowerInvariant()})")));
                     <p class="live-census" data-test="space-scene-graph">
-                        <span class="live-heat-label">SCENE</span>
-                        @if (sg.LightingTone is { } tone && sg.ColorTempKelvin is { } kelvin)
-                        {
-                            <span>@tone · @(kelvin)K</span>
-                        }
-                        @if (sg.Nodes.Count > 0)
-                        {
-                            <span>@(" · " + string.Join(", ", sg.Nodes.Take(4).Select(n => n.ApparelColor is { } ac ? $"{n.Label} ({n.DepthBand.ToLowerInvariant()}, {ac.ToLowerInvariant()})" : $"{n.Label} ({n.DepthBand.ToLowerInvariant()})")))</span>
-                        }
+                        <span class="live-heat-label">SCENE</span>@string.Join(" · ", sceneParts)
                     </p>
                     @if (sg.Relations.Count > 0)
                     {

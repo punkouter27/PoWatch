@@ -98,6 +98,72 @@ else
             </ul>
         }
 
+        @if (Recap.SessionSummary is { } ds)
+        {
+            var sc = ds.Scene;
+            var fs = ds.Faces;
+            var bs = ds.Bodies;
+            var hasRichFace = fs is not null && (fs.DominantGazeTarget is not null || fs.TopActionUnits.Count > 0 || fs.MutualGazeShare is > 0);
+            var hasRichBody = bs is not null && (bs.MeanNeckAngleDeg is not null || bs.MeanTrunkAngleDeg is not null || bs.MeanFidgetIndex is not null || bs.InterpersonalDistanceMeters is not null);
+            if (sc is not null || hasRichFace || hasRichBody)
+            {
+                var speechText = sc is not null
+                    ? string.Join(" · ", new[]
+                    {
+                        sc.MeanWordsPerMin is { } wpm ? $"{wpm:0} wpm" : null,
+                        sc.MeanPitchHz is { } hz ? $"{hz:0} Hz" : null,
+                    }.Where(x => x is not null))
+                    : string.Empty;
+                var neckTrunk = bs is not null
+                    ? string.Join(" / ", new[]
+                    {
+                        bs.MeanNeckAngleDeg is { } na ? $"{na:0}°" : null,
+                        bs.MeanTrunkAngleDeg is { } ta ? $"{ta:0}°" : null,
+                    }.Where(x => x is not null))
+                    : string.Empty;
+                var fidgetSpacing = bs is not null
+                    ? string.Join(" · ", new[]
+                    {
+                        bs.MeanFidgetIndex is { } fi ? $"fidget {fi:0}" : null,
+                        bs.InterpersonalDistanceMeters is { } d ? $"{d:0.0} m" : null,
+                    }.Where(x => x is not null))
+                    : string.Empty;
+
+                <FactRow Test="day-rich-facts" Facts="@([
+                    new("Lighting", sc?.MeanColorTempKelvin is { } k ? $"{sc.LightingTone} · {k}K" : sc?.LightingTone),
+                    new("Conversation", sc is { ConversationTurns: > 0 } ? $"{sc.ConversationTurns} turns ({sc.TurnSwitches} sw)" : null),
+                    new("Speech", speechText.Length > 0 ? speechText : null),
+                    new("Gaze", fs?.DominantGazeTarget, fs?.LongestFocusStreakSec is >= 1 ? $"longest focus {DisplayText.Duration(fs.LongestFocusStreakSec.Value)}" : null),
+                    new("Neck / Trunk", neckTrunk.Length > 0 ? neckTrunk : null, "Mean forward neck / trunk lean"),
+                    new("Fidget / Spacing", fidgetSpacing.Length > 0 ? fidgetSpacing : null),
+                ])" />
+
+                @if (sc is not null && sc.InteractionSeconds.Any(kv => kv.Value >= 1))
+                {
+                    <ShareBar Label="Detected activities today" Test="day-activities-bar"
+                              Parts="@([.. sc.InteractionSeconds.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value).Take(5).Select(kv => new ShareBar.Part(kv.Key.ToLowerInvariant(), kv.Value, Note: DisplayText.Duration(kv.Value)))])" />
+                }
+
+                var hlBlob = string.Join('\n', Recap.Highlights);
+                bool NotInHighlights(string? needle) => string.IsNullOrEmpty(needle) || !hlBlob.Contains(needle, StringComparison.OrdinalIgnoreCase);
+                var detailLines = new[]
+                {
+                    sc is { VisibleTextOcr.Count: > 0 } && NotInHighlights("Visible text read:") ? $"OCR: {string.Join(" · ", sc.VisibleTextOcr.Take(6))}" : null,
+                    sc is { SceneRegions.Count: > 0 } && NotInHighlights("Scene details:") ? $"Scene details: {string.Join(", ", sc.SceneRegions.Take(6))}" : null,
+                    sc is { ConcurrentSounds.Count: > 0 } && NotInHighlights("Sounds heard:") ? $"Sounds: {string.Join(", ", sc.ConcurrentSounds.Take(6))}" : null,
+                    sc is { SpeakerWordShares.Count: > 0 } && NotInHighlights("Conversation:") ? $"Speakers: {string.Join(", ", sc.SpeakerWordShares.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} {kv.Value:0}%"))}" : null,
+                    fs is { TopActionUnits.Count: > 0 } && NotInHighlights("expressions:") ? $"FACS AUs: {string.Join(" · ", fs.TopActionUnits.Take(5))}" : null,
+                    sc is { ApparelColors.Count: > 0 } && NotInHighlights("apparel:") ? $"Apparel: {string.Join(", ", sc.ApparelColors.Take(4))}" : null,
+                    sc is { SpatialRelations.Count: > 0 } && NotInHighlights("layout:") ? $"3D layout: {string.Join("; ", sc.SpatialRelations.Take(4))}" : null,
+                }.Where(x => x is not null).ToList();
+
+                @if (detailLines.Count > 0)
+                {
+                    <p class="term-stat-hint" data-test="day-rich-details">@string.Join(" · ", detailLines)</p>
+                }
+            }
+        }
+
         <div class="history-recap-foot reader-actions">
             <span class="term-stat-hint">WRITTEN BY @Recap.Source.ToUpperInvariant()@(Rewriting ? " · REWORDING…" : string.Empty)</span>
             <RadzenSelectBar TValue="string" Value="@Style" Change="@(v => OnStyleChanged.InvokeAsync(v))"

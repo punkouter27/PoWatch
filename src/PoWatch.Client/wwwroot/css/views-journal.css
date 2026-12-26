@@ -38,10 +38,10 @@
     .po-diag__meta { font-size: 0.74rem; line-height: 1.25; }
     .po-diag__about { font-size: 0.75rem; }
     .po-diag__group[data-group="operator"] .term-panel-body { padding: 6px 10px; }
-    .po-diag__group[data-group="operator"] .term-stat-value { font-size: 16px; }
-    .po-diag__group[data-group="operator"] .term-stats { gap: 6px; }
-    .po-diag__group[data-group="operator"] .term-stat-hint { font-size: 11px; }
-    .po-diag__group[data-group="operator"] .sys-line { margin: 0; font-size: 11px; }
+    .po-diag__group[data-group="operator"] .term-stat-value { font-size: 16px; overflow-wrap: anywhere; }
+    .po-diag__group[data-group="operator"] .term-stats { gap: 8px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+    .po-diag__group[data-group="operator"] .term-stat-hint { font-size: 11px; overflow-wrap: anywhere; }
+    .po-diag__group[data-group="operator"] .sys-line { margin: 0 0 8px; font-size: 11px; }
     .po-diag__group[data-group="operator"] .term-grid { gap: 6px; }
 }
 

@@ -105,6 +105,28 @@ public sealed class LiveSensingState
     /// <summary>Latest depth-aware spatial scene graph snapshot.</summary>
     public SceneGraphSnapshot? SceneGraph { get; set; }
 
+    // Session-wide accumulators so every rich live signal persists into SessionSummaryDto for Journal.
+    private readonly List<string> _allOcr = [];
+    private readonly List<string> _allRegions = [];
+    private readonly List<string> _allSounds = [];
+    private readonly List<string> _allApparel = [];
+    private readonly List<string> _allRelations = [];
+    private long _colorTempSum;
+    private int _colorTempCount;
+    private double _wpmSum;
+    private int _wpmCount;
+    private double _pitchSum;
+    private int _pitchCount;
+
+    public IReadOnlyList<string> AllOcrText => _allOcr;
+    public IReadOnlyList<string> AllSceneRegions => _allRegions;
+    public IReadOnlyList<string> AllSoundsHeard => _allSounds;
+    public IReadOnlyList<string> AllApparelColors => _allApparel;
+    public IReadOnlyList<string> AllSpatialRelations => _allRelations;
+    public int? MeanColorTempKelvin => _colorTempCount == 0 ? null : (int)Math.Round((double)_colorTempSum / _colorTempCount);
+    public double? MeanWordsPerMin => _wpmCount == 0 ? null : Math.Round(_wpmSum / _wpmCount, 0);
+    public double? MeanPitchHz => _pitchCount == 0 ? null : Math.Round(_pitchSum / _pitchCount, 0);
+
     /// <summary>Exponentially smoothed motion per grid cell, for the overlay.</summary>
     public IReadOnlyList<float> Heat => _heat;
 
@@ -135,7 +157,20 @@ public sealed class LiveSensingState
     public void RecordHeard(DateTimeOffset atUtc, string text, string? speaker = null, AudioProsodyReadout? prosody = null)
     {
         LastHeardUtc = atUtc;
-        if (prosody is not null) LatestProsody = prosody;
+        if (prosody is not null)
+        {
+            LatestProsody = prosody;
+            if (prosody.WordsPerMin is { } wpm && wpm is >= 20 and <= 350)
+            {
+                _wpmSum += wpm;
+                _wpmCount++;
+            }
+            if (prosody.PitchHz is { } hz && hz is >= 60 and <= 450)
+            {
+                _pitchSum += hz;
+                _pitchCount++;
+            }
+        }
         Narrate(new TimelineEntry(atUtc, "speech", text, speaker));
     }
 
@@ -146,31 +181,71 @@ public sealed class LiveSensingState
         _activeSounds.RemoveAll(s => string.Equals(s.Label, label, StringComparison.OrdinalIgnoreCase) || atUtc - s.AtUtc > TimeSpan.FromSeconds(60));
         _activeSounds.Insert(0, (label, atUtc));
         if (_activeSounds.Count > 5) _activeSounds.RemoveAt(_activeSounds.Count - 1);
+        AddUnique(_allSounds, label, 15);
         Narrate(new TimelineEntry(atUtc, "sound", label));
     }
 
     public void RecordLighting(int? colorTempK)
     {
-        if (colorTempK is { } k && k > 0) ColorTempKelvin = k;
+        if (colorTempK is { } k && k > 0)
+        {
+            ColorTempKelvin = k;
+            _colorTempSum += k;
+            _colorTempCount++;
+        }
     }
 
-    public void RecordSceneExtras(DateTimeOffset atUtc, string[]? ocrText, string[]? sceneRegions)
+    public void RecordSceneGraph(SceneGraphSnapshot snapshot)
     {
+        SceneGraph = snapshot;
+        foreach (var node in snapshot.Nodes)
+        {
+            if (!string.IsNullOrWhiteSpace(node.ApparelColor))
+                AddUnique(_allApparel, node.ApparelColor, 8);
+        }
+        foreach (var rel in snapshot.Relations)
+        {
+            AddUnique(_allRelations, $"{rel.Subject} {rel.Predicate} {rel.Target}", 8);
+        }
+    }
+
+    public IReadOnlyList<string> RecordSceneExtras(DateTimeOffset atUtc, string[]? ocrText, string[]? sceneRegions)
+    {
+        var newOcrLines = new List<string>();
         if (ocrText is { Length: > 0 })
         {
             var cleaned = ocrText.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
             if (cleaned.Count > 0)
             {
+                foreach (var t in cleaned) AddUnique(_allOcr, t, 20);
                 var changed = !cleaned.SequenceEqual(LatestOcr, StringComparer.OrdinalIgnoreCase);
                 LatestOcr = cleaned;
-                if (changed) Narrate(new TimelineEntry(atUtc, "caption", $"Visible text: {string.Join(" · ", cleaned.Take(4))}"));
+                if (changed)
+                {
+                    var line = $"Visible text: {string.Join(" · ", cleaned.Take(4))}";
+                    Narrate(new TimelineEntry(atUtc, "caption", line));
+                    newOcrLines.Add(line);
+                }
             }
         }
         if (sceneRegions is { Length: > 0 })
         {
             var cleaned = sceneRegions.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
-            if (cleaned.Count > 0) SceneRegions = cleaned;
+            if (cleaned.Count > 0)
+            {
+                foreach (var r in cleaned) AddUnique(_allRegions, r, 20);
+                SceneRegions = cleaned;
+            }
         }
+        return newOcrLines;
+    }
+
+    private static void AddUnique(List<string> list, string value, int max)
+    {
+        var trimmed = value.Trim();
+        if (trimmed.Length == 0 || list.Count >= max) return;
+        if (!list.Any(existing => string.Equals(existing, trimmed, StringComparison.OrdinalIgnoreCase)))
+            list.Add(trimmed);
     }
 
     public void RecordInteraction(DateTimeOffset atUtc, string text) =>

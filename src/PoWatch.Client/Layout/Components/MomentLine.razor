@@ -24,7 +24,7 @@
 @code {
     private RenderFragment RowBody => @<text>
         <time class="num">@Time</time>
-        <span class="moment-tag"><span aria-hidden="true">@Icon</span> @Entry.Tag</span>
+        <span class="moment-tag"><span aria-hidden="true">@Icon</span>@(Entry.Tag != Icon ? $" {Entry.Tag}" : null)</span>
         <span class="moment-text">@Entry.Sentence</span>
         @if (RepeatCount > 1)
         {
