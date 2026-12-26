@@ -24,7 +24,7 @@ const APPSETTINGS_PATH = path.join(REPO_ROOT, 'src', 'PoWatch.Api', 'appsettings
 
 const { judgeCaption } = await import(pathToFileURL(QUALITY_MODULE).href);
 
-const DEFAULT_OLLAMA_MODELS = ['minicpm-v', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
+const DEFAULT_OLLAMA_MODELS = ['gemma4:12b', 'minicpm-v', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
 const DEFAULT_OLLAMA_URL = 'http://localhost:11434';
 const DEFAULT_MAX_TOKENS = 32;
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';

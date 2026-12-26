@@ -2,11 +2,10 @@
 // The caption models PoWatch can run, and how the in-browser one is loaded, prompted and decoded. Shared
 // by inference-worker.js; nothing here touches the DOM or imports the library itself.
 
-// The models Settings offers. They run on this machine's GPU through its own Ollama server; each was
-// captioned against the same frames on an RTX 5070 Ti laptop (2026-10-17), and minicpm-v, the default,
-// was nearly as accurate as qwen3-vl at a third of the time. Models that made things up, stalled,
-// came back empty or filled the GPU were left out. Keys are Ollama tags.
-const OLLAMA_CAPTION_MODELS = ['minicpm-v', 'gemma4:12b', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
+// The models Settings offers. They run on this machine's GPU through its own Ollama server; gemma4:12b
+// is the default for highest object/scene detail (with think: false and gender-neutral prompt), falling
+// back to in-browser Florence-2 when Ollama is unavailable. Keys are Ollama tags.
+const OLLAMA_CAPTION_MODELS = ['gemma4:12b', 'minicpm-v', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
 
 export function isOllamaModel(key) {
   return OLLAMA_CAPTION_MODELS.includes(key);

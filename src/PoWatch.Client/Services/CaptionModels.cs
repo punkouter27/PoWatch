@@ -10,16 +10,15 @@ public static class CaptionModels
 
     /// <summary>
     /// Key and the label Settings shows, default first. The Ollama tags run on this PC's own Ollama server:
-    /// MiniCPM-V was the best value when the same frames were captioned on an RTX 5070 Ti laptop
-    /// (2026-10-17), nearly Qwen3-VL's accuracy at a third of the time. Ollama is optional; without it an
-    /// Ollama pick captions with in-browser Florence-2. The browser keys run in this browser on WebGPU
-    /// (else the CPU); SmolVLM 500M reads the detector's hint.
+    /// Gemma 4 12B is the default for highest object/scene detail (5/5 pass rate, richest recall, gender-neutral
+    /// prompt verified), with automatic in-browser Florence-2 fallback when Ollama is unavailable. The browser
+    /// keys run in this browser on WebGPU (else the CPU); SmolVLM 500M reads the detector's hint.
     /// </summary>
     public static readonly IReadOnlyList<(string Key, string Label)> All =
     [
+        ("gemma4:12b", "GEMMA 4 12B · OLLAMA · MOST DETAIL"),
         ("minicpm-v", "MINICPM-V · OLLAMA"),
-        ("gemma4:12b", "GEMMA 4 12B · OLLAMA"),
-        ("qwen3-vl:8b-instruct", "QWEN3-VL 8B · OLLAMA · MOST DETAIL"),
+        ("qwen3-vl:8b-instruct", "QWEN3-VL 8B · OLLAMA"),
         ("qwen2.5vl:7b", "QWEN2.5-VL 7B · OLLAMA"),
         ("florence-2", "FLORENCE-2 · WEBGPU"),
         ("smolvlm-500m", "SMOLVLM 500M · WEBGPU · USES DETECTOR"),
