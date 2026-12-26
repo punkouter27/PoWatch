@@ -113,7 +113,10 @@ public sealed class PersonProfileAveragingTests
             SkinHex = "#D2AF91",
             DuchenneSmileShare = 0.75,
             ExpressivenessScore = 62,
-            PreferredSide = "Center"
+            PreferredSide = "Center",
+            PallettScore = 84.5,
+            PortraitPoseScore = 88,
+            FramingScore = 91
         }, TestContext.Current.CancellationToken);
         var updated = Assert.Single(await service.ListAsync(User, TestContext.Current.CancellationToken));
         Assert.Equal(3.2, updated.Stats.CanthalTiltMean);
@@ -127,6 +130,9 @@ public sealed class PersonProfileAveragingTests
         Assert.Equal(0.75, updated.Stats.DuchenneSmileShare);
         Assert.Equal(62, updated.Stats.ExpressivenessMean);
         Assert.Equal("Center", updated.Stats.PreferredSide);
+        Assert.Equal(84.5, updated.Stats.PallettMean);
+        Assert.Equal(88, updated.Stats.PortraitPoseMean);
+        Assert.Equal(91, updated.Stats.FramingMean);
     }
 
     [Fact]

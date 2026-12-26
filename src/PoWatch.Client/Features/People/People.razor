@@ -158,8 +158,11 @@
 
                         <FactRow Facts="@([
                             new("Beauty", person.Stats.BeautyMean is { } bm ? $"{bm:0}" : null, "Classical proportion canon"),
+                            new("New golden", person.Stats.PallettMean is { } pm ? $"{pm:0}" : null, "Pallett proportion score"),
                             new("Symmetry", person.Stats.SymmetryMean is { } sym ? $"{sym:P0}" : null),
                             new("Shape", person.Stats.FaceShape),
+                            new("Pose", person.Stats.PortraitPoseMean is { } pp ? $"{pp:0}" : null),
+                            new("Framing", person.Stats.FramingMean is { } fm ? $"{fm:0}" : null),
                             new("Age", person.Stats.AgeMean is { } am ? $"{am:0} yrs" : person.Stats.AgeBand),
                             new("Mood", person.Stats.MoodMean is { } md ? $"{md:0}" : null, person.Stats.Emotion is { } em ? $"Most often {em}" : null),
                             new("Focus", person.Stats.AttentionShare is { } att ? $"{att:P0}" : null),

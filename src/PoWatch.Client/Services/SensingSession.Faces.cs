@@ -177,6 +177,12 @@ public sealed partial class SensingSession
         }
     }
 
+    private void ConsiderPortrait(FaceReadout face)
+    {
+        var portraitName = _personBySlot.GetValueOrDefault(face.Slot)?.DisplayName ?? face.Label;
+        Consider(_highlights.OnFacePortrait(face, portraitName), time.GetUtcNow());
+    }
+
     private BodyReadout? MatchBodyForFace(FaceReadout face)
     {
         var bodies = Bodies.InView;
@@ -234,6 +240,10 @@ public sealed partial class SensingSession
         session._faceTrends.Observe(faces, Stopwatch.GetElapsedTime(session._facesStarted).TotalSeconds);
         session.FeedConversationVisuals();
         session.PushFaceLabels(faces);
+        if (faces.OrderByDescending(f => (f.PortraitPoseScore ?? 0) + (f.DuchenneScore ?? 0)).FirstOrDefault() is { } bestPortrait)
+        {
+            session.ConsiderPortrait(bestPortrait);
+        }
         session.Notify();
     }
 
@@ -553,7 +563,10 @@ public sealed partial class SensingSession
             SkinHex = face.Appearance?.SkinHex,
             DuchenneSmileShare = face.Expressions?.DuchenneSmileShare,
             ExpressivenessScore = face.Expressions?.ExpressivenessScore,
-            PreferredSide = face.Expressions?.PreferredSideLabel
+            PreferredSide = face.Expressions?.PreferredSideLabel,
+            PallettScore = face.PallettScore,
+            PortraitPoseScore = face.PortraitPoseScore,
+            FramingScore = face.FramingScore
         };
 
         var result = await api.ObservePersonAsync(request);

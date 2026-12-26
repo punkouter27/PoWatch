@@ -78,6 +78,9 @@ public sealed class PersonAppearanceStatsDto
     public double? DuchenneSmileShare { get; init; }
     public double? ExpressivenessMean { get; init; }
     public string? PreferredSide { get; init; }
+    public double? PallettMean { get; init; }
+    public double? PortraitPoseMean { get; init; }
+    public double? FramingMean { get; init; }
 }
 
 public sealed class PersonProfileDto
@@ -184,6 +187,9 @@ public sealed class ObservePersonRequestDto
     public double? DuchenneSmileShare { get; init; }
     public double? ExpressivenessScore { get; init; }
     public string? PreferredSide { get; init; }
+    public double? PallettScore { get; init; }
+    public double? PortraitPoseScore { get; init; }
+    public double? FramingScore { get; init; }
 }
 
 public sealed class ObservePersonResultDto

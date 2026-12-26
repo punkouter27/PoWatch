@@ -15,6 +15,11 @@ public sealed class HighlightRules(TimeProvider time, int maxPerHour = 20)
     public const double SpikeMotion = 0.15;
     public static readonly TimeSpan SpikeCooldown = TimeSpan.FromMinutes(10);
 
+    public const double MinPortraitPose = 80;
+    public const double MinDuchenneScore = 60;
+    public const double MinPortraitFraming = 65;
+    public static readonly TimeSpan PortraitCooldown = TimeSpan.FromMinutes(10);
+
     /// <summary>How many recent captions a new one is compared with.</summary>
     public const int NoveltyWindow = 10;
 
@@ -33,6 +38,7 @@ public sealed class HighlightRules(TimeProvider time, int maxPerHour = 20)
     private readonly Queue<(HashSet<string> Words, float[]? Embedding)> _recentCaptions = new();
     private readonly Queue<DateTimeOffset> _kept = new();
     private DateTimeOffset? _lastSpikeUtc;
+    private DateTimeOffset? _lastPortraitUtc;
 
     public Highlight? OnDetections(TrackerFrame frame)
     {
@@ -51,6 +57,27 @@ public sealed class HighlightRules(TimeProvider time, int maxPerHour = 20)
 
         var highlight = Keep(new Highlight("Motion spike", Math.Min(1, sample.Motion * 3)));
         if (highlight is not null) _lastSpikeUtc = now;
+        return highlight;
+    }
+
+    /// <summary>Captures a portrait highlight when a face shows a flattering pose, genuine smile, and clean framing.</summary>
+    public Highlight? OnFacePortrait(FaceReadout face, string? displayName = null)
+    {
+        ArgumentNullException.ThrowIfNull(face);
+        if (face.PortraitPoseScore is not { } pose || pose < MinPortraitPose) return null;
+        var duchenne = face.DuchenneScore ?? (face.Expressions?.SmileType == "Genuine" && face.SmileScore >= 40 ? face.SmileScore.Value : 0);
+        if (duchenne < MinDuchenneScore) return null;
+        if (face.FramingScore is { } framing && framing < MinPortraitFraming) return null;
+
+        var now = time.GetUtcNow();
+        if (now - _lastPortraitUtc < PortraitCooldown) return null;
+
+        var composite = ((pose * 0.45) + (duchenne * 0.35) + ((face.FramingScore ?? 75) * 0.20)) / 100.0;
+        var score = Math.Round(Math.Clamp(0.80 + (composite * 0.16), 0.80, 0.96), 2);
+        var who = string.IsNullOrWhiteSpace(displayName) ? (face.Label ?? "Portrait") : displayName.Trim();
+        var angle = face.PortraitPoseLabel ?? "Portrait";
+        var highlight = Keep(new Highlight($"{who} · genuine smile ({angle})", score));
+        if (highlight is not null) _lastPortraitUtc = now;
         return highlight;
     }
 

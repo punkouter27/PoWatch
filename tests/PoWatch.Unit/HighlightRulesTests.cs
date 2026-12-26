@@ -37,6 +37,21 @@ public sealed class HighlightRulesTests
         // An hour later the budget refills and a cooled-down spike is kept again.
         time.Advance(TimeSpan.FromMinutes(56));
         Assert.NotNull(rules.OnPixel(Motion(0.25)));
+
+        // Portrait highlight requires flattering pose, genuine smile, clean framing, and respects cooldown.
+        var portraitRules = new HighlightRules(time, maxPerHour: 5);
+        var offAngle = new FaceReadout(1, "Alex", 70, null, 0, null, 0, 1, PortraitPoseScore: 45, PortraitPoseLabel: "Off-angle", DuchenneScore: 80, FramingScore: 85);
+        Assert.Null(portraitRules.OnFacePortrait(offAngle, "Alex"));
+        var neutral = offAngle with { PortraitPoseScore = 88, PortraitPoseLabel = "3/4 Portrait", DuchenneScore = 20 };
+        Assert.Null(portraitRules.OnFacePortrait(neutral, "Alex"));
+        var great = neutral with { DuchenneScore = 76, FramingScore = 84 };
+        var keptPortrait = portraitRules.OnFacePortrait(great, "Alex");
+        Assert.NotNull(keptPortrait);
+        Assert.Contains("genuine smile", keptPortrait!.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.InRange(keptPortrait.Score, 0.80, 0.96);
+        Assert.Null(portraitRules.OnFacePortrait(great, "Alex"));
+        time.Advance(HighlightRules.PortraitCooldown);
+        Assert.NotNull(portraitRules.OnFacePortrait(great, "Alex"));
     }
 
     [Fact]

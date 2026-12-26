@@ -70,6 +70,9 @@ else
                         new("Golden φ", p.Stats.GoldenMean is { } gm ? $"{gm:P0}" : null),
                         new("Thirds", p.Stats.ThirdsMean is { } tm ? $"{tm:P0}" : null),
                         new("Fifths", p.Stats.FifthsMean is { } fm ? $"{fm:P0}" : null),
+                        new("New golden", p.Stats.PallettMean is { } pm ? $"{pm:0}/100" : null, "Pallett proportion score"),
+                        new("Portrait pose", p.Stats.PortraitPoseMean is { } ppm ? $"{ppm:0}/100" : null),
+                        new("Framing", p.Stats.FramingMean is { } frm ? $"{frm:0}/100" : null),
                         new("Canthal tilt", p.Stats.CanthalTiltMean is { } ct ? $"{ct:+0.0;-0.0;0.0}°" : null, p.Stats.CanthalTiltLabel),
                         new("Eyes", CombinePair(p.Stats.EyeSpacing, p.Stats.EyeShape)),
                         new("Brows", p.Stats.BrowArch),
@@ -268,8 +271,9 @@ else
     }
 
     private static bool HasHarmonyStats(PersonAppearanceStatsDto s) =>
-        s.BeautyMean is not null || s.SymmetryMean is not null || s.CanthalTiltMean is not null
-        || s.FaceShape is not null || s.DuchenneSmileShare is not null || s.ExpressivenessMean is not null;
+        s.BeautyMean is not null || s.PallettMean is not null || s.PortraitPoseMean is not null || s.FramingMean is not null
+        || s.SymmetryMean is not null || s.CanthalTiltMean is not null || s.FaceShape is not null
+        || s.DuchenneSmileShare is not null || s.ExpressivenessMean is not null;
 
     private static string? CombinePair(string? a, string? b)
     {

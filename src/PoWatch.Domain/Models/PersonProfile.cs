@@ -91,6 +91,12 @@ public sealed record PersonProfileStats
     public int DuchenneSmileCount { get; init; }
     public double ExpressivenessSum { get; init; }
     public int ExpressivenessCount { get; init; }
+    public double PallettSum { get; init; }
+    public int PallettCount { get; init; }
+    public double PortraitPoseSum { get; init; }
+    public int PortraitPoseCount { get; init; }
+    public double FramingSum { get; init; }
+    public int FramingCount { get; init; }
 
     public string? EyeColorHex { get; init; }
     public string? HairColorHex { get; init; }

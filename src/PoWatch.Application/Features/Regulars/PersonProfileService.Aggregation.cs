@@ -92,6 +92,12 @@ public sealed partial class PersonProfileService
         DuchenneSmileCount = a.DuchenneSmileCount + b.DuchenneSmileCount,
         ExpressivenessSum = a.ExpressivenessSum + b.ExpressivenessSum,
         ExpressivenessCount = a.ExpressivenessCount + b.ExpressivenessCount,
+        PallettSum = a.PallettSum + b.PallettSum,
+        PallettCount = a.PallettCount + b.PallettCount,
+        PortraitPoseSum = a.PortraitPoseSum + b.PortraitPoseSum,
+        PortraitPoseCount = a.PortraitPoseCount + b.PortraitPoseCount,
+        FramingSum = a.FramingSum + b.FramingSum,
+        FramingCount = a.FramingCount + b.FramingCount,
         EyeColorHex = a.EyeColorHex ?? b.EyeColorHex,
         HairColorHex = a.HairColorHex ?? b.HairColorHex,
         SkinHex = a.SkinHex ?? b.SkinHex,
@@ -207,6 +213,12 @@ public sealed partial class PersonProfileService
             DuchenneSmileCount = s.DuchenneSmileCount + (r.DuchenneSmileShare is not null ? 1 : 0),
             ExpressivenessSum = s.ExpressivenessSum + (r.ExpressivenessScore ?? 0),
             ExpressivenessCount = s.ExpressivenessCount + (r.ExpressivenessScore is not null ? 1 : 0),
+            PallettSum = s.PallettSum + (r.PallettScore ?? 0),
+            PallettCount = s.PallettCount + (r.PallettScore is not null ? 1 : 0),
+            PortraitPoseSum = s.PortraitPoseSum + (r.PortraitPoseScore ?? 0),
+            PortraitPoseCount = s.PortraitPoseCount + (r.PortraitPoseScore is not null ? 1 : 0),
+            FramingSum = s.FramingSum + (r.FramingScore ?? 0),
+            FramingCount = s.FramingCount + (r.FramingScore is not null ? 1 : 0),
             EyeColorHex = ClipHex(r.EyeColorHex) ?? s.EyeColorHex,
             HairColorHex = ClipHex(r.HairColorHex) ?? s.HairColorHex,
             SkinHex = ClipHex(r.SkinHex) ?? s.SkinHex,
@@ -324,7 +336,10 @@ public sealed partial class PersonProfileService
                 SkinHex = s.SkinHex,
                 DuchenneSmileShare = s.DuchenneSmileCount > 0 ? Math.Round(s.DuchenneSmileSum / s.DuchenneSmileCount, 2) : null,
                 ExpressivenessMean = s.ExpressivenessCount > 0 ? Math.Round(s.ExpressivenessSum / s.ExpressivenessCount, 0) : null,
-                PreferredSide = PersonProfile.MostCommon(s.PreferredSideVotes, null)
+                PreferredSide = PersonProfile.MostCommon(s.PreferredSideVotes, null),
+                PallettMean = s.PallettCount > 0 ? Math.Round(s.PallettSum / s.PallettCount, 1) : null,
+                PortraitPoseMean = s.PortraitPoseCount > 0 ? Math.Round(s.PortraitPoseSum / s.PortraitPoseCount, 0) : null,
+                FramingMean = s.FramingCount > 0 ? Math.Round(s.FramingSum / s.FramingCount, 0) : null
             }
         };
     }
