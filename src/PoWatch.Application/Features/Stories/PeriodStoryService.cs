@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using PoWatch.Application.Contracts;
@@ -22,6 +24,7 @@ public sealed class PeriodStoryService(
     IStoryStore stories,
     ISensingLog sensingLog,
     IRegularStore regulars,
+    IPersonProfileStore people,
     IEnumerable<IChatClient> chatClients,
     ILogger<PeriodStoryService> logger)
 {
@@ -36,7 +39,9 @@ public sealed class PeriodStoryService(
         var from = month ? new DateOnly(anyDay.Year, anyDay.Month, 1) : LocalDay.WeekStart(anyDay);
         var to = month ? from.AddMonths(1).AddDays(-1) : from.AddDays(6);
 
-        var names = (await regulars.ListAsync(userId, cancellationToken)).ToDictionary(r => r.Id, r => r.DisplayName);
+        var names = NarrationWords.MergePersonNames(
+            await regulars.ListAsync(userId, cancellationToken),
+            await people.ListAsync(userId, cancellationToken));
         var inPeriod = await sessions.ListBetweenAsync(userId, LocalDay.Window(from, zone).StartUtc, LocalDay.Window(to, zone).EndUtc, cancellationToken);
         var closed = inPeriod.Where(s => !s.IsRunning).ToList();
         var storyResults = await Task.WhenAll(closed.Select(async s => (Session: s, Story: await stories.GetStoryAsync(userId, s.Id, cancellationToken))));
@@ -101,8 +106,11 @@ public sealed class PeriodStoryService(
             if (string.IsNullOrWhiteSpace(text)) return (template, "template");
             if (!RecapPrompt.KeepsToFacts(text, facts))
             {
-                logger.LogWarning("AI period story used a number that is not in the days; telling each day's opening instead.");
-                return (template, "template");
+                var unexpected = RecapPrompt.UnexpectedNumbers(text, facts);
+                logger.LogWarning("AI period story introduced unexpected numbers ({Numbers}); attempting one guided repair.", string.Join(", ", unexpected));
+                var repaired = await TryRepairAsync(chat, RecapPrompt.PeriodSystem(month ? "month" : "week"), text, unexpected, facts, cancellationToken);
+                if (repaired is null) return (template, "template");
+                text = repaired;
             }
             return (text, chat.GetService<ChatClientMetadata>()?.ProviderName ?? "ai");
         }
@@ -110,6 +118,50 @@ public sealed class PeriodStoryService(
         {
             logger.LogWarning(ex, "AI period story failed on every model; telling each day's opening instead.");
             return (template, "template");
+        }
+    }
+
+    /// <summary>Spoken audio briefing for a week or month story, cached in user media storage.</summary>
+    public async Task<BriefingDto> BriefingAsync(
+        string userId,
+        bool month,
+        DateOnly anyDay,
+        TimeZoneInfo zone,
+        string style,
+        string length,
+        ISpeechSynthesizer speech,
+        IUserMediaStore media,
+        CancellationToken cancellationToken)
+    {
+        var story = await TellAsync(userId, month, anyDay, zone, cancellationToken);
+        var title = month
+            ? story.From.ToString("MMMM yyyy", CultureInfo.InvariantCulture)
+            : $"the week of {story.From.ToString("ddd d MMM", CultureInfo.InvariantCulture)}";
+        var fakeRecap = new RecapDto { Title = title, Summary = story.Story };
+        var text = TemplateRecap.SpokenBriefing(fakeRecap, story.Story, length);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{RecapStyles.Normalize(style)}|{RecapLengths.Normalize(length)}|{text}")))[..16];
+        var name = string.Create(CultureInfo.InvariantCulture, $"period-{(month ? "month" : "week")}-{anyDay:yyyyMMdd}-{hash}.mp3");
+        var audio = await media.GetAsync(userId, name, cancellationToken);
+        if (audio is null && (audio = await speech.SpeakAsync(text, cancellationToken, style)) is not null)
+            await media.SaveAsync(userId, name, audio, cancellationToken);
+        return new BriefingDto(text, audio is null ? null : $"data:audio/mpeg;base64,{Convert.ToBase64String(audio)}");
+    }
+
+    private async Task<string?> TryRepairAsync(IChatClient model, string systemPrompt, string draft, IReadOnlyList<double> unexpected, string facts, CancellationToken ct)
+    {
+        try
+        {
+            var response = await model.GetResponseAsync(
+                [new ChatMessage(ChatRole.System, systemPrompt), new ChatMessage(ChatRole.User, RecapPrompt.RepairPrompt(draft, unexpected, facts))],
+                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = 900 },
+                ct);
+            var fixedText = response.Text?.Trim();
+            return !string.IsNullOrWhiteSpace(fixedText) && RecapPrompt.KeepsToFacts(fixedText, facts) ? fixedText : null;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Period story self-repair failed; falling back to template.");
+            return null;
         }
     }
 

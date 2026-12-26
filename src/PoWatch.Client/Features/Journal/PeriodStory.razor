@@ -1,7 +1,8 @@
 @inject PoWatchApiClient Api
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
-@* The story of a whole week or month (PeriodStoryService), with the days it was told from under it,
-   newest first. ◀ ▶ step back and forth a week or a month at a time. *@
+@* The story of a whole week or month (PeriodStoryService), with Listen and synced paragraph highlight. *@
 <TerminalPanel Title="@Heading" Class="reader story-card" Test="period-story">
     <ChildContent>
         @if (_loading)
@@ -14,12 +15,30 @@
         }
         else
         {
+            var paragraphs = _story.Story.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             <div class="session-story">
-                @foreach (var paragraph in _story.Story.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                <div class="story-controls">
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
+                                  Disabled="@_listeningBusy" Click="ListenAsync" data-test="period-story-listen">@(_listeningBusy ? "Preparing…" : $"▶ Listen to this {Kind}")</RadzenButton>
+                    @if (_reading)
+                    {
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="StopAsync">Stop</RadzenButton>
+                    }
+                    @if (_briefing?.AudioDataUrl is { } audio)
+                    {
+                        <audio @ref="_audioEl" controls autoplay src="@audio" data-test="period-story-audio"></audio>
+                    }
+                    @if (_listenMessage is not null)
+                    {
+                        <span class="term-stat-hint" role="status">@_listenMessage</span>
+                    }
+                </div>
+
+                @for (var i = 0; i < paragraphs.Length; i++)
                 {
-                    <p class="session-story-text" data-test="period-story-text">@paragraph</p>
+                    <p class="session-story-text @(_readingIndex == i ? "is-reading" : null)" data-test="period-story-text">@paragraphs[i]</p>
                 }
-                @if (_story.Days.Count > 0)
+                @if (_story.Days.Count > 1)
                 {
                     <details class="session-story-chapters" open>
                         <summary>@_story.Days.Count @(_story.Days.Count == 1 ? "DAY" : "DAYS") · NEWEST FIRST</summary>
@@ -47,6 +66,15 @@
 
     private (string, DateOnly)? _shown;
     private bool _loading = true;
+    private bool _listeningBusy;
+    private bool _reading;
+    private bool _audioTracked;
+    private int _readingIndex = -1;
+    private int _paragraphCount = 1;
+    private string? _listenMessage;
+    private BriefingDto? _briefing;
+    private ElementReference _audioEl;
+    private DotNetObjectReference<PeriodStory>? _dotNetRef;
     private PeriodStoryDto? _story;
 
     private bool Month => Kind == "month";
@@ -65,12 +93,62 @@
         await LoadAsync(day);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_audioTracked && _briefing?.AudioDataUrl is not null)
+        {
+            _audioTracked = true;
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            await JS.TryInvokeVoidAsync("powatchExtras.trackAudio", _audioEl, _paragraphCount, _dotNetRef);
+        }
+    }
+
+    [JSInvokable]
+    public Task OnReadingIndex(int index)
+    {
+        _readingIndex = index;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
     private async Task LoadAsync(DateOnly day)
     {
-        (_loading, _story) = (true, null);
+        (_loading, _story, _briefing, _listenMessage, _readingIndex) = (true, null, null, null, -1);
         var kind = Kind;
         var story = await Api.GetPeriodStoryAsync(Month, day, TimeZoneInfo.Local.Id);
         if ((kind, day) != _shown) return;
         (_story, _loading) = (story, false);
+    }
+
+    private async Task ListenAsync()
+    {
+        var day = Day is { } d && d <= Today ? d : Today;
+        _listeningBusy = true;
+        _listenMessage = null;
+        _audioTracked = false;
+        _paragraphCount = Math.Max(1, _story?.Story.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length ?? 1);
+        var briefing = await Api.GetPeriodBriefingAsync(Month, day, TimeZoneInfo.Local.Id);
+        _listeningBusy = false;
+        _briefing = briefing;
+        if (briefing is null) _listenMessage = "Audio briefing could not be loaded.";
+        else if (briefing.AudioDataUrl is null)
+        {
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            _reading = await JS.TryInvokeAsync<bool>("powatchExtras.say", _story?.Story ?? briefing.Text, _dotNetRef);
+            _listenMessage = _reading ? "Read by this browser's voice." : "This browser cannot read aloud.";
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        _reading = false;
+        _readingIndex = -1;
+        await JS.TryInvokeVoidAsync("powatchExtras.hush");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_reading) await JS.TryInvokeVoidAsync("powatchExtras.hush");
+        _dotNetRef?.Dispose();
     }
 }

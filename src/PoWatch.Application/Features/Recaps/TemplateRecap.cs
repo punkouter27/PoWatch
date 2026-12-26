@@ -24,7 +24,10 @@ public sealed record RecapFacts(
     SpaceStatsDto? Space = null,
     SessionSummaryDto? DaySummary = null,
     IReadOnlyList<string>? NamedPeople = null,
-    string Style = RecapStyles.Story);
+    string Style = RecapStyles.Story,
+    IReadOnlyList<string>? ContinuityNotes = null,
+    string? RoomLabel = null,
+    string Length = RecapLengths.Standard);
 
 /// <summary>
 /// The deterministic recap: always available, needs no AI, and is what an AI rewrite falls back to.
@@ -55,14 +58,17 @@ public static partial class TemplateRecap
         var hourly = BuildHourlyOccupancy(facts);
         var headline = BuildHeadline(facts, names, vsUsual);
 
+        var normalizedLength = RecapLengths.Normalize(facts.Length);
         return new RecapDto
         {
             Title = facts.Title,
             Subtitle = facts.Subtitle,
             Headline = headline,
             Style = RecapStyles.Normalize(facts.Style),
+            Length = normalizedLength == RecapLengths.Standard ? null : normalizedLength,
             VsUsual = vsUsual,
             Vibes = vibes,
+            PullQuotes = BuildPullQuotes(facts.Events),
             HourlyOccupancy = hourly,
             FromUtc = facts.FromUtc,
             ToUtc = facts.ToUtc,
@@ -85,30 +91,73 @@ public static partial class TemplateRecap
         };
     }
 
-    /// <summary>A tight ~20-second spoken script for "Listen to this day".</summary>
-    public static string SpokenBriefing(RecapDto recap)
+    /// <summary>An ear-first spoken script for "Listen", sized to the requested length budget.</summary>
+    public static string SpokenBriefing(RecapDto recap, string? storyText = null, string length = RecapLengths.Standard)
     {
         ArgumentNullException.ThrowIfNull(recap);
+        var budget = RecapLengths.Normalize(length) switch
+        {
+            RecapLengths.Quick => 500,
+            RecapLengths.Full => 2400,
+            _ => 1400,
+        };
+        var sentenceCap = RecapLengths.Normalize(length) switch
+        {
+            RecapLengths.Quick => 2,
+            RecapLengths.Full => 8,
+            _ => 4,
+        };
+
         var parts = new List<string> { $"Here is {recap.Title}." };
         if (!string.IsNullOrWhiteSpace(recap.Headline))
-            parts.Add(EnsurePeriod(recap.Headline));
+            parts.Add(EnsurePeriod(ForSpeech(recap.Headline)));
 
-        var summary = recap.Summary?.Trim() ?? string.Empty;
-        if (summary.Length > 0)
+        var sourceBody = !string.IsNullOrWhiteSpace(storyText) ? storyText.Trim() : (recap.Summary?.Trim() ?? string.Empty);
+        if (sourceBody.Length > 0)
         {
-            var sentences = SentenceSplit().Split(summary).Where(s => !string.IsNullOrWhiteSpace(s)).Take(2);
-            var trimmed = string.Join(' ', sentences);
-            if (trimmed.Length > 340) trimmed = trimmed[..340].TrimEnd() + "…";
-            parts.Add(EnsurePeriod(trimmed));
+            var paragraphs = sourceBody.Replace("\n\n", " ", StringComparison.Ordinal);
+            var sentences = SentenceSplit().Split(paragraphs).Where(s => !string.IsNullOrWhiteSpace(s)).Take(sentenceCap);
+            parts.Add(EnsurePeriod(ForSpeech(string.Join(' ', sentences))));
         }
 
+        if (recap.PullQuotes.Count > 0 && RecapLengths.Normalize(length) != RecapLengths.Quick)
+            parts.Add($"One line overheard: \"{ForSpeech(recap.PullQuotes[0])}\".");
+
         if (!string.IsNullOrWhiteSpace(recap.VsUsual))
-            parts.Add(EnsurePeriod(recap.VsUsual));
-        else if (recap.Vibes.Count > 0)
-            parts.Add($"Quick stats: {string.Join(", ", recap.Vibes.Take(3))}.");
+            parts.Add(EnsurePeriod(ForSpeech(recap.VsUsual)));
 
         var text = string.Join(' ', parts);
-        return text.Length > 600 ? text[..600].TrimEnd() : text;
+        if (text.Length <= budget) return text;
+        var cut = text[..budget];
+        var lastSpace = cut.LastIndexOf(' ');
+        return (lastSpace > 40 ? cut[..lastSpace] : cut).TrimEnd(' ', ',', ';') + "…";
+    }
+
+    private static List<string> BuildPullQuotes(IReadOnlyList<SceneEvent>? events)
+    {
+        if (events is null || events.Count == 0) return [];
+        return [.. events
+            .Where(e => e.Kind == SceneEventKind.Speech && !NarrationWords.IsFillerSpeech(e.Text))
+            .Select(e => string.Join(' ', e.Text!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim())
+            .Where(q => q.Length >= 8 && q.Length <= 180)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(3)];
+    }
+
+    private static string ForSpeech(string text)
+    {
+        var cleaned = text.Replace(" · ", ", ", StringComparison.Ordinal).Replace("·", ",", StringComparison.Ordinal);
+        cleaned = KelvinToken().Replace(cleaned, string.Empty);
+        cleaned = ClockToken().Replace(cleaned, m =>
+        {
+            var h = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            var min = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            var period = h >= 12 ? "PM" : "AM";
+            var h12 = h % 12;
+            if (h12 == 0) h12 = 12;
+            return min == 0 ? $"{h12} {period}" : $"{h12}:{min:00} {period}";
+        });
+        return string.Join(' ', cleaned.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
     }
 
     /// <summary>Maps regular IDs to display names; collapses unnamed "Person N" labels to the sole named person when unambiguous.</summary>
@@ -307,7 +356,7 @@ public static partial class TemplateRecap
             if (scene.SceneRegions.Count > 0) highlights.Add($"Scene details: {string.Join(", ", scene.SceneRegions.Take(5))}.");
             if (scene.ConversationTurns > 0)
             {
-                var parts = new List<string> { $"{scene.ConversationTurns} turns ({scene.TurnSwitches} switches)" };
+                var parts = new List<string> { $"{scene.ConversationTurns} turn{(scene.ConversationTurns == 1 ? string.Empty : "s")} ({scene.TurnSwitches} switch{(scene.TurnSwitches == 1 ? string.Empty : "es")})" };
                 if (scene.SpeakerWordShares.Count > 0)
                     parts.Add(string.Join(", ", scene.SpeakerWordShares.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} {kv.Value:0}%")));
                 if (scene.MeanWordsPerMin is { } wpm) parts.Add($"~{wpm:0} wpm");
@@ -421,4 +470,10 @@ public static partial class TemplateRecap
 
     [GeneratedRegex(@"(?<=[.!?])\s+")]
     private static partial Regex SentenceSplit();
+
+    [GeneratedRegex(@"\s*\(?\b\d{4,5}\s*K\)?")]
+    private static partial Regex KelvinToken();
+
+    [GeneratedRegex(@"\b([01]?\d|2[0-3]):([0-5]\d)\b")]
+    private static partial Regex ClockToken();
 }

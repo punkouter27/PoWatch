@@ -57,7 +57,7 @@ public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassF
         public int Calls { get; private set; }
 
         // Bigger than a table property can hold, as real speech is.
-        public Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken)
+        public Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken, string? style = null)
         {
             Calls++;
             return Task.FromResult<byte[]?>(new byte[300_000]);

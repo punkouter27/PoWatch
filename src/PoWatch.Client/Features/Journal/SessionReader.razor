@@ -32,7 +32,7 @@ else
             <ChildContent>
                 <div class="session-top-row">
                     <div class="session-story-wrap">
-                        <SessionStory SessionId="@_session.Id" NewestFirst="true" />
+                        <SessionStory SessionId="@_session.Id" NewestFirst="true" Moments="@_moments" />
                     </div>
                     @if (_presence is { } p)
                     {

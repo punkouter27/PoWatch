@@ -13,8 +13,10 @@ public sealed record RecapDto
     public string Subtitle { get; init; } = string.Empty;
     public string Headline { get; init; } = string.Empty;
     public string Style { get; init; } = "story";
+    public string? Length { get; init; }
     public string? VsUsual { get; init; }
     public List<string> Vibes { get; init; } = [];
+    public List<string> PullQuotes { get; init; } = [];
     public List<double> HourlyOccupancy { get; init; } = [];
     public DateTimeOffset FromUtc { get; init; }
     public DateTimeOffset ToUtc { get; init; }

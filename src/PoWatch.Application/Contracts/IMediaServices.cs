@@ -3,7 +3,7 @@ namespace PoWatch.Application.Contracts;
 /// <summary>An Azure voice reading a short text as MP3; null when this server has none or it did not answer.</summary>
 public interface ISpeechSynthesizer
 {
-    Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken);
+    Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken, string? style = null);
 }
 
 /// <summary>

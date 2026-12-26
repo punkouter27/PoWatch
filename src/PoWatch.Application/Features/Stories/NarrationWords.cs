@@ -177,4 +177,89 @@ internal static class NarrationWords
         var text = Capital(caption.Trim());
         return text.EndsWith('.') || text.EndsWith('!') || text.EndsWith('?') ? text : text + ".";
     }
+
+    private static readonly HashSet<string> FillerWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mm", "mmm", "mhm", "uh", "um", "umm", "hmm", "hm", "ah", "oh", "eh", "er", "yeah", "yep", "ok", "okay",
+        "the", "and", "you", "bye"
+    };
+
+    private static readonly string[] WhisperHallucinations =
+    [
+        "subtitles by", "thank you for watching", "thanks for watching", "please subscribe", "subscribe",
+        "amara.org", "[music]", "(music)", "(applause)", "[applause]", "[laughter]", "(laughter)",
+        "[silence]", "(silence)", "[blank_audio]", "transcribed by"
+    ];
+
+    /// <summary>Skips 1-word fillers, repeated-word loops, and common Whisper silence hallucinations.</summary>
+    internal static bool IsFillerSpeech(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var trimmed = text.Trim();
+        if (WhisperHallucinations.Any(h => trimmed.Contains(h, StringComparison.OrdinalIgnoreCase))) return true;
+        var letters = new string([.. trimmed.Where(c => char.IsLetter(c) || char.IsWhiteSpace(c))]).Trim();
+        if (letters.Length < 4) return true;
+        var words = letters.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 1 && FillerWords.Contains(words[0])) return true;
+        if (words.Length >= 2 && words.All(w => w.Equals(words[0], StringComparison.OrdinalIgnoreCase))) return true;
+        return false;
+    }
+
+    /// <summary>True when two captions share at least 65% of their content words (3+ letters).</summary>
+    internal static bool AreNearDuplicateCaptions(string a, string b)
+    {
+        var setA = ContentWords(a);
+        var setB = ContentWords(b);
+        if (setA.Count == 0 || setB.Count == 0)
+            return string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+        var overlap = setA.Count(setB.Contains);
+        var union = setA.Count + setB.Count - overlap;
+        return union > 0 && (double)overlap / union >= 0.65;
+    }
+
+    private static HashSet<string> ContentWords(string text)
+    {
+        var cleaned = new string([.. text.Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ')]);
+        return [.. cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 3)];
+    }
+
+    /// <summary>
+    /// Builds a unified ID → display name dictionary from clothing-based <see cref="Regular"/> records
+    /// and face-matched <see cref="PersonProfile"/> records, collapsing anonymous "Person N" regulars
+    /// to a named profile when unambiguous.
+    /// </summary>
+    internal static Dictionary<string, string> MergePersonNames(
+        IEnumerable<Regular> regulars,
+        IEnumerable<PersonProfile>? profiles = null)
+    {
+        var names = regulars.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.DisplayName, StringComparer.Ordinal);
+        if (profiles is null) return names;
+
+        var namedProfiles = profiles
+            .Where(p => !string.IsNullOrWhiteSpace(p.CustomName))
+            .ToList();
+        foreach (var profile in namedProfiles)
+            names[profile.Id] = profile.CustomName!.Trim();
+
+        if (namedProfiles.Count == 1)
+        {
+            var realName = namedProfiles[0].CustomName!.Trim();
+            foreach (var key in names.Keys.ToList())
+            {
+                if (IsAnonymousPerson(names[key]))
+                    names[key] = realName;
+            }
+        }
+
+        return names;
+    }
+
+    private static bool IsAnonymousPerson(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var span = name.AsSpan().Trim();
+        if (!span.StartsWith("Person ", StringComparison.OrdinalIgnoreCase)) return false;
+        var rest = span[7..].TrimStart('#');
+        return rest.Length > 0 && rest.ToArray().All(char.IsDigit);
+    }
 }

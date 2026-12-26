@@ -329,18 +329,6 @@ public static class SceneNarrator
     private static string Clock(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
 
-    private static readonly HashSet<string> FillerWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "mm", "mmm", "mhm", "uh", "um", "umm", "hmm", "hm", "ah", "oh", "eh", "er", "yeah", "yep", "ok", "okay"
-    };
-
-    /// <summary>Skips 1-word filler utterances ("Mm.", "Uh.") so they do not clutter recaps.</summary>
-    internal static bool IsFillerSpeech(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return true;
-        var letters = new string([.. text.Where(c => char.IsLetter(c) || char.IsWhiteSpace(c))]).Trim();
-        if (letters.Length < 4) return true;
-        var words = letters.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return words.Length == 1 && FillerWords.Contains(words[0]);
-    }
+    /// <summary>Skips 1-word fillers and Whisper hallucinations so they do not clutter recaps.</summary>
+    internal static bool IsFillerSpeech(string? text) => NarrationWords.IsFillerSpeech(text);
 }

@@ -514,7 +514,7 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         {
             return;
         }
-        await RunLoopAsync(ChapterEvery, c => api.UpdateStoryAsync(sessionId, c), ct);
+        await RunLoopAsync(ChapterEvery, c => api.UpdateStoryAsync(sessionId, cancellationToken: c), ct);
     }
 
     private static async Task RunLoopAsync(TimeSpan period, Func<CancellationToken, Task> step, CancellationToken ct)

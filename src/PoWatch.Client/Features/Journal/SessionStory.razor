@@ -1,8 +1,49 @@
-@* A session's story (StoryService on the server): a chapter for every ten minutes, joined into one
-   story once the session has ended, with the chapters under it. Loading it writes whatever is due. *@
+@* A session's story (StoryService on the server): natural episodes joined into one story once the
+   session has ended, with style/length/retell/listen controls and optional interleaved thumbnails. *@
+@using PoWatch.Shared.Services
 @inject PoWatchApiClient Api
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div class="session-story" data-test="session-story">
+    <div class="story-controls" data-test="session-story-controls">
+        <RadzenSelectBar TValue="string" Value="@_style" Change="@OnStyleChangedAsync"
+                         class="recap-lens" Size="ButtonSize.ExtraSmall" aria-label="Story style">
+            <Items>
+                @foreach (var (key, label) in RecapStyles.All)
+                {
+                    <RadzenSelectBarItem Text="@label" Value="@key" />
+                }
+            </Items>
+        </RadzenSelectBar>
+        <RadzenSelectBar TValue="string" Value="@_length" Change="@OnLengthChangedAsync"
+                         class="recap-lens" Size="ButtonSize.ExtraSmall" aria-label="Story length">
+            <Items>
+                @foreach (var (key, label) in RecapLengths.All)
+                {
+                    <RadzenSelectBarItem Text="@label" Value="@key" />
+                }
+            </Items>
+        </RadzenSelectBar>
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
+                      Disabled="@_loading" Click="@RetellAsync" data-test="session-story-retell">Retell</RadzenButton>
+        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button"
+                      Disabled="@(_loading || _listeningBusy)" Click="@ListenAsync" data-test="session-story-listen">@(_listeningBusy ? "Preparing…" : "▶ Listen")</RadzenButton>
+        @if (_reading)
+        {
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="StopAsync">Stop</RadzenButton>
+        }
+    </div>
+
+    @if (_briefing?.AudioDataUrl is { } audio)
+    {
+        <audio @ref="_audioEl" controls autoplay src="@audio" data-test="session-story-audio"></audio>
+    }
+    @if (_listenMessage is not null)
+    {
+        <span class="term-stat-hint" role="status">@_listenMessage</span>
+    }
+
     @if (_loading)
     {
         <p class="term-empty">Writing the story…</p>
@@ -15,9 +56,19 @@
     {
         @if (_story.Story is { } text)
         {
-            @foreach (var paragraph in text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            var paragraphs = text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var thumbs = Moments.Where(m => !string.IsNullOrEmpty(m.ImageUrl)).Take(paragraphs.Length).ToList();
+            @for (var i = 0; i < paragraphs.Length; i++)
             {
-                <p class="session-story-text @(paragraph == Quiet ? "session-story-text--quiet" : null)" data-test="session-story-text">@paragraph</p>
+                var paragraph = paragraphs[i];
+                <p class="session-story-text @(paragraph == Quiet ? "session-story-text--quiet" : null) @(_readingIndex == i ? "is-reading" : null)" data-test="session-story-text">@paragraph</p>
+                @if (i < thumbs.Count && thumbs[i].ImageUrl is { } url)
+                {
+                    <figure class="session-story-thumb">
+                        <img src="@url" alt="@thumbs[i].Text" loading="lazy" />
+                        <figcaption>@DisplayText.LocalTime(thumbs[i].AtUtc) · @thumbs[i].Text</figcaption>
+                    </figure>
+                }
             }
         }
         else if (_story.Chapters.Count == 0)
@@ -28,8 +79,6 @@
         @* One chapter is the whole story; listing it again under the story would say it twice. *@
         @if (_story.Chapters.Count > 1 || (_story.Chapters.Count == 1 && _story.Story is null))
         {
-            @* Folded once there is a story; open while the session runs,
-               when the chapters are all there is. *@
             <details class="session-story-chapters" open="@(_story.Story is null)">
                 <summary>@(_story.Chapters.Count == 1 ? "1 CHAPTER" : $"{_story.Chapters.Count} CHAPTERS") · EVERY 10 MINUTES@(NewestFirst ? " · NEWEST FIRST" : null)</summary>
                 <ol>
@@ -44,26 +93,111 @@
 </div>
 
 @code {
-    [Parameter, EditorRequired] public Guid SessionId { get; set; }
-
-    /// <summary>The server's words for a window in which nothing was observed (TemplateRecap.NothingObserved).</summary>
+    private const string RoomKey = "powatch:room-label";
     private const string Quiet = "Nothing was observed in this window.";
 
-    /// <summary>The Journal lists the latest chapter first, as it lists the latest session first.</summary>
+    [Parameter, EditorRequired] public Guid SessionId { get; set; }
     [Parameter] public bool NewestFirst { get; set; }
+    [Parameter] public IReadOnlyList<MomentDto> Moments { get; set; } = [];
 
     private Guid _loaded;
     private bool _loading = true;
+    private bool _listeningBusy;
+    private bool _reading;
+    private bool _audioTracked;
+    private int _readingIndex = -1;
+    private int _paragraphCount = 1;
+    private string _style = RecapStyles.Story;
+    private string _length = RecapLengths.Standard;
+    private string? _listenMessage;
+    private BriefingDto? _briefing;
+    private ElementReference _audioEl;
+    private DotNetObjectReference<SessionStory>? _dotNetRef;
     private SessionStoryDto? _story;
 
     protected override async Task OnParametersSetAsync()
     {
         if (SessionId == _loaded) return;
-        (_loaded, _loading, _story) = (SessionId, true, null);
+        (_loaded, _loading, _story, _briefing, _listenMessage, _readingIndex) = (SessionId, true, null, null, null, -1);
         var id = SessionId;
-        var story = await Api.UpdateStoryAsync(id);
+        var room = (await JS.TryInvokeAsync<string>("localStorage.getItem", RoomKey))?.Trim();
+        var story = await Api.UpdateStoryAsync(id, retell: false, style: _style, length: _length, room: string.IsNullOrWhiteSpace(room) ? null : room);
         if (id != SessionId) return;
         (_story, _loading) = (story, false);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_audioTracked && _briefing?.AudioDataUrl is not null)
+        {
+            _audioTracked = true;
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            await JS.TryInvokeVoidAsync("powatchExtras.trackAudio", _audioEl, _paragraphCount, _dotNetRef);
+        }
+    }
+
+    [JSInvokable]
+    public Task OnReadingIndex(int index)
+    {
+        _readingIndex = index;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private Task OnStyleChangedAsync(string style)
+    {
+        _style = RecapStyles.Normalize(style);
+        return RetellAsync();
+    }
+
+    private Task OnLengthChangedAsync(string length)
+    {
+        _length = RecapLengths.Normalize(length);
+        return RetellAsync();
+    }
+
+    private async Task RetellAsync()
+    {
+        _loading = true;
+        _briefing = null;
+        _listenMessage = null;
+        _readingIndex = -1;
+        var id = SessionId;
+        var room = (await JS.TryInvokeAsync<string>("localStorage.getItem", RoomKey))?.Trim();
+        var story = await Api.UpdateStoryAsync(id, retell: true, style: _style, length: _length, room: string.IsNullOrWhiteSpace(room) ? null : room);
+        if (id != SessionId) return;
+        (_story, _loading) = (story, false);
+    }
+
+    private async Task ListenAsync()
+    {
+        _listeningBusy = true;
+        _listenMessage = null;
+        _audioTracked = false;
+        _paragraphCount = Math.Max(1, _story?.Story?.Split("\n\n", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length ?? 1);
+        var briefing = await Api.GetSessionBriefingAsync(SessionId, _style, _length);
+        _listeningBusy = false;
+        _briefing = briefing;
+        if (briefing is null) _listenMessage = "Audio briefing could not be loaded.";
+        else if (briefing.AudioDataUrl is null)
+        {
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            _reading = await JS.TryInvokeAsync<bool>("powatchExtras.say", _story?.Story ?? briefing.Text, _dotNetRef);
+            _listenMessage = _reading ? "Read by this browser's voice." : "This browser cannot read aloud.";
+        }
+    }
+
+    private async Task StopAsync()
+    {
+        _reading = false;
+        _readingIndex = -1;
+        await JS.TryInvokeVoidAsync("powatchExtras.hush");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_reading) await JS.TryInvokeVoidAsync("powatchExtras.hush");
+        _dotNetRef?.Dispose();
     }
 
     private static string Time(DateTimeOffset at) => DisplayText.LocalTime(at);

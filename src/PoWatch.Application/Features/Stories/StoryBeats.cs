@@ -4,10 +4,18 @@ using static PoWatch.Application.Features.Stories.NarrationWords;
 
 namespace PoWatch.Application.Features.Stories;
 
+/// <summary>One natural narrative episode inside a session's story timeline.</summary>
+public sealed record StoryEpisode(
+    int Index,
+    string From,
+    string To,
+    string ArcLabel,
+    IReadOnlyList<string> Beats);
+
 /// <summary>
-/// What one session's story is told from: the clock, the cast, the beats in order and one note on the
-/// room itself. Every line is a fact, not a sentence, so a model has something to tell rather than
-/// something to reword.
+/// What one session's story is told from: the clock, the cast, the beats in order, optional natural
+/// episodes, and one note on the room itself. Every line is a fact, not a sentence, so a model has
+/// something to tell rather than something to reword.
 /// </summary>
 public sealed record StoryPlan(
     string From,
@@ -15,7 +23,8 @@ public sealed record StoryPlan(
     string Lasted,
     IReadOnlyList<string> Timeline,
     IReadOnlyList<string> Cast,
-    string? Room)
+    string? Room,
+    IReadOnlyList<StoryEpisode>? Episodes = null)
 {
     /// <summary>No beats: the session left nothing a story could be told from.</summary>
     public bool IsEmpty => Timeline.Count == 0;
@@ -23,15 +32,14 @@ public sealed record StoryPlan(
 
 /// <summary>
 /// Turns a session's events and ticks into the beats a story is told from. Terse lines ("15:20 in from
-/// the left: Person 4") rather than prose, and the room described once for the whole session: the old
-/// input was chapters of finished sentences, each restating the light, the loudest moment and the posture
-/// as though they had happened in that ten minutes, which is what made a joined story read as a list of
-/// facts. Captions, quotes and sounds are capped and de-duplicated per ten-minute block, so a session
-/// that captioned the same desk every twenty seconds still reads as one scene.
+/// the left: Person 4") rather than prose, grouped into natural narrative episodes (splitting on quiet
+/// gaps, room emptiness, light switches, or 20-minute stretches), with near-duplicate captions, phantom
+/// one-frame objects, and Whisper filler filtered out.
 /// </summary>
 public static class StoryBeats
 {
-    private static readonly TimeSpan Block = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan QuietGap = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan MaxEpisode = TimeSpan.FromMinutes(20);
 
     /// <summary>Arrivals or departures this close together are one movement of the room.</summary>
     private static readonly TimeSpan Together = TimeSpan.FromMinutes(2);
@@ -43,6 +51,10 @@ public static class StoryBeats
     private const int CastKept = 6;
     private const int MaxNamed = 3;
 
+    /// <summary>Merges clothing-based regulars and named face profiles into one ID → display name map.</summary>
+    public static Dictionary<string, string> MergePersonNames(IEnumerable<Regular> regulars, IEnumerable<PersonProfile>? profiles = null) =>
+        NarrationWords.MergePersonNames(regulars, profiles);
+
     /// <summary>The plan for a session, or one with no beats when nothing tellable happened.</summary>
     public static StoryPlan Plan(IEnumerable<SceneEvent> events, IReadOnlyList<Tick> ticks, TimeZoneInfo zone, IReadOnlyDictionary<string, string> names)
     {
@@ -52,22 +64,32 @@ public static class StoryBeats
         ArgumentNullException.ThrowIfNull(names);
 
         var ordered = events.Where(Tellable).OrderBy(e => e.AtUtc).ToList();
-        if (ordered.Count == 0) return new StoryPlan(string.Empty, string.Empty, string.Empty, [], [], null);
+        if (ordered.Count == 0) return new StoryPlan(string.Empty, string.Empty, string.Empty, [], [], null, []);
 
         // A track is only recognised as a regular by the time it leaves; its exit names its entrance too.
         var regularOf = ordered.Where(e => e is { Kind: SceneEventKind.TrackExit, RegularId: not null, TrackId: not null })
             .GroupBy(e => e.TrackId!).ToDictionary(g => g.Key, g => g.Last().RegularId!);
         ordered = [.. ordered.Select(e => e.RegularId is null && e.TrackId is { } track && regularOf.TryGetValue(track, out var id) ? e with { RegularId = id } : e)];
 
+        // Precompute non-mover object reliability so 1-frame phantom detections do not clutter stories.
+        var objectCounts = ordered.Where(e => !IsMover(e) && !string.IsNullOrWhiteSpace(e.Class))
+            .GroupBy(e => e.Class!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var reliableTracks = ordered.Where(e => e.Kind == SceneEventKind.TrackExit && !IsMover(e) && e.TrackId is not null && e.DwellSeconds >= 3)
+            .Select(e => e.TrackId!).ToHashSet(StringComparer.Ordinal);
+
         var start = ordered[0].AtUtc;
         var last = ordered[^1].AtUtc;
-        var seenCaptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenCaptions = new List<string>();
         var seenSounds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenQuotes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var timeline = new List<string>();
+        var rawEpisodes = SegmentEpisodes(ordered);
+        var episodes = new List<StoryEpisode>(rawEpisodes.Count);
 
-        foreach (var block in ordered.GroupBy(e => (e.AtUtc - start).Ticks / Block.Ticks).OrderBy(g => g.Key).Select(g => g.ToList()))
+        for (var idx = 0; idx < rawEpisodes.Count; idx++)
         {
+            var block = rawEpisodes[idx];
             // Each line carries the moment it happened, so a block's beats still read in order.
             var lines = new List<(DateTimeOffset At, int Order, string Text)>();
             var order = 0;
@@ -86,12 +108,19 @@ public static class StoryBeats
                     : $"{Clock(move[0].AtUtc, zone)} out{To(edge)}: {who}");
             }
 
-            var captions = block.Where(e => e.Kind == SceneEventKind.Caption)
-                .Where(e => seenCaptions.Add(Key(e.Text!))).Take(CaptionsPerBlock);
+            var captions = new List<SceneEvent>();
+            foreach (var cap in block.Where(e => e.Kind == SceneEventKind.Caption))
+            {
+                var phrase = Phrase(cap.Text!);
+                if (phrase.Length == 0 || seenCaptions.Any(prev => AreNearDuplicateCaptions(prev, phrase))) continue;
+                seenCaptions.Add(phrase);
+                captions.Add(cap);
+                if (captions.Count >= CaptionsPerBlock) break;
+            }
             foreach (var caption in captions) Add(caption.AtUtc, $"{Clock(caption.AtUtc, zone)} saw: {Phrase(caption.Text!)}");
 
             // A quote with a known speaker first: a name is worth more to a story than an unattributed line.
-            var quotes = block.Where(e => e.Kind == SceneEventKind.Speech)
+            var quotes = block.Where(e => e.Kind == SceneEventKind.Speech && !IsFillerSpeech(e.Text))
                 .OrderBy(e => e.RegularId is null ? 1 : 0)
                 .Where(e => seenQuotes.Add(Key(e.Text!))).Take(QuotesPerBlock);
             foreach (var quote in quotes)
@@ -104,13 +133,18 @@ public static class StoryBeats
                 .Where(e => seenSounds.Add(Key(e.Text!))).Take(SoundsPerBlock);
             foreach (var sound in sounds) Add(sound.AtUtc, $"{Clock(sound.AtUtc, zone)} heard: {SoundPhrase(sound.Text!)}");
 
-            var things = block.Where(e => e.Kind == SceneEventKind.TrackEnter && !IsMover(e)).Take(ObjectsPerBlock);
+            var things = block.Where(e => e.Kind == SceneEventKind.TrackEnter && !IsMover(e) && IsReliableObject(e, objectCounts, reliableTracks)).Take(ObjectsPerBlock);
             foreach (var thing in things) Add(thing.AtUtc, $"{Clock(thing.AtUtc, zone)} in view: {Article(thing.Class!)}");
 
             foreach (var lights in block.Where(e => e.Kind is SceneEventKind.LightsOn or SceneEventKind.LightsOff))
                 Add(lights.AtUtc, $"{Clock(lights.AtUtc, zone)} lights {(lights.Kind == SceneEventKind.LightsOn ? "on" : "off")}");
 
-            timeline.AddRange(lines.OrderBy(l => l.At).ThenBy(l => l.Order).Select(l => l.Text));
+            var beats = lines.OrderBy(l => l.At).ThenBy(l => l.Order).Select(l => l.Text).ToList();
+            if (beats.Count == 0) continue;
+
+            timeline.AddRange(beats);
+            var arc = ArcLabelFor(idx, rawEpisodes.Count, block);
+            episodes.Add(new StoryEpisode(episodes.Count + 1, Clock(block[0].AtUtc, zone), Clock(block[^1].AtUtc, zone), arc, beats));
         }
 
         return new StoryPlan(
@@ -119,7 +153,8 @@ public static class StoryBeats
             Lasted(last - start),
             timeline,
             Cast(ordered, zone, names, last),
-            SceneNarrator.Atmosphere(ticks, events, zone, names)?.Trim());
+            SceneNarrator.Atmosphere(ticks, events, zone, names)?.Trim(),
+            episodes);
     }
 
     /// <summary>The plan as the lines a prompt is fenced from, one per line.</summary>
@@ -129,12 +164,82 @@ public static class StoryBeats
         if (plan.IsEmpty) return [];
         var lines = new List<string> { $"SESSION {plan.From}–{plan.To} · {plan.Lasted}" };
         if (plan.Cast.Count > 0) lines.AddRange(["CAST", .. plan.Cast]);
-        lines.AddRange(["TIMELINE", .. plan.Timeline]);
+        lines.Add("TIMELINE");
+        if (plan.Episodes is { Count: > 0 } episodes)
+        {
+            foreach (var ep in episodes)
+            {
+                lines.Add($"EPISODE {ep.Index} · {ep.From}–{ep.To} ({ep.ArcLabel})");
+                lines.AddRange(ep.Beats);
+            }
+        }
+        else
+        {
+            lines.AddRange(plan.Timeline);
+        }
         if (plan.Room is { Length: > 0 } room) lines.AddRange(["ROOM (the whole session)", room]);
         var notes = SummaryLines(summary);
         if (notes.Count > 0) lines.AddRange(["SCENE & BODY NOTES", .. notes]);
         return lines;
     }
+
+    private static List<List<SceneEvent>> SegmentEpisodes(List<SceneEvent> ordered)
+    {
+        var episodes = new List<List<SceneEvent>>();
+        var current = new List<SceneEvent>();
+        var activePeople = new HashSet<string>(StringComparer.Ordinal);
+        var roomWasEmptyAfterExit = false;
+
+        foreach (var e in ordered)
+        {
+            if (current.Count > 0)
+            {
+                var gap = e.AtUtc - current[^1].AtUtc;
+                var duration = e.AtUtc - current[0].AtUtc;
+                var lightSwitchBreak = e.Kind is SceneEventKind.LightsOn or SceneEventKind.LightsOff && duration >= QuietGap;
+                var returnAfterEmpty = roomWasEmptyAfterExit && e.Kind == SceneEventKind.TrackEnter && IsMover(e);
+                if (gap >= QuietGap || duration >= MaxEpisode || lightSwitchBreak || returnAfterEmpty)
+                {
+                    episodes.Add(current);
+                    current = [];
+                    roomWasEmptyAfterExit = false;
+                }
+            }
+
+            current.Add(e);
+            if (IsMover(e) && e.TrackId is { } tid)
+            {
+                if (e.Kind == SceneEventKind.TrackEnter)
+                {
+                    activePeople.Add(tid);
+                    roomWasEmptyAfterExit = false;
+                }
+                else if (e.Kind == SceneEventKind.TrackExit)
+                {
+                    activePeople.Remove(tid);
+                    if (activePeople.Count == 0) roomWasEmptyAfterExit = true;
+                }
+            }
+        }
+
+        if (current.Count > 0) episodes.Add(current);
+        return episodes;
+    }
+
+    private static string ArcLabelFor(int index, int total, List<SceneEvent> block)
+    {
+        if (total == 1) return "Whole session";
+        if (index == 0) return "Opening";
+        if (index == total - 1) return "Closing";
+        if (block.Any(e => e.Kind is SceneEventKind.LightsOn or SceneEventKind.LightsOff)) return "Turning point";
+        return "Mid-session";
+    }
+
+    private static bool IsReliableObject(SceneEvent e, IReadOnlyDictionary<string, int> counts, HashSet<string> reliableTracks) =>
+        (e.Score is >= 0.70)
+        || (e.DwellSeconds is >= 3)
+        || (e.TrackId is { } tid && reliableTracks.Contains(tid))
+        || (e.Class is { } cls && counts.TryGetValue(cls, out var n) && n >= 2);
 
     /// <summary>Concise factual notes extracted from <see cref="PoWatch.Shared.Models.SessionSummaryDto"/> for AI story translation.</summary>
     public static IReadOnlyList<string> SummaryLines(PoWatch.Shared.Models.SessionSummaryDto? summary)
@@ -161,7 +266,7 @@ public static class StoryBeats
                     s.MeanWordsPerMin is { } wpm ? $"{wpm:0} wpm" : null,
                     s.MeanPitchHz is { } hz ? $"{hz:0} Hz" : null,
                 }.Where(x => x is not null));
-                notes.Add($"Conversation: {s.ConversationTurns} turns, {s.TurnSwitches} switches{speakers}{(prosody.Length > 0 ? $"; prosody: {prosody}" : string.Empty)}");
+                notes.Add($"Conversation: {s.ConversationTurns} turn{(s.ConversationTurns == 1 ? string.Empty : "s")}, {s.TurnSwitches} switch{(s.TurnSwitches == 1 ? string.Empty : "es")}{speakers}{(prosody.Length > 0 ? $"; prosody: {prosody}" : string.Empty)}");
             }
             if (s.ConcurrentSounds.Count > 0) notes.Add($"Sounds: {string.Join(", ", s.ConcurrentSounds.Take(6))}");
             if (!string.IsNullOrWhiteSpace(s.LightingTone) && s.MeanColorTempKelvin is { } k)

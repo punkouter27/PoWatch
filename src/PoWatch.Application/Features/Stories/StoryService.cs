@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using PoWatch.Application.Contracts;
@@ -22,16 +24,27 @@ public sealed class StoryService(
     IStoryStore store,
     ISensingLog sensingLog,
     IRegularStore regulars,
+    IPersonProfileStore people,
+    IUserMediaStore media,
     IEnumerable<IChatClient> chatClients,
     TimeProvider time,
     ILogger<StoryService> logger)
 {
     private static readonly TimeSpan AiTimeout = TimeSpan.FromSeconds(30);
     private const string Empty = TemplateRecap.NothingObserved;
+    private const int MaxGroundingImages = 3;
+    private const int MaxImageBytes = 512 * 1024;
 
     /// <summary>The session's story so far, after writing any chapter (and, once it has ended, the story) that is due. Null when the session is not the user's.</summary>
-    /// <param name="retell">Write the story again even though one is stored: after the telling changed, or to try a different model.</param>
-    public async Task<SessionStoryDto?> UpdateAsync(string userId, Guid sessionId, CancellationToken cancellationToken, bool retell = false)
+    /// <param name="retell">Write the story again even though one is stored: after the telling changed, or to try a different style/length.</param>
+    public async Task<SessionStoryDto?> UpdateAsync(
+        string userId,
+        Guid sessionId,
+        CancellationToken cancellationToken,
+        bool retell = false,
+        string style = RecapStyles.Story,
+        string length = RecapLengths.Standard,
+        string? roomLabel = null)
     {
         if (await sessions.GetAsync(userId, sessionId, cancellationToken) is not { } session) return null;
 
@@ -51,7 +64,7 @@ public sealed class StoryService(
         var story = await store.GetStoryAsync(userId, sessionId, cancellationToken);
         if (!session.IsRunning && (story is null || retell))
         {
-            story = await CompileAsync(userId, session, ordered, cancellationToken);
+            story = await CompileAsync(userId, session, ordered, style, length, roomLabel, cancellationToken);
             await store.UpsertStoryAsync(userId, story, cancellationToken);
         }
 
@@ -65,13 +78,38 @@ public sealed class StoryService(
         };
     }
 
+    /// <summary>Spoken audio briefing for a session story, cached per text+style+length in user media storage.</summary>
+    public async Task<BriefingDto?> BriefingAsync(
+        string userId,
+        Guid sessionId,
+        string style,
+        string length,
+        ISpeechSynthesizer speech,
+        CancellationToken cancellationToken)
+    {
+        if (await sessions.GetAsync(userId, sessionId, cancellationToken) is not { } session) return null;
+        var recap = await recaps.ForSessionAsync(userId, sessionId, cancellationToken);
+        if (recap is null) return null;
+        var story = await store.GetStoryAsync(userId, sessionId, cancellationToken);
+        var text = TemplateRecap.SpokenBriefing(recap, story?.Text, length);
+        var day = LocalDay.Of(session.StartedUtc, session.TimeZone);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{RecapStyles.Normalize(style)}|{RecapLengths.Normalize(length)}|{text}")))[..16];
+        var name = string.Create(CultureInfo.InvariantCulture, $"{day:yyyyMMdd}/session-{sessionId:N}-{hash}.mp3");
+        var audio = await media.GetAsync(userId, name, cancellationToken);
+        if (audio is null && (audio = await speech.SpeakAsync(text, cancellationToken, style)) is not null)
+            await media.SaveAsync(userId, name, audio, cancellationToken);
+        return new BriefingDto(text, audio is null ? null : $"data:audio/mpeg;base64,{Convert.ToBase64String(audio)}");
+    }
+
     /// <summary>Every line the speech model heard in the session, in order; null when the session is not the user's.</summary>
     public async Task<IReadOnlyList<HeardLineDto>?> TranscriptAsync(string userId, Guid sessionId, CancellationToken cancellationToken)
     {
         if (await sessions.GetAsync(userId, sessionId, cancellationToken) is not { } session) return null;
         var zone = session.TimeZone;
         var end = session.EndedUtc ?? time.GetUtcNow();
-        var names = (await regulars.ListAsync(userId, cancellationToken)).ToDictionary(r => r.Id, r => r.DisplayName);
+        var names = NarrationWords.MergePersonNames(
+            await regulars.ListAsync(userId, cancellationToken),
+            await people.ListAsync(userId, cancellationToken));
         var lines = new List<HeardLineDto>();
         for (var day = LocalDay.Of(session.StartedUtc, zone); day <= LocalDay.Of(end, zone); day = day.AddDays(1))
         {
@@ -82,7 +120,14 @@ public sealed class StoryService(
         return [.. lines.OrderBy(l => l.AtUtc)];
     }
 
-    private async Task<SessionStory> CompileAsync(string userId, Session session, IReadOnlyList<StoryChapter> chapters, CancellationToken cancellationToken)
+    private async Task<SessionStory> CompileAsync(
+        string userId,
+        Session session,
+        IReadOnlyList<StoryChapter> chapters,
+        string style,
+        string length,
+        string? roomLabel,
+        CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
         // Quiet chapters add nothing to a story; a session that saw nothing at all says so once.
@@ -96,25 +141,39 @@ public sealed class StoryService(
         // The session's own beats, while its rows are still stored: a timeline to tell a story from,
         // rather than chapters of finished sentences that each restated the room's light as though it
         // had happened in that ten minutes. Rows pruned away falls back to the chapters.
-        var plan = await PlanAsync(userId, session, cancellationToken);
+        var (plan, imagePaths) = await PlanAndImagesAsync(userId, session, cancellationToken);
         var summary = SessionSummaryJson.Parse(session.SummaryJson);
         var facts = plan is { IsEmpty: false } ? RecapPrompt.StoryUser(StoryBeats.Lines(plan, summary)) : RecapPrompt.StoryUser(told);
+        var systemPrompt = RecapPrompt.StorySystemFor(style, length, roomLabel);
+        var maxTokens = RecapLengths.StoryMaxTokens(length);
+        var images = await LoadGroundingImagesAsync(userId, imagePaths, cancellationToken);
         try
         {
+            var userMessage = BuildUserMessage(facts, images);
             var (chat, text) = await chatClients.FirstAnswerAsync("story", AiTimeout, async (model, ct) =>
             {
-                var response = await model.GetResponseAsync(
-                    [new ChatMessage(ChatRole.System, RecapPrompt.StorySystem), new ChatMessage(ChatRole.User, facts)],
-                    new ChatOptions { Temperature = 0.7f, MaxOutputTokens = 900 },
-                    ct);
+                var options = new ChatOptions { Temperature = 0.7f, MaxOutputTokens = maxTokens };
+                ChatResponse response;
+                try
+                {
+                    response = await model.GetResponseAsync([new ChatMessage(ChatRole.System, systemPrompt), userMessage], options, ct);
+                }
+                catch (Exception ex) when (images.Count > 0 && !ct.IsCancellationRequested)
+                {
+                    logger.LogDebug(ex, "Multimodal story request failed; retrying text-only.");
+                    response = await model.GetResponseAsync([new ChatMessage(ChatRole.System, systemPrompt), new ChatMessage(ChatRole.User, facts)], options, ct);
+                }
                 return (model, response.Text?.Trim());
             }, logger, cancellationToken);
 
             if (string.IsNullOrWhiteSpace(text)) return new SessionStory(session.Id, joined, "template", now);
             if (!RecapPrompt.KeepsToFacts(text, facts))
             {
-                logger.LogWarning("AI story used a number that is not in the session's beats; joining the chapters instead.");
-                return new SessionStory(session.Id, joined, "template", now);
+                var unexpected = RecapPrompt.UnexpectedNumbers(text, facts);
+                logger.LogWarning("AI story introduced unexpected numbers ({Numbers}); attempting one guided repair.", string.Join(", ", unexpected));
+                var repaired = await TryRepairAsync(chat, systemPrompt, text, unexpected, facts, maxTokens, cancellationToken);
+                if (repaired is null) return new SessionStory(session.Id, joined, "template", now);
+                text = repaired;
             }
             return new SessionStory(session.Id, text, chat.GetService<ChatClientMetadata>()?.ProviderName ?? "ai", now);
         }
@@ -125,8 +184,26 @@ public sealed class StoryService(
         }
     }
 
-    /// <summary>The session's own ticks and events, as the beats a story is told from; null when none are stored.</summary>
-    private async Task<StoryPlan?> PlanAsync(string userId, Session session, CancellationToken cancellationToken)
+    private async Task<string?> TryRepairAsync(IChatClient model, string systemPrompt, string draft, IReadOnlyList<double> unexpected, string facts, int maxTokens, CancellationToken ct)
+    {
+        try
+        {
+            var response = await model.GetResponseAsync(
+                [new ChatMessage(ChatRole.System, systemPrompt), new ChatMessage(ChatRole.User, RecapPrompt.RepairPrompt(draft, unexpected, facts))],
+                new ChatOptions { Temperature = 0.2f, MaxOutputTokens = maxTokens },
+                ct);
+            var fixedText = response.Text?.Trim();
+            return !string.IsNullOrWhiteSpace(fixedText) && RecapPrompt.KeepsToFacts(fixedText, facts) ? fixedText : null;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Story self-repair failed; joining chapters instead.");
+            return null;
+        }
+    }
+
+    /// <summary>The session's own ticks, events, and up to 3 notable snapshot paths.</summary>
+    private async Task<(StoryPlan? Plan, List<string> ImagePaths)> PlanAndImagesAsync(string userId, Session session, CancellationToken cancellationToken)
     {
         var zone = session.TimeZone;
         var end = session.EndedUtc ?? time.GetUtcNow();
@@ -137,9 +214,48 @@ public sealed class StoryService(
             events.AddRange((await sensingLog.GetEventsAsync(userId, day, cancellationToken)).Where(e => e.SessionId == session.Id));
             ticks.AddRange((await sensingLog.GetTicksAsync(userId, day, cancellationToken)).Where(t => t.SessionId == session.Id));
         }
-        if (events.Count == 0) return null;
-        var names = (await regulars.ListAsync(userId, cancellationToken)).ToDictionary(r => r.Id, r => r.DisplayName);
-        return StoryBeats.Plan(events, ticks, zone, names);
+        if (events.Count == 0) return (null, []);
+        var names = NarrationWords.MergePersonNames(
+            await regulars.ListAsync(userId, cancellationToken),
+            await people.ListAsync(userId, cancellationToken));
+        var images = events
+            .Where(e => e.Kind == SceneEventKind.Notable && !string.IsNullOrWhiteSpace(e.ImagePath))
+            .OrderByDescending(e => e.Score ?? 0)
+            .Select(e => e.ImagePath!)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxGroundingImages)
+            .ToList();
+        return (StoryBeats.Plan(events, ticks, zone, names), images);
+    }
+
+    private async Task<List<byte[]>> LoadGroundingImagesAsync(string userId, List<string> paths, CancellationToken ct)
+    {
+        var result = new List<byte[]>();
+        foreach (var path in paths.Take(MaxGroundingImages))
+        {
+            var slash = path.IndexOf('/');
+            var relative = slash >= 0 ? path[(slash + 1)..] : path;
+            try
+            {
+                var bytes = await media.GetAsync(userId, relative, ct);
+                if (bytes is { Length: > 0 and <= MaxImageBytes })
+                    result.Add(bytes);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogDebug(ex, "Could not load session snapshot for visual grounding.");
+            }
+        }
+        return result;
+    }
+
+    private static ChatMessage BuildUserMessage(string prompt, List<byte[]> images)
+    {
+        if (images.Count == 0) return new ChatMessage(ChatRole.User, prompt);
+        var contents = new List<AIContent>(1 + images.Count) { new TextContent(prompt) };
+        foreach (var bytes in images)
+            contents.Add(new DataContent(bytes, "image/jpeg"));
+        return new ChatMessage(ChatRole.User, contents);
     }
 
     private static string Span(StoryChapter chapter, TimeZoneInfo zone) =>
