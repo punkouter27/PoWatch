@@ -50,6 +50,15 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
 
     public LiveSensingState Live { get; private set; } = new();
 
+    /// <summary>Active speaker attribution and conversation turn-taking tracker (session-only).</summary>
+    public ConversationTracker Conversation { get; private set; } = new();
+
+    /// <summary>Person–object interactions and temporal activity tracker (session-only).</summary>
+    public SceneInteractions Interactions { get; private set; } = new();
+
+    /// <summary>Live depth-aware 3D scene graph builder (session-only).</summary>
+    public SceneGraph Graph { get; private set; } = new();
+
     /// <summary>The layout's always-mounted camera element (see MainLayout and feed-dock.js).</summary>
     public ElementReference? Feed { get; set; }
 
@@ -256,6 +265,11 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         _sitting = new SittingStreak(TimeSpan.FromMinutes(SitNudgeMinutes));
         _observing.Clear();
         _calledFrom.Clear();
+        _depthByTrack.Clear();
+        _apparelByTrack.Clear();
+        Conversation = new ConversationTracker();
+        Interactions.Clear();
+        Graph.Clear();
         _inFrame = null;
         _scene = demo ? new SyntheticScene() : null;
         _demoStep = 0;
@@ -408,6 +422,11 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         StopDesk();
         await js.TryInvokeVoidAsync("powatchBodies.stop");
         StopBodies();
+        Conversation = new ConversationTracker();
+        Interactions.Clear();
+        Graph.Clear();
+        _depthByTrack.Clear();
+        _apparelByTrack.Clear();
         await js.TryInvokeVoidAsync("powatchDetector.stop");
         if (s_detecting == this) s_detecting = null;
         if (_scene is null) await js.TryInvokeVoidAsync("powatchInference.stopMonitor");

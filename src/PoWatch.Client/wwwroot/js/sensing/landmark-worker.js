@@ -36,17 +36,23 @@ const TASKS = {
         const map = Object.create(null);
         let energySum = 0;
         let energyCount = 0;
+        let activeAuCount = 0;
         for (const c of cats) {
           map[c.categoryName] = c.score;
           if (c.categoryName !== '_neutral') {
             energySum += c.score * c.score;
             energyCount++;
+            if (c.score >= 0.25) activeAuCount++;
           }
         }
         const avg = (left, right) => ((map[left] ?? 0) + (map[right] ?? 0)) * 0.5;
         const cheekEyeSquint = ((map['cheekSquintLeft'] ?? 0) + (map['cheekSquintRight'] ?? 0)
           + (map['eyeSquintLeft'] ?? 0) + (map['eyeSquintRight'] ?? 0)) * 0.25;
         const activityEnergy = energyCount > 0 ? Math.sqrt(energySum / energyCount) : 0;
+        const lookH = ((map['eyeLookOutLeft'] ?? 0) + (map['eyeLookInRight'] ?? 0)
+          - (map['eyeLookInLeft'] ?? 0) - (map['eyeLookOutRight'] ?? 0)) * 0.5;
+        const lookV = ((map['eyeLookDownLeft'] ?? 0) + (map['eyeLookDownRight'] ?? 0)
+          - (map['eyeLookUpLeft'] ?? 0) - (map['eyeLookUpRight'] ?? 0)) * 0.5;
         return [
           avg('mouthSmileLeft', 'mouthSmileRight'),
           avg('browDownLeft', 'browDownRight'),
@@ -64,6 +70,18 @@ const TASKS = {
           map['mouthPucker'] ?? 0,
           map['cheekPuff'] ?? 0,
           activityEnergy,
+          lookH,
+          lookV,
+          avg('noseSneerLeft', 'noseSneerRight'),
+          avg('mouthFrownLeft', 'mouthFrownRight'),
+          avg('mouthPressLeft', 'mouthPressRight'),
+          avg('mouthStretchLeft', 'mouthStretchRight'),
+          avg('mouthUpperUpLeft', 'mouthUpperUpRight'),
+          avg('mouthLowerDownLeft', 'mouthLowerDownRight'),
+          map['mouthFunnel'] ?? 0,
+          avg('mouthRollLower', 'mouthRollUpper'),
+          Math.max(map['jawForward'] ?? 0, map['jawLeft'] ?? 0, map['jawRight'] ?? 0),
+          activeAuCount,
         ];
       }),
     }),

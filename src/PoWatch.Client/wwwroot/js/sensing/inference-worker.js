@@ -6,7 +6,7 @@
 // The vendored transformers.js, its fetch retry and the frame hand-off live in transformers-env.js;
 // the models in caption-models.js; what counts as a usable caption in caption-quality.js.
 import { FETCH_ATTEMPTS, bitmapToRawImage, loadTransformers, modelStatus } from '../transformers-env.js';
-import { CAPTION_MODELS, DEFAULT_CAPTION_MODEL, captionSpec, decodeGenerated, dtypeName, generateOptions, isOllamaModel, loadModel, loadProcessor, prepareInputs } from '../caption-models.js';
+import { CAPTION_MODELS, DEFAULT_CAPTION_MODEL, FLORENCE_TASKS, captionSpec, decodeFlorenceExtras, decodeGenerated, dtypeName, generateOptions, isOllamaModel, loadModel, loadProcessor, prepareInputs } from '../caption-models.js';
 import { judgeCaption } from '../caption-quality.js';
 import { tryEmbed } from '../embedder.js';
 
@@ -184,7 +184,7 @@ async function ollamaHas(model) {
 
 // The reply from the local Ollama server; null when nothing listens there and { missing } when it has no
 // such model (the caller then uses the in-browser model either way). Any other error throws.
-async function ollamaGenerate(model, bitmap, prompt, maxNewTokens) {
+async function ollamaGenerate(model, bitmap, prompt, maxNewTokens, prevBitmap = null) {
   if (performance.now() < _ollamaRetryAt) return null;
   // Ask which models Ollama has before posting a frame: a server with no such model would answer the chat
   // with a 404 the browser logs as a failed request on every caption.
@@ -192,6 +192,7 @@ async function ollamaGenerate(model, bitmap, prompt, maxNewTokens) {
   if (installed === null) { _ollamaRetryAt = performance.now() + OLLAMA_RETRY_MS; return null; }
   if (!installed) return { missing: model };
   const image = await toJpegBase64(bitmap);
+  const images = prevBitmap ? [await toJpegBase64(prevBitmap), image] : [image];
   let response;
   try {
     response = await fetch(OLLAMA_CHAT_URL, {
@@ -202,7 +203,7 @@ async function ollamaGenerate(model, bitmap, prompt, maxNewTokens) {
         model,
         stream: false,
         keep_alive: '30m',
-        messages: [{ role: 'user', content: prompt, images: [image] }],
+        messages: [{ role: 'user', content: prompt, images }],
         options: { temperature: 0, num_predict: maxNewTokens },
       }),
     });
@@ -219,8 +220,11 @@ async function ollamaGenerate(model, bitmap, prompt, maxNewTokens) {
   return ((await response.json()).message?.content ?? '').trim();
 }
 
-async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, avoidGpu = false) {
-  if (!bitmap) return unavailable('No frame captured');
+async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, avoidGpu = false, prevFrame = null, includeExtras = false) {
+  if (!bitmap) {
+    prevFrame?.close?.();
+    return unavailable('No frame captured');
+  }
 
   const safeMaxNewTokens = Number.isFinite(maxNewTokens)
     ? Math.min(96, Math.max(16, Math.trunc(maxNewTokens)))
@@ -230,13 +234,15 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
     const started = performance.now();
     let output;
     try {
-      output = await ollamaGenerate(modelKey, bitmap, prompt, safeMaxNewTokens);
+      output = await ollamaGenerate(modelKey, bitmap, prompt, safeMaxNewTokens, prevFrame);
     } catch (err) {
       bitmap.close?.();
+      prevFrame?.close?.();
       return unavailable(`Model unavailable: ${describeError(err)}`);
     }
     if (typeof output === 'string') {
       bitmap.close?.();
+      prevFrame?.close?.();
       _ollamaModel = modelKey;
       _ollamaMissing = null;
       return finish(output, prompt, started, null);
@@ -252,6 +258,7 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
     await ensureModelLoaded(modelKey, avoidGpu);
   } catch (err) {
     bitmap.close?.();
+    prevFrame?.close?.();
     // "Failed to fetch" reads as an app bug rather than what it is — the weights could not be downloaded.
     const detail = describeError(err);
     return unavailable(/failed to fetch|networkerror|network error|load failed/i.test(detail)
@@ -263,14 +270,23 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
 
   // Frames arrive as a transferred ImageBitmap: no JPEG encode on the page, no base64 copy, no decode here.
   let image;
+  let prevImage = null;
   try {
     ({ image } = bitmapToRawImage(_transformers.RawImage, bitmap));
+    if (prevFrame && _spec.kind === 'smolvlm') {
+      ({ image: prevImage } = bitmapToRawImage(_transformers.RawImage, prevFrame));
+    }
   } finally {
     bitmap.close?.();
+    prevFrame?.close?.();
   }
+  const activeTask = _spec.kind === 'florence'
+    ? (includeExtras || _inferenceCount % 3 === 2 ? FLORENCE_TASKS.detailed : FLORENCE_TASKS.caption)
+    : null;
+  const taskOrExtra = _spec.kind === 'florence' ? activeTask : (prevImage ? [prevImage] : null);
   // Rebuild tensors after every backend switch: reusing WebGPU inputs on wasm is how generate()
   // started throwing a bare ONNX code with no .message.
-  let inputs = await prepareInputs(_processor, _spec, image, prompt);
+  let inputs = await prepareInputs(_processor, _spec, image, prompt, taskOrExtra);
   let generateError = null;
   let output = '';
 
@@ -284,7 +300,7 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
     }
 
     if (generatedIds) {
-      output = decodeGenerated(_processor, _spec, generatedIds, inputs, image);
+      output = decodeGenerated(_processor, _spec, generatedIds, inputs, image, activeTask);
       if (output.length > 0) {
         if (!_warm) {
           _warm = true;
@@ -302,23 +318,42 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
     try {
       await loadOn(fallback.device, fallback.dtype);
       _fp16FallbackUsed = fallback.device === 'webgpu';
-      inputs = await prepareInputs(_processor, _spec, image, prompt);
+      inputs = await prepareInputs(_processor, _spec, image, prompt, taskOrExtra);
     } catch (err) {
       generateError = `Fallback to ${fallback.device}/${dtypeName(fallback.dtype)} failed: ${describeError(err)}`;
       break;
     }
   }
 
+  let ocrText = null;
+  let sceneRegions = null;
+  if (_spec.kind === 'florence' && includeExtras && output.length > 0 && !generateError) {
+    try {
+      const ocrInputs = await prepareInputs(_processor, _spec, image, prompt, FLORENCE_TASKS.ocr);
+      const ocrIds = await _model.generate({ ...ocrInputs, ...generateOptions(64) });
+      const items = decodeFlorenceExtras(_processor, ocrIds, image, FLORENCE_TASKS.ocr);
+      if (items.length > 0) ocrText = items;
+    } catch { /* OCR pass is best-effort */ }
+    try {
+      const denseInputs = await prepareInputs(_processor, _spec, image, prompt, FLORENCE_TASKS.dense);
+      const denseIds = await _model.generate({ ...denseInputs, ...generateOptions(64) });
+      const items = decodeFlorenceExtras(_processor, denseIds, image, FLORENCE_TASKS.dense);
+      if (items.length > 0) sceneRegions = items;
+    } catch { /* dense-region pass is best-effort */ }
+  }
+
   // Loaded but never produced a caption on any backend: say so rather than "starting" forever.
   if (!_warm && generateError) _status.report({ phase: 'failed', model: _spec.id, device: _device, dtype: _dtype, error: generateError });
 
+  const detailLevel = activeTask === FLORENCE_TASKS.detailed ? 'detailed' : (prevImage ? 'temporal' : 'standard');
   return finish(output, prompt, inferStart, generateError
     ? `Inference error: ${generateError}`
-    : (_runtimeFallbackStage > 0 ? `Model returned an empty response (retried on ${_device}/${_dtype})` : null));
+    : (_runtimeFallbackStage > 0 ? `Model returned an empty response (retried on ${_device}/${_dtype})` : null),
+    ocrText, sceneRegions, detailLevel);
 }
 
 // Records the run and judges the reply; `emptyStatus` says why when nothing came back.
-async function finish(output, prompt, started, emptyStatus) {
+async function finish(output, prompt, started, emptyStatus, ocrText = null, sceneRegions = null, detailLevel = 'standard') {
   _lastInferenceMs = Math.round(performance.now() - started);
   _lastInferenceTimestamp = new Date().toISOString();
   _inferenceCount++;
@@ -331,7 +366,7 @@ async function finish(output, prompt, started, emptyStatus) {
 
   // The sentence embedding rides along for novelty and search; without the embedder it is null.
   const embedding = (await tryEmbed([verdict.activity]))?.[0] ?? null;
-  return { isAvailable: true, status: 'OK', activity: verdict.activity, caption: verdict.caption, embedding };
+  return { isAvailable: true, status: 'OK', activity: verdict.activity, caption: verdict.caption, embedding, ocrText, sceneRegions, detailLevel };
 }
 
 // Each request carries a unique `id` so the bridge can match responses to the awaiting Promise.
@@ -348,7 +383,7 @@ self.onmessage = async (e) => {
 
   switch (type) {
     case 'RUN_INFERENCE': {
-      const run = _inferLock.then(() => runInference(payload.frame, payload.prompt, payload.maxNewTokens, payload.model, payload.avoidGpu));
+      const run = _inferLock.then(() => runInference(payload.frame, payload.prompt, payload.maxNewTokens, payload.model, payload.avoidGpu, payload.prevFrame ?? null, !!payload.includeExtras));
       _inferLock = run.then(() => undefined, () => undefined);
       let result;
       try {

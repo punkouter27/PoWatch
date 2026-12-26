@@ -186,6 +186,7 @@ public sealed partial class SensingSession
             session._thumbBySlot.Remove(gone);
         }
         session._faceTrends.Observe(faces, Stopwatch.GetElapsedTime(session._facesStarted).TotalSeconds);
+        session.FeedConversationVisuals();
         session.PushFaceLabels(faces);
         session.Notify();
     }
@@ -222,6 +223,7 @@ public sealed partial class SensingSession
         if (s_faces is not { IsRunning: true, Paused: false } session) return;
         session._faces.OnBlendshapes(slots, values);
         session.FeedDeskJaw(slots, values);
+        session.FeedConversationVisuals();
     }
 
     /// <summary>Forehead and cheek colour samples for the experimental heart rate (<see cref="FaceReadings.OnPulse"/>).</summary>
@@ -258,6 +260,18 @@ public sealed partial class SensingSession
         if (s_faces is not { IsRunning: true } session) return;
         var id = (int)Math.Round(slot);
         session.SelectPulseSlot(session._lockedPulseSlot == id ? null : id);
+    }
+
+    private void FeedConversationVisuals()
+    {
+        var now = time.GetUtcNow();
+        foreach (var (slot, lip, talking) in _faces.LipActivities)
+        {
+            var label = _personBySlot.GetValueOrDefault(slot)?.DisplayName
+                ?? _faces.InView.FirstOrDefault(f => f.Slot == slot)?.Label
+                ?? $"Face {slot}";
+            Conversation.ObserveVisualSpeech(now, slot, label, lip, talking);
+        }
     }
 
     private void AfterPulseUpdated()

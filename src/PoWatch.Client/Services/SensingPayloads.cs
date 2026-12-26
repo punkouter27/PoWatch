@@ -10,6 +10,7 @@ public sealed class PixelSamplePayload
     public double Luminance { get; init; }
     public List<float> Grid { get; init; } = [];
     public List<int> Palette { get; init; } = [];
+    public int? ColorTempK { get; init; }
 }
 
 public sealed class DetectorInfoPayload
@@ -29,7 +30,17 @@ public sealed class VlmResultPayload
     public string Caption { get; init; } = string.Empty;
     /// <summary>The caption's sentence embedding (MiniLM, unit length), or null when the embedder is unavailable.</summary>
     public float[]? Embedding { get; init; }
+    /// <summary>Visible text strings read via Florence-2 OCR_WITH_REGION, if run on this pass.</summary>
+    public string[]? OcrText { get; init; }
+    /// <summary>Dense-region scene labels read via Florence-2 DENSE_REGION_CAPTION, if run on this pass.</summary>
+    public string[]? SceneRegions { get; init; }
+    /// <summary>Caption detail level: standard, detailed, or temporal.</summary>
+    public string? DetailLevel { get; init; }
 }
+
+public sealed record SoundLabelPayload(string Label, double Score);
+
+public sealed record SceneDepthPayload(List<double> Depths, List<string?> Apparel);
 
 /// <summary>The caption worker's actual model and backend, separate from the pending selection.</summary>
 public sealed record InferenceStatusPayload(string? ModelKey, string LoadState, string? Device, string? LoadError, string? ModelId = null, string? OllamaMissing = null);

@@ -33,22 +33,27 @@ public sealed partial class SensingSession
         js.TryInvokeVoidAsync("localStorage.setItem", VoicesKey, JsonSerializer.Serialize(new Dictionary<string, VoicePrint>(Voices.Prints), Json.DictionaryStringVoicePrint));
 
     /// <summary>
-    /// Who said it: the regular whose voice it matches; else, when exactly one recognised person is in
-    /// frame, them, and their voiceprint learns from it. Null when neither tells.
+    /// Who said it: the regular whose voice it matches; else, the face with dominant lip/jaw motion
+    /// during the utterance window; else, when exactly one recognised person is in frame, them.
     /// </summary>
-    private string? Speaker(float[]? voice)
+    private (string? RegularId, string? DisplayName, string Source) ResolveSpeaker(DateTimeOffset atUtc, double durationSec, float[]? voice)
     {
         var people = Live.Tracks.Where(t => t.Label == "person").ToList();
-        var alone = people.Count == 1 ? Live.RegularFor(people[0].TrackId)?.Id : null;
+        var alone = people.Count == 1 ? Live.RegularFor(people[0].TrackId) : null;
         var known = voice is null ? null : Voices.Match(voice);
-        var speaker = known ?? alone;
-        // A voice only learns from a line it was matched on, or from the one person in view; someone off
-        // camera talking over them can still teach it wrong, which more lines average out.
-        if (voice is not null && speaker is not null)
+        var (attributed, source) = Conversation.AttributeSpeaker(
+            atUtc,
+            durationSec,
+            known is null ? null : Live.RegularNamed(known) ?? known,
+            alone?.DisplayName);
+
+        var regularId = known ?? (attributed is not null && alone is not null && string.Equals(attributed, alone.DisplayName, StringComparison.Ordinal) ? alone.Id : null);
+        // A voice only learns from a line it was matched on, or from the one person in view.
+        if (voice is not null && regularId is not null)
         {
-            Voices.Learn(speaker, voice);
+            Voices.Learn(regularId, voice);
             _ = SaveVoicesAsync();
         }
-        return speaker;
+        return (regularId, attributed, source);
     }
 }

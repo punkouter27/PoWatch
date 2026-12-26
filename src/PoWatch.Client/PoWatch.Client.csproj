@@ -36,7 +36,7 @@
 
   <!-- Self-hosted ML WASM runtimes stay out of git (36 MB) but are served same-origin to satisfy
        COEP: credentialless module workers. Downloaded once per clean workspace/CI runner. -->
-  <Target Name="EnsureVendorWasm" BeforeTargets="ResolveStaticWebAssetsInputs;BeforeBuild">
+  <Target Name="EnsureVendorWasm" BeforeTargets="ResolveProjectStaticWebAssets;BeforeBuild">
     <PropertyGroup>
       <_TransformersDir>$(MSBuildProjectDirectory)\wwwroot\lib\transformers-3.8.1</_TransformersDir>
       <_MediaPipeDir>$(MSBuildProjectDirectory)\wwwroot\lib\mediapipe-1.2.3</_MediaPipeDir>
@@ -44,22 +44,31 @@
     </PropertyGroup>
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js"
                   DestinationFolder="$(_TransformersDir)" DestinationFileName="transformers.min.js"
+                  Retries="3" RetryDelayMilliseconds="1000"
                   Condition="!Exists('$(_TransformersDir)\transformers.min.js')" />
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.mjs"
                   DestinationFolder="$(_TransformersDir)" DestinationFileName="ort-wasm-simd-threaded.jsep.mjs"
+                  Retries="3" RetryDelayMilliseconds="1000"
                   Condition="!Exists('$(_TransformersDir)\ort-wasm-simd-threaded.jsep.mjs')" />
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-wasm-simd-threaded.jsep.wasm"
                   DestinationFolder="$(_TransformersDir)" DestinationFileName="ort-wasm-simd-threaded.jsep.wasm"
+                  Retries="3" RetryDelayMilliseconds="1000"
                   Condition="!Exists('$(_TransformersDir)\ort-wasm-simd-threaded.jsep.wasm')" />
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs"
                   DestinationFolder="$(_MediaPipeDir)" DestinationFileName="vision_bundle.mjs"
+                  Retries="3" RetryDelayMilliseconds="1000"
                   Condition="!Exists('$(_MediaPipeDir)\vision_bundle.mjs')" />
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm/vision_wasm_module_internal.js"
                   DestinationFolder="$(_MediaPipeWasmDir)" DestinationFileName="vision_wasm_module_internal.js"
+                  Retries="3" RetryDelayMilliseconds="1000"
                   Condition="!Exists('$(_MediaPipeWasmDir)\vision_wasm_module_internal.js')" />
     <DownloadFile SourceUrl="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm/vision_wasm_module_internal.wasm"
                   DestinationFolder="$(_MediaPipeWasmDir)" DestinationFileName="vision_wasm_module_internal.wasm"
+                  Retries="3" RetryDelayMilliseconds="1000"
                   Condition="!Exists('$(_MediaPipeWasmDir)\vision_wasm_module_internal.wasm')" />
+    <ItemGroup>
+      <Content Include="wwwroot\lib\**" Exclude="@(Content)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
   </Target>
 
 </Project>

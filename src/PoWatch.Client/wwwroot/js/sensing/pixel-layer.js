@@ -56,6 +56,7 @@
     const bins = new Map();
     let changed = 0;
     let lumaSum = 0;
+    let rSum = 0, gSum = 0, bSum = 0;
 
     for (let y = 0; y < HEIGHT; y++) {
       for (let x = 0; x < WIDTH; x++) {
@@ -63,6 +64,7 @@
         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
 
         lumaSum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        rSum += r; gSum += g; bSum += b;
 
         const bin = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
         bins.set(bin, (bins.get(bin) || 0) + 1);
@@ -81,12 +83,18 @@
     _previous = pixels.slice();
     const total = WIDTH * HEIGHT;
     const perCell = CELL * CELL;
+    // Approximate correlated colour temperature from blue/red balance (warm lamp ~2800K to cool daylight ~7000K).
+    const rAvg = rSum / total;
+    const bAvg = bSum / total;
+    const brRatio = bAvg / Math.max(1, rAvg);
+    const colorTempK = Math.round(Math.max(2700, Math.min(7500, 4900 + ((brRatio - 1.0) * 3200))));
 
     return {
       motion: first ? 0 : changed / total,
       grid: changedPerCell.map((n) => (first ? 0 : n / perCell)),
       luminance: lumaSum / total / 255,
       palette: [...bins.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([bin]) => binCentre(bin)),
+      colorTempK,
       atUtc: new Date().toISOString()
     };
   }

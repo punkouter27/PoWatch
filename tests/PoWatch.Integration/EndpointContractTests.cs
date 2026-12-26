@@ -135,6 +135,30 @@ public sealed class EndpointContractTests(TestWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Vendored_ml_runtimes_are_served_as_static_assets_with_module_content_types()
+    {
+        (string Route, string[] AllowedMediaTypes)[] assets =
+        [
+            ("/lib/transformers-3.8.1/transformers.min.js", ["text/javascript", "application/javascript"]),
+            ("/lib/transformers-3.8.1/ort-wasm-simd-threaded.jsep.mjs", ["text/javascript", "application/javascript"]),
+            ("/lib/transformers-3.8.1/ort-wasm-simd-threaded.jsep.wasm", ["application/wasm"]),
+            ("/lib/mediapipe-1.2.3/vision_bundle.mjs", ["text/javascript", "application/javascript"]),
+            ("/lib/mediapipe-1.2.3/wasm/vision_wasm_module_internal.js", ["text/javascript", "application/javascript"]),
+            ("/lib/mediapipe-1.2.3/wasm/vision_wasm_module_internal.wasm", ["application/wasm"]),
+        ];
+
+        foreach (var (route, allowedMediaTypes) in assets)
+        {
+            using var response = await _client.GetAsync(route, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+
+            Assert.True(response.IsSuccessStatusCode, $"GET {route} returned {(int)response.StatusCode} {response.StatusCode}");
+            Assert.Contains(mediaType, allowedMediaTypes);
+            Assert.True((response.Content.Headers.ContentLength ?? 0) > 0, $"GET {route} returned an empty body.");
+        }
+    }
+
+    [Fact]
     public async Task A_malformed_json_body_is_rejected_rather_than_crashing_the_host()
     {
         var response = await _client.PostAsync("/api/sessions", new StringContent("{ this is not json", Encoding.UTF8, "application/json"), TestContext.Current.CancellationToken);

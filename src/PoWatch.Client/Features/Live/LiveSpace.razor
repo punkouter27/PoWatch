@@ -82,6 +82,24 @@
                 {
                     <p class="term-empty" data-test="space-empty">Spots and doors appear after the first minute of watching today.</p>
                 }
+                @if (Sensing.IsRunning && L.SceneGraph is { } sg && (sg.Nodes.Count > 0 || sg.ColorTempKelvin is not null))
+                {
+                    <p class="live-census" data-test="space-scene-graph">
+                        <span class="live-heat-label">SCENE</span>
+                        @if (sg.LightingTone is { } tone && sg.ColorTempKelvin is { } kelvin)
+                        {
+                            <span>@tone · @(kelvin)K</span>
+                        }
+                        @if (sg.Nodes.Count > 0)
+                        {
+                            <span>@(" · " + string.Join(", ", sg.Nodes.Take(4).Select(n => n.ApparelColor is { } ac ? $"{n.Label} ({n.DepthBand.ToLowerInvariant()}, {ac.ToLowerInvariant()})" : $"{n.Label} ({n.DepthBand.ToLowerInvariant()})")))</span>
+                        }
+                    </p>
+                    @if (sg.Relations.Count > 0)
+                    {
+                        <p class="term-stat-hint" data-test="space-scene-relations">@string.Join(" · ", sg.Relations.Take(3).Select(r => $"{r.Subject} {r.Predicate} {r.Target}"))</p>
+                    }
+                }
             </div>
         </div>
         @if (Sensing.IsRunning && TrafficBins() is { Count: > 0 } traffic)

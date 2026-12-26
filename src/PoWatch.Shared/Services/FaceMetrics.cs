@@ -22,7 +22,10 @@ public readonly record struct FaceFrameMetrics(
     string DistanceBand,
     string FaceShape,
     double[]? AlignedIbug68,
-    double LengthToWidth = 0);
+    double LengthToWidth = 0,
+    double GazeX = 0,
+    double GazeY = 0,
+    string GazeTarget = "Screen");
 
 public static class FaceMetrics
 {
@@ -94,17 +97,39 @@ public static class FaceMetrics
         var ear = (earLeft + earRight) / 2.0;
         var eyesClosed = ear < 0.19;
 
-        // 4. Iris gaze attention (are irises centred while facing the camera/screen?).
+        // 4. Iris gaze attention & 3D gaze vector (X left/right, Y up/down).
         var looking = Math.Abs(yawDeg) <= 22 && Math.Abs(pitchDeg) <= 20 && !eyesClosed;
         var leftSpan = X(EyeLeftInner) - X(EyeLeftOuter);
         var rightSpan = X(EyeRightOuter) - X(EyeRightInner);
-        if (looking && Math.Abs(leftSpan) > 1e-4 && Math.Abs(rightSpan) > 1e-4)
+        var irisH = 0.0;
+        var irisV = 0.0;
+        if (Math.Abs(leftSpan) > 1e-4 && Math.Abs(rightSpan) > 1e-4)
         {
             var leftRatio = (X(IrisLeft) - X(EyeLeftOuter)) / leftSpan;
             var rightRatio = (X(IrisRight) - X(EyeRightInner)) / rightSpan;
             var irisPos = (leftRatio + rightRatio) / 2.0;
-            looking = irisPos is >= 0.30 and <= 0.70;
+            irisH = Math.Clamp((irisPos - 0.5) * 2.0, -1, 1);
+            if (looking) looking = irisPos is >= 0.30 and <= 0.70;
         }
+        var leftVSpan = Y(EyeLeftBottom) - Y(EyeLeftTop);
+        var rightVSpan = Y(EyeRightBottom) - Y(EyeRightTop);
+        if (Math.Abs(leftVSpan) > 1e-4 && Math.Abs(rightVSpan) > 1e-4)
+        {
+            var leftV = (Y(IrisLeft) - Y(EyeLeftTop)) / leftVSpan;
+            var rightV = (Y(IrisRight) - Y(EyeRightTop)) / rightVSpan;
+            irisV = Math.Clamp((((leftV + rightV) * 0.5) - 0.5) * 2.0, -1, 1);
+        }
+        var gazeX = Math.Clamp((yawDeg / 45.0) + (irisH * 0.55), -1, 1);
+        var gazeY = Math.Clamp((pitchDeg / 35.0) + (irisV * 0.45), -1, 1);
+        var gazeTarget = eyesClosed ? "Eyes closed"
+            : Math.Abs(yawDeg) > 32 || Math.Abs(pitchDeg) > 30 ? "Off-frame"
+            : Math.Abs(gazeX) <= 0.22 && Math.Abs(gazeY) <= 0.22 && Math.Abs(yawDeg) <= 12 && Math.Abs(pitchDeg) <= 12 ? "Camera"
+            : looking ? "Screen"
+            : gazeY > 0.28 || pitchDeg > 16 ? "Desk / down"
+            : gazeY < -0.28 || pitchDeg < -16 ? "Up"
+            : gazeX < -0.25 || yawDeg < -16 ? "Left"
+            : gazeX > 0.25 || yawDeg > 16 ? "Right"
+            : "Away";
 
         // 5. Mouth openness (neutral gating, talking, yawn).
         var mouthOpen = Dist(LipTop, LipBottom) / faceHeight;
@@ -148,7 +173,10 @@ public static class FaceMetrics
             distanceBand,
             faceShape,
             aligned,
-            Math.Round(aspect, 3));
+            Math.Round(aspect, 3),
+            Math.Round(gazeX, 2),
+            Math.Round(gazeY, 2),
+            gazeTarget);
     }
 
     private static string ClassifyShape(double lengthToWidth, double foreheadRatio, double jawRatio)

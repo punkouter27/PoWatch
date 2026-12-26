@@ -15,6 +15,10 @@
   const CAPTURE_WIDTH = 640;
 
   const call = rpc('sensing/detector-worker.js', 'detector');
+  let _depthCall = null;
+  let _depthBusy = false;
+  let _depthCtx = null;
+  const DEPTH_EVERY = 15;
   let _clock = null;
   let _busy = false;
   let _device = null;
@@ -119,6 +123,76 @@
     return result;
   }
 
+  /** Samples median depth percentile (0 = closest, 1 = farthest) and torso apparel hex per box on WASM. */
+  async function sampleSceneDepth(video, detections, dotnetRef) {
+    if (_depthBusy || !detections?.length || !window.powatchFrame.hasFrame(video)) return;
+    _depthBusy = true;
+    try {
+      _depthCall ??= rpc('sensing/depth-worker.js', 'depth');
+      const bitmap = await window.powatchFrame.bitmap(video, 256);
+      const res = await _depthCall({ type: 'depth', bitmap }, [bitmap], 30000).catch((err) => {
+        bitmap.close?.();
+        throw err;
+      });
+      const { depth, width, height } = res ?? {};
+      if (!depth || !width || !height) return;
+
+      // Global min/max depth for relative percentile normalisation across this frame.
+      let dMin = Infinity, dMax = -Infinity;
+      for (let i = 0; i < depth.length; i += 4) {
+        const v = depth[i];
+        if (v < dMin) dMin = v;
+        if (v > dMax) dMax = v;
+      }
+      const span = Math.max(1e-5, dMax - dMin);
+
+      // Sample torso apparel hex from a tiny downscaled frame (strictly torso clothing box).
+      if (!_depthCtx) {
+        const c = document.createElement('canvas');
+        c.width = 160;
+        c.height = 90;
+        _depthCtx = c.getContext('2d', { willReadFrequently: true });
+      }
+      _depthCtx.drawImage(video, 0, 0, 160, 90);
+      const rgba = _depthCtx.getImageData(0, 0, 160, 90).data;
+
+      const depths = [];
+      const apparel = [];
+      for (const d of detections) {
+        const cx = Math.max(0, Math.min(width - 1, Math.round(((d.x0 + d.x1) * 0.5) * width)));
+        const cy = Math.max(0, Math.min(height - 1, Math.round(((d.y0 + d.y1) * 0.5) * height)));
+        // Depth Anything V2 outputs higher values for nearer objects; invert so 0 = foreground, 1 = background.
+        const raw = depth[(cy * width) + cx];
+        const norm = 1.0 - Math.max(0, Math.min(1, (raw - dMin) / span));
+        depths.push(Math.round(norm * 100) / 100);
+
+        if (d.label === 'person') {
+          const tx0 = Math.max(0, Math.min(159, Math.round((d.x0 + ((d.x1 - d.x0) * 0.25)) * 160)));
+          const tx1 = Math.max(tx0 + 1, Math.min(160, Math.round((d.x0 + ((d.x1 - d.x0) * 0.75)) * 160)));
+          const ty0 = Math.max(0, Math.min(89, Math.round((d.y0 + ((d.y1 - d.y0) * 0.25)) * 90)));
+          const ty1 = Math.max(ty0 + 1, Math.min(90, Math.round((d.y0 + ((d.y1 - d.y0) * 0.60)) * 90)));
+          let rs = 0, gs = 0, bs = 0, cnt = 0;
+          for (let y = ty0; y < ty1; y += 2) {
+            for (let x = tx0; x < tx1; x += 2) {
+              const p = ((y * 160) + x) * 4;
+              rs += rgba[p]; gs += rgba[p + 1]; bs += rgba[p + 2]; cnt++;
+            }
+          }
+          if (cnt > 0) {
+            const hex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+            apparel.push(`#${hex(rs / cnt)}${hex(gs / cnt)}${hex(bs / cnt)}`);
+          } else {
+            apparel.push(null);
+          }
+        } else {
+          apparel.push(null);
+        }
+      }
+      await dotnetRef.invokeMethodAsync('OnSceneDepth', JSON.stringify({ depths, apparel })).catch(() => { });
+    } catch { /* depth sampling is optional */ }
+    finally { _depthBusy = false; }
+  }
+
   /** `pose` also reads people's body keypoints (posture); setPose changes it while running. */
   async function start(video, dotnetRef, intervalMs, threshold, pose) {
     stop();
@@ -135,6 +209,9 @@
           const exports = await dotnetExports();
           const { labels, values } = pack(result.detections);
           exports.PoWatch.Client.Services.SensingSession.OnDetectorBoxes(new Date(), result.latencyMs, labels, values);
+          if (result.detections.length > 0 && _passes % DEPTH_EVERY === 1) {
+            sampleSceneDepth(video, result.detections, dotnetRef);
+          }
         }
       } catch (err) {
         dotnetRef.invokeMethodAsync('OnDetectorError', String(err?.message ?? err)).catch(() => { });
@@ -150,6 +227,7 @@
     _busy = false;
     // The detector stays loaded for a quick restart, then its worker is let go (worker-rpc.js).
     call.releaseAfter(rpc.IDLE_MS);
+    _depthCall?.releaseAfter(rpc.IDLE_MS);
   }
 
   function setPose(on) { _pose = on === true; }

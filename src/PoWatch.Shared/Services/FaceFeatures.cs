@@ -82,13 +82,19 @@ public sealed record FaceExpressionsReadout(
     string? ActiveQuirk,
     int NodCount,
     int ShakeCount,
-    string PreferredSideLabel);
+    string PreferredSideLabel,
+    string? ActiveActionUnits = null,
+    int ExpressionTransitions = 0,
+    int MouthPressCount = 0,
+    int NoseSneerCount = 0,
+    double? ExpressionVelocity = null);
 
 /// <summary>Multi-person facing and shared-smile synchronization metrics when 2+ faces are in frame.</summary>
 public sealed record FaceSocialReadout(
     string FacingLabel,
     double? SharedSmileShare,
-    int MultiFaceFrames);
+    int MultiFaceFrames,
+    double? MutualGazeShare = null);
 
 /// <summary>Parsed raw pixel/heuristic appearance sample emitted every 500 ms by face-overlay.js.</summary>
 public readonly record struct FaceAppearanceSample(

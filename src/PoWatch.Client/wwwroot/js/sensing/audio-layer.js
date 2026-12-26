@@ -8,15 +8,14 @@
   'use strict';
 
   const RATE = 16000;
-  const SPEECH_ON = 0.42;         // about −35 dBFS on the 0..1 scale below
   const SPEECH_END_MS = 800;      // this much quiet ends a stretch of speech
   const SPEECH_MIN_MS = 600;
   const SPEECH_MAX_MS = 15000;
   const PRE_ROLL_MS = 300;        // the start of a word comes before it is loud enough to notice
-  const SOUND_EVERY_MS = 3000;    // at most one sound label every three seconds
+  const SOUND_EVERY_MS = 3000;    // at most one sound classification every three seconds
   const SOUND_WINDOW_MS = 1500;
-  const SOUND_MIN_SCORE = 0.3;
-  const SOUND_REPEAT_MS = 120000; // the same label again within two minutes is the same sound going on
+  const SOUND_MIN_SCORE = 0.25;
+  const SOUND_REPEAT_MS = 30000;  // per-label cooldown so concurrent sounds can coexist
   // AudioSet's labels for speech, silence and the room itself say nothing a story needs; generic tones
   // ("sound effect", "sine wave") say nothing either, and body sounds read as medical, which stories avoid.
   const IGNORED = /^(speech|male speech|female speech|child speech|conversation|narration|silence|inside, small room|inside, large room|inside, public space|outside|white noise|pink noise|hum|static|noise|environmental noise|mains hum|sound effect|sine wave|tone|heart murmur|heart sounds|breathing|wheeze|gasp|cough|sneeze|snoring)/i;
@@ -38,10 +37,78 @@
     return out;
   }
 
+  /** Lightweight acoustic prosody DSP over a 16 kHz utterance: duration, RMS dB, voiced share, median pitch (75–380 Hz). */
+  function extractProsody(samples) {
+    const durationSec = samples.length / RATE;
+    let sumSq = 0;
+    for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
+    const rms = Math.sqrt(sumSq / Math.max(1, samples.length));
+    const rmsDb = Math.round(20 * Math.log10(Math.max(rms, 1e-6)));
+
+    const frameLen = Math.round(RATE * 0.03); // 30 ms frames
+    const minLag = Math.floor(RATE / 380);
+    const maxLag = Math.floor(RATE / 75);
+    const pitches = [];
+    let voiced = 0;
+    let totalFrames = 0;
+    for (let off = 0; off + frameLen <= samples.length; off += frameLen) {
+      totalFrames++;
+      let e = 0;
+      for (let i = 0; i < frameLen; i++) {
+        const s = samples[off + i];
+        e += s * s;
+      }
+      const frameRms = Math.sqrt(e / frameLen);
+      if (frameRms < 0.015) continue;
+      voiced++;
+      let bestLag = -1;
+      let bestCorr = 0.45; // voiced periodicity floor
+      for (let lag = minLag; lag <= maxLag && lag < frameLen; lag++) {
+        let num = 0, denA = 0, denB = 0;
+        for (let i = 0; i + lag < frameLen; i += 2) {
+          const a = samples[off + i];
+          const b = samples[off + i + lag];
+          num += a * b;
+          denA += a * a;
+          denB += b * b;
+        }
+        const denom = Math.sqrt(denA * denB);
+        if (denom > 1e-8) {
+          const corr = num / denom;
+          if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
+        }
+      }
+      if (bestLag > 0) pitches.push(RATE / bestLag);
+    }
+    pitches.sort((a, b) => a - b);
+    const pitchHz = pitches.length >= 2 ? Math.round(pitches[Math.floor(pitches.length / 2)]) : null;
+    const voicedShare = totalFrames > 0 ? Math.round((voiced / totalFrames) * 100) / 100 : 0;
+    return { durationSec: Math.round(durationSec * 10) / 10, rmsDb, voicedShare, pitchHz };
+  }
+
   async function transcribe(samples, atMs) {
     try {
+      const prosody = extractProsody(samples);
       const { text, voice } = await call({ type: 'transcribe', samples }, [samples.buffer], 60000);
-      if (text && state) await state.dotnet.invokeMethodAsync('OnHeard', new Date(atMs).toISOString(), text, voice ? JSON.stringify(voice) : null);
+      if (text && state) {
+        const words = text.trim().split(/\s+/).filter(Boolean).length;
+        const wpm = Math.round((words / Math.max(0.4, prosody.durationSec)) * 60);
+        try {
+          await state.dotnet.invokeMethodAsync(
+            'OnHeardDetailed',
+            new Date(atMs).toISOString(),
+            text,
+            voice ? JSON.stringify(voice) : null,
+            prosody.durationSec,
+            wpm,
+            prosody.pitchHz,
+            prosody.rmsDb,
+            prosody.voicedShare
+          );
+        } catch {
+          await state.dotnet.invokeMethodAsync('OnHeard', new Date(atMs).toISOString(), text, voice ? JSON.stringify(voice) : null);
+        }
+      }
     } catch { /* a missed line is better than a stalled microphone */ }
   }
 
@@ -49,11 +116,21 @@
     state.classifying = true;
     try {
       const { labels } = await call({ type: 'classify', samples }, [samples.buffer], 30000);
-      const best = (labels ?? []).find((l) => l.score >= SOUND_MIN_SCORE && !IGNORED.test(l.label));
-      if (best && state && (state.lastLabel !== best.label || atMs - state.lastLabelAt > SOUND_REPEAT_MS)) {
-        state.lastLabel = best.label;
-        state.lastLabelAt = atMs;
-        await state.dotnet.invokeMethodAsync('OnSound', new Date(atMs).toISOString(), best.label, best.score);
+      const kept = [];
+      for (const l of (labels ?? [])) {
+        if (l.score < SOUND_MIN_SCORE || IGNORED.test(l.label)) continue;
+        const prev = state.lastLabelAtByName.get(l.label) ?? -Infinity;
+        if (atMs - prev <= SOUND_REPEAT_MS) continue;
+        state.lastLabelAtByName.set(l.label, atMs);
+        kept.push({ label: l.label, score: Math.round(l.score * 100) / 100 });
+        if (kept.length >= 3) break;
+      }
+      if (kept.length > 0 && state) {
+        try {
+          await state.dotnet.invokeMethodAsync('OnSoundsDetected', new Date(atMs).toISOString(), JSON.stringify(kept));
+        } catch {
+          await state.dotnet.invokeMethodAsync('OnSound', new Date(atMs).toISOString(), kept[0].label, kept[0].score);
+        }
       }
     } catch { /* the classifier is optional */ }
     finally { if (state) state.classifying = false; }
@@ -72,19 +149,28 @@
       return;
     }
     let sum = 0;
+    let peak = 0;
     let crossings = 0;
     let prev = chunk[0] ?? 0;
     for (let i = 0; i < chunk.length; i++) {
       const v = chunk[i];
       sum += v * v;
+      const av = Math.abs(v);
+      if (av > peak) peak = av;
       if ((v >= 0) !== (prev >= 0)) crossings++;
       prev = v;
     }
-    const loud = level(Math.sqrt(sum / chunk.length));
-    // Lightweight VAD gate: human speech has moderate zero-crossing rate (0.02..0.28) above noise floor;
-    // skips steady low-frequency fan hum and high-frequency static before invoking Whisper.
+    const rms = Math.sqrt(sum / Math.max(1, chunk.length));
+    const loud = level(rms);
+    const crest = rms > 1e-6 ? peak / rms : 1;
+    // Adaptive ambient noise floor tracks quiet chunks so soft speech is caught without hum false triggers.
+    if (loud < s.noiseFloor + 0.08) {
+      s.noiseFloor = Math.max(0.12, Math.min(0.50, (s.noiseFloor * 0.94) + (loud * 0.06)));
+    }
+    const adaptiveGate = Math.max(0.28, Math.min(0.55, s.noiseFloor + 0.12));
+    // Speech has moderate zero-crossing rate and higher crest factor than steady fan hum.
     const zcr = crossings / Math.max(1, chunk.length);
-    const voiceLike = loud >= SPEECH_ON && zcr >= 0.015 && zcr <= 0.30;
+    const voiceLike = loud >= adaptiveGate && zcr >= 0.015 && zcr <= 0.30 && crest >= 1.8;
     s.levels.push(loud);
     if (voiceLike) s.voiced += 1;
 
@@ -107,7 +193,7 @@
       s.speech = { startMs: now, lastLoud: now, chunks: s.recent.slice(-preRoll) };
     }
 
-    if (loud >= SPEECH_ON && !s.classifying && now - s.lastClassify >= SOUND_EVERY_MS) {
+    if (loud >= adaptiveGate && !s.classifying && now - s.lastClassify >= SOUND_EVERY_MS) {
       s.lastClassify = now;
       classify(concat(s.recent), now);
     }
@@ -166,7 +252,7 @@
     }
     state = {
       dotnet, stream, context, processor, levels: [], voiced: 0, recent: [], recentSamples: 0, speech: null,
-      classifying: false, lastClassify: 0, lastLabel: null, lastLabelAt: 0,
+      classifying: false, lastClassify: 0, lastLabelAtByName: new Map(), noiseFloor: 0.25,
       timer: setInterval(report, 1000),
     };
     // Load both models now, while the room is quiet, rather than on the first word.

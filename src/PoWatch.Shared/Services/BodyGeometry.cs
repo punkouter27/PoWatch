@@ -18,7 +18,17 @@ public enum BodyCues
 /// <see cref="Slumped"/> is null when the shoulders, hips or ears are not seen well enough to judge, or
 /// the person is lying down.
 /// </summary>
-public sealed record BodyPose(bool UpperBody, bool FullBody, double TrunkLength, bool? Slumped, double? ShoulderTilt, BodyCues Cues);
+public sealed record BodyPose(
+    bool UpperBody,
+    bool FullBody,
+    double TrunkLength,
+    bool? Slumped,
+    double? ShoulderTilt,
+    BodyCues Cues,
+    double? NeckAngleDeg = null,
+    double? TrunkAngleDeg = null,
+    double? TorsoYawDeg = null,
+    (double X, double Y, double Z)? HipWorld = null);
 
 /// <summary>
 /// Reads one frame of MediaPipe Pose's 33 points (body-overlay.js). Per point: x and y in units of the
@@ -78,27 +88,47 @@ public static class BodyGeometry
             ? Math.Atan2(b.Y(LeftShoulder) - b.Y(RightShoulder), Math.Abs(b.X(LeftShoulder) - b.X(RightShoulder))) * 180 / Math.PI
             : null;
 
-        return new BodyPose(true, full, trunk, Slumped(b), tilt, Cues(b, sx, sy, trunk, facing));
+        var (slumped, trunkAngleDeg, neckAngleDeg) = SlumpedWithAngles(b);
+        var ls = b.World(LeftShoulder);
+        var rs = b.World(RightShoulder);
+        var torsoYawDeg = Math.Atan2(ls.Z - rs.Z, Math.Max(0.05, Math.Abs(ls.X - rs.X))) * 180.0 / Math.PI;
+        var hipWorld = b.WorldMid(LeftHip, RightHip);
+
+        return new BodyPose(
+            true,
+            full,
+            trunk,
+            slumped,
+            tilt,
+            Cues(b, sx, sy, trunk, facing),
+            neckAngleDeg is { } na ? Math.Round(na, 1) : null,
+            trunkAngleDeg is { } ta ? Math.Round(ta, 1) : null,
+            double.IsFinite(torsoYawDeg) ? Math.Round(torsoYawDeg, 1) : null,
+            hipWorld);
     }
 
-    private static bool? Slumped(Body b)
+    private static (bool? Slumped, double? TrunkAngleDeg, double? NeckAngleDeg) SlumpedWithAngles(Body b)
     {
         var shoulders = b.WorldMid(LeftShoulder, RightShoulder);
         var hips = b.WorldMid(LeftHip, RightHip);
         var up = Sub(shoulders, hips);
         var length = Length(up);
-        if (length < 1e-6) return null;
+        if (length < 1e-6) return (null, null, null);
         var trunkAngle = Math.Acos(Math.Clamp(-up.Y / length, -1, 1)) * 180 / Math.PI;
-        if (trunkAngle > LyingAngle) return null;
-        if (trunkAngle > SlumpTrunkAngle) return true;
+        if (trunkAngle > LyingAngle) return (null, trunkAngle, null);
 
-        if (!b.Seen(LeftEar) && !b.Seen(RightEar)) return null;
-        var ears = b.Seen(LeftEar) && b.Seen(RightEar) ? b.WorldMid(LeftEar, RightEar) : b.World(b.Seen(LeftEar) ? LeftEar : RightEar);
-        var neck = Sub(ears, shoulders);
-        var neckLength = Length(neck);
-        if (neckLength < 1e-6) return null;
-        var bend = Math.Acos(Math.Clamp(Dot(neck, up) / (neckLength * length), -1, 1)) * 180 / Math.PI;
-        return bend > SlumpNeckAngle;
+        double? bend = null;
+        if (b.Seen(LeftEar) || b.Seen(RightEar))
+        {
+            var ears = b.Seen(LeftEar) && b.Seen(RightEar) ? b.WorldMid(LeftEar, RightEar) : b.World(b.Seen(LeftEar) ? LeftEar : RightEar);
+            var neck = Sub(ears, shoulders);
+            var neckLength = Length(neck);
+            if (neckLength >= 1e-6)
+                bend = Math.Acos(Math.Clamp(Dot(neck, up) / (neckLength * length), -1, 1)) * 180 / Math.PI;
+        }
+
+        if (trunkAngle > SlumpTrunkAngle) return (true, trunkAngle, bend);
+        return (bend is { } neckDeg ? neckDeg > SlumpNeckAngle : null, trunkAngle, bend);
     }
 
     private static BodyCues Cues(Body b, double midX, double shoulderY, double trunk, bool facing)

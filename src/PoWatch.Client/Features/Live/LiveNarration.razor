@@ -34,6 +34,32 @@
         new("Heard", Count(all, "sound"), "Sounds recognised"),
         new("Quiet", QuietGap(all), "The longest wait between two lines"),
     ])" />
+    @if (Recording && (L.LatestOcr.Count > 0 || L.SceneRegions.Count > 0 || L.ActiveSounds.Count > 0 || L.LatestProsody is not null || Sensing.Conversation.Summary().TotalTurns > 0))
+    {
+        <div class="live-lines-head" data-test="narration-rich-signals">
+            @if (L.LatestOcr.Count > 0)
+            {
+                <span class="cue-pill cue-pill--neutral" title="Visible text read on-device via Florence-2 OCR">OCR: @string.Join(" · ", L.LatestOcr.Take(3))</span>
+            }
+            @if (L.SceneRegions.Count > 0)
+            {
+                <span class="cue-pill cue-pill--neutral" title="Dense scene details from Florence-2">Details: @string.Join(", ", L.SceneRegions.Take(3))</span>
+            }
+            @if (L.ActiveSounds.Count > 0)
+            {
+                <span class="cue-pill cue-pill--neutral" title="Recent concurrent AudioSet labels">Sounds: @string.Join(", ", L.ActiveSounds.Take(3))</span>
+            }
+            @if (L.LatestProsody is { } pr && (pr.WordsPerMin is not null || pr.PitchHz is not null))
+            {
+                <span class="cue-pill cue-pill--neutral" title="Latest utterance speaking rate and pitch">@(pr.WordsPerMin is { } wpm ? $"{wpm:0} wpm" : null)@(pr.WordsPerMin is not null && pr.PitchHz is not null ? " · " : null)@(pr.PitchHz is { } hz ? $"{hz:0} Hz" : null)</span>
+            }
+            @{ var conv = Sensing.Conversation.Summary(); }
+            @if (conv.TotalTurns > 0 && conv.Shares.Count > 0)
+            {
+                <span class="cue-pill cue-pill--engaged" title="Active speaker attribution and turn switches">@conv.TotalTurns turns · @conv.TurnSwitches switches · @string.Join(", ", conv.Shares.Take(2).Select(s => $"{s.Speaker} {s.Share:P0}"))</span>
+            }
+        </div>
+    }
     <div class="narration-controls">
         <TimelineFilters @bind-Value="_filter" TestPrefix="narration" Label="Filter narration" />
         <div class="narration-search">
@@ -236,6 +262,8 @@
         var said = recent.Count(e => e.Kind == "speech");
         if (said > 0) facts.Add($"{said} thing{(said == 1 ? "" : "s")} said");
         if (recent.LastOrDefault(e => e.Kind == "caption") is { } latest) facts.Add($"latest view: {latest.Text.TrimEnd('.')}");
+        if (L.LatestOcr.Count > 0) facts.Add($"visible text: {string.Join(", ", L.LatestOcr.Take(2))}");
+        if (L.ActiveInteractions.Count > 0) facts.Add($"actions: {string.Join(", ", L.ActiveInteractions.Take(2).Select(i => i.Activity.ToLowerInvariant()))}");
         if (L.ObjectChanges.FirstOrDefault(c => c.AtUtc >= since) is { } change) facts.Add($"{change.Name} {(change.Appeared ? "appeared" : "gone")}");
         return facts;
     }

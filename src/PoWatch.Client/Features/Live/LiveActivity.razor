@@ -25,6 +25,12 @@
             new("Busiest at", Presence is { SecondsObserved: >= 1200, BusiestStartUtc: { } busiest } ? DisplayText.LocalTime(busiest) : null),
             new("Longest still", Presence is { LongestStillSeconds: >= 1 } still ? DisplayText.Duration(still.LongestStillSeconds) : null),
         ])" />
+        @if (Sensing.IsRunning && !L.Demo && L.ActiveInteractions.Count > 0)
+        {
+            <p class="live-census" data-test="live-interactions">
+                <span class="live-heat-label">ACTIONS</span>@string.Join(" · ", L.ActiveInteractions.Select(i => i.ObjectLabel is { } o ? $"{i.PersonLabel} {i.Activity.ToLowerInvariant()} ({o})" : $"{i.PersonLabel} {i.Activity.ToLowerInvariant()}"))
+            </p>
+        }
         @if (Sensing.IsRunning && !L.Demo && (B.InView.Count > 0 || B.ActivitySeconds.Any(p => p.Value >= 1)))
         {
             <ShareBar Label="Body activity this session" Test="body-activity-bar" Legend="true"
@@ -32,6 +38,15 @@
             @if (B.InView.Count > 0)
             {
                 <WhoList Rows="@Doing()" Label="What each body in view is doing" Test="body-activity" />
+            }
+            @if (B.MeanNeckAngleDeg is not null || B.MeanTrunkAngleDeg is not null || B.MeanFidgetIndex is not null || B.InterpersonalDistanceMeters is not null)
+            {
+                <FactRow Test="body-kinematics-facts" Facts="@([
+                    new("Neck angle", B.MeanNeckAngleDeg is { } na ? $"{na:0}°" : null, "Mean forward neck bend from trunk line (kinematic)"),
+                    new("Trunk lean", B.MeanTrunkAngleDeg is { } ta ? $"{ta:0}°" : null, "Mean torso tilt from vertical"),
+                    new("Fidget", B.MeanFidgetIndex is { } fi ? $"{fi:0}" : null, "Micro-movement index while not walking (0–100)"),
+                    new("Spacing", B.InterpersonalDistanceMeters is { } d ? $"{d:0.0} m" : null, "Estimated distance between bodies in frame"),
+                ])" />
             }
         }
         else if (!Sensing.IsRunning)

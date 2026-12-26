@@ -10,6 +10,8 @@
 
   let _lastFramePixels = null;
   let _lastCaptionModel = null;
+  let _prevFrameCanvas = null;
+  let _captionSeq = 0;
 
   let _diffCtx = null;
 
@@ -84,18 +86,42 @@
       if (model === _lastCaptionModel && diff < 0.015) return unavailable('Frame unchanged: skipped');
 
       const frame = await captureFrame(videoElement);
+      let prevFrame = null;
+      if (_prevFrameCanvas) {
+        try {
+          prevFrame = await createImageBitmap(_prevFrameCanvas);
+        } catch {
+          prevFrame = null;
+        }
+      }
+      const includeExtras = (++_captionSeq % 2) === 0;
+      const effectivePrompt = prevFrame && model && model !== 'florence-2'
+        ? `${prompt} Compare the earlier frame to the latest frame and describe what changed or is happening.`
+        : prompt;
+      const transfer = prevFrame ? [frame, prevFrame] : [frame];
       gpu.captioning++;
       try {
         // Waits for the detector's turn on the GPU to end (worker-rpc.js), and holds the GPU while it
         // loads and generates. After two GPU resets the in-browser model reloads on wasm instead.
-        const res = await rpc.gpu.run(() => call({ type: 'RUN_INFERENCE', payload: { frame, prompt, maxNewTokens: maxInferenceTokens, model, avoidGpu: call.gpuLosses >= 2 } }, [frame]));
+        const res = await rpc.gpu.run(() => call({ type: 'RUN_INFERENCE', payload: { frame, prevFrame, includeExtras, prompt: effectivePrompt, maxNewTokens: maxInferenceTokens, model, avoidGpu: call.gpuLosses >= 2 } }, transfer));
         _lastCaptionModel = model;
+        // Keep a compact copy of this keyframe for the next multi-frame delta caption.
+        try {
+          const srcW = videoElement.videoWidth;
+          const srcH = videoElement.videoHeight;
+          const scale = Math.min(1, 384 / Math.max(srcW, srcH));
+          if (!_prevFrameCanvas) _prevFrameCanvas = document.createElement('canvas');
+          _prevFrameCanvas.width = Math.max(1, Math.round(srcW * scale));
+          _prevFrameCanvas.height = Math.max(1, Math.round(srcH * scale));
+          _prevFrameCanvas.getContext('2d').drawImage(videoElement, 0, 0, _prevFrameCanvas.width, _prevFrameCanvas.height);
+        } catch { /* best-effort */ }
         // Searchable by meaning from the command palette (caption-index.js); the vector stays on this device.
         if (res.result?.isAvailable && res.result.embedding) window.powatchCaptionIndex?.put(Date.now(), res.result.activity, res.result.embedding);
         return res.result;
       } catch (err) {
         // Transferred frames are the worker's to close; one that never left (the worker could not start) is ours.
         frame.close();
+        prevFrame?.close();
         // The worker died under this caption (GPU reset, crash): this one is lost, the next starts a fresh worker.
         return unavailable(`Model unavailable: ${err?.message ?? err}`);
       } finally {
@@ -114,6 +140,8 @@
     },
 
     stopMonitor() {
+      _prevFrameCanvas = null;
+      _captionSeq = 0;
       camera.close();
       // The caption model stays loaded for a quick restart, then its worker is let go (worker-rpc.js).
       call.releaseAfter(rpc.IDLE_MS);

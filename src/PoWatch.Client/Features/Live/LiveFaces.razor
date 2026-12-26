@@ -58,7 +58,7 @@
                                     {
                                         <span class="cue-pill cue-pill--neutral">@qual</span>
                                     }
-                                    @if (face.Appearance is not null || face.Features is not null)
+                                    @if (face.Appearance is not null || face.Features is not null || face.Expressions is not null || face.GazeTarget is not null)
                                     {
                                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain face-why-btn"
                                                       Click="() => _expandedSlot = expanded ? null : slot"
@@ -70,26 +70,58 @@
                                 <div class="face-metrics-strip" data-test="face-extra-metrics">
                                     @if (face.Emotion is { } emo) { <span>Mood <b>@emo</b></span> }
                                     @if (face.SmileScore is { } sm) { <span>Smile <b>@($"{sm:0}")</b></span> }
+                                    @if (face.GazeTarget is { } gt) { <span>Gaze <b>@gt</b></span> }
+                                    @if (face.FocusStreakSec is >= 2) { <span>Streak <b>@($"{face.FocusStreakSec:0}s")</b></span> }
                                     @if (face.BlinkRatePerMin is { } br) { <span>Blinks <b>@($"{br:0}/m")</b></span> }
                                     @if (face.AttentionShare is { } att) { <span>Focus <b>@($"{att:P0}")</b></span> }
                                     @if (face.HeartRateBpm is { } bpm) { <span>Pulse <b>@($"{bpm:0}")</b></span> }
                                     @if (face.IsTalking) { <span><b>Talking</b></span> }
                                     @if (face.Appearance?.EyewearLabel is { } ew && ew != "None") { <span><b>@ew</b></span> }
                                 </div>
-                                @if (expanded && face.Appearance is { } a)
+                                @if (expanded)
                                 {
                                     <div class="face-drawer" data-test="face-breakdown">
-                                        <div class="face-drawer-group" data-test="face-group-style">
-                                            <span class="face-drawer-title">STYLE &amp; LIGHTING</span>
-                                            <div class="face-drawer-grid">
-                                                @if (a.EyeColorLabel is { } ec) { <span>Eyes <b>@ec</b></span> }
-                                                @if (a.HairColorLabel is not null || a.HairLengthLabel is not null)
-                                                {
-                                                    <span>Hair <b>@string.Join(" · ", new[] { a.HairColorLabel, a.HairLengthLabel }.Where(x => !string.IsNullOrEmpty(x)))</b></span>
-                                                }
-                                                @if (a.LightingLabel is { } ll) { <span>Lighting <b>@ll</b></span> }
+                                        @if (face.Appearance is { } a)
+                                        {
+                                            <div class="face-drawer-group" data-test="face-group-style">
+                                                <span class="face-drawer-title">STYLE &amp; LIGHTING</span>
+                                                <div class="face-drawer-grid">
+                                                    @if (a.EyeColorLabel is { } ec) { <span>Eyes <b>@ec</b></span> }
+                                                    @if (a.HairColorLabel is not null || a.HairLengthLabel is not null)
+                                                    {
+                                                        <span>Hair <b>@string.Join(" · ", new[] { a.HairColorLabel, a.HairLengthLabel }.Where(x => !string.IsNullOrEmpty(x)))</b></span>
+                                                    }
+                                                    @if (a.LightingLabel is { } ll) { <span>Lighting <b>@ll</b></span> }
+                                                </div>
                                             </div>
-                                        </div>
+                                        }
+                                        @if (face.GazeTarget is not null || face.Expressions is not null || face.Social is not null)
+                                        {
+                                            <div class="face-drawer-group" data-test="face-group-gaze-facs">
+                                                <span class="face-drawer-title">GAZE &amp; FACS</span>
+                                                <div class="face-drawer-grid">
+                                                    @if (face.GazeTarget is { } gt2) { <span>Gaze <b>@gt2</b></span> }
+                                                    @if (face.GlanceAwayCount > 0) { <span>Glances away <b>@face.GlanceAwayCount</b></span> }
+                                                    @if (face.Expressions?.ActiveActionUnits is { } aus) { <span>AUs <b>@aus</b></span> }
+                                                    @if (face.Expressions?.ExpressionTransitions > 0) { <span>Transitions <b>@face.Expressions.ExpressionTransitions</b></span> }
+                                                    @if (face.Expressions?.ExpressionVelocity is { } vel) { <span>Velocity <b>@($"{vel:0.0}")</b></span> }
+                                                    @if (face.Social?.MutualGazeShare is { } mg) { <span>Mutual gaze <b>@($"{mg:P0}")</b></span> }
+                                                </div>
+                                            </div>
+                                        }
+                                        @if (Sensing.Bodies.InView.FirstOrDefault() is { } bk && (bk.NeckAngleDeg is not null || bk.TrunkAngleDeg is not null || bk.FidgetIndex is not null))
+                                        {
+                                            <div class="face-drawer-group" data-test="face-group-kinematics">
+                                                <span class="face-drawer-title">BODY KINEMATICS</span>
+                                                <div class="face-drawer-grid">
+                                                    @if (bk.NeckAngleDeg is { } na) { <span>Neck <b>@($"{na:0}°")</b></span> }
+                                                    @if (bk.TrunkAngleDeg is { } ta) { <span>Trunk <b>@($"{ta:0}°")</b></span> }
+                                                    @if (bk.TorsoYawDeg is { } ty) { <span>Torso yaw <b>@($"{ty:0}°")</b></span> }
+                                                    @if (bk.FidgetIndex is { } fi) { <span>Fidget <b>@($"{fi:0}")</b></span> }
+                                                    @if (Sensing.Bodies.InterpersonalDistanceMeters is { } dist) { <span>Spacing <b>@($"{dist:0.0} m")</b></span> }
+                                                </div>
+                                            </div>
+                                        }
                                     </div>
                                 }
                             </li>

@@ -14,7 +14,19 @@ public enum BodyActivity
 /// <summary>One body in view right now.</summary>
 /// <param name="Energy">How much the limbs are moving, 0 (still) to 1 (as much as the scale shows).</param>
 /// <param name="Slumped">Null when posture could not be judged this frame.</param>
-public sealed record BodyReadout(int Slot, BodyActivity Activity, double Energy, bool FullBody, bool? Slumped, BodyCues Cues);
+public sealed record BodyReadout(
+    int Slot,
+    BodyActivity Activity,
+    double Energy,
+    bool FullBody,
+    bool? Slumped,
+    BodyCues Cues,
+    double? NeckAngleDeg = null,
+    double? TrunkAngleDeg = null,
+    double? TorsoYawDeg = null,
+    double? FidgetIndex = null,
+    double StillStreakSeconds = 0,
+    double? WalkingSpeed = null);
 
 /// <summary>
 /// The bodies in front of the camera during one session (MediaPipe Pose, body-overlay.js) and what they
@@ -52,6 +64,12 @@ public sealed class BodyReadings
     private double _armsLeft, _armsRight, _legsLeft, _legsRight;
     private double _tiltSum;
     private int _tiltCount;
+    private double _neckSum;
+    private int _neckCount;
+    private double _trunkSum;
+    private int _trunkCount;
+    private double _fidgetSum;
+    private int _fidgetCount;
 
     /// <summary>The bodies in view, in slot order.</summary>
     public IReadOnlyList<BodyReadout> InView => [.. _bodies.Where(p => p.Value.Readout is not null).Select(p => p.Value.Readout!)];
@@ -97,6 +115,21 @@ public sealed class BodyReadings
     /// <summary>Mean shoulder tilt in degrees, positive when the left shoulder sits lower; null until seen facing the camera.</summary>
     public double? ShoulderTilt => _tiltCount < 10 ? null : _tiltSum / _tiltCount;
 
+    /// <summary>Mean forward neck angle in degrees over the session (kinematic measurement, not medical).</summary>
+    public double? MeanNeckAngleDeg => _neckCount == 0 ? null : Math.Round(_neckSum / _neckCount, 1);
+
+    /// <summary>Mean trunk lean angle from vertical in degrees over the session.</summary>
+    public double? MeanTrunkAngleDeg => _trunkCount == 0 ? null : Math.Round(_trunkSum / _trunkCount, 1);
+
+    /// <summary>Mean micro-movement fidget index (0–100) while seated or relatively still.</summary>
+    public double? MeanFidgetIndex => _fidgetCount == 0 ? null : Math.Round(_fidgetSum / _fidgetCount, 0);
+
+    /// <summary>Longest continuous still stretch observed in seconds.</summary>
+    public double LongestStillStreakSeconds { get; private set; }
+
+    /// <summary>Approximate Euclidean interpersonal distance (metres) when 2+ bodies are in view.</summary>
+    public double? InterpersonalDistanceMeters { get; private set; }
+
     /// <summary>Whether anyone has been seen with knees and ankles too.</summary>
     public bool FullBodySeen { get; private set; }
 
@@ -136,6 +169,28 @@ public sealed class BodyReadings
             EnergyMinutes.Add(avgEnergy, seconds);
         }
         if (PostureScore is { } score) UprightMinutes.Add(score, seconds);
+
+        var hipPositions = _bodies.Values.Where(b => b.HipWorld is not null).Select(b => b.HipWorld!.Value).ToList();
+        if (hipPositions.Count >= 2)
+        {
+            var minDist = double.MaxValue;
+            for (var i = 0; i < hipPositions.Count; i++)
+            {
+                for (var j = i + 1; j < hipPositions.Count; j++)
+                {
+                    var dx = hipPositions[i].X - hipPositions[j].X;
+                    var dy = hipPositions[i].Y - hipPositions[j].Y;
+                    var dz = hipPositions[i].Z - hipPositions[j].Z;
+                    var d = Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+                    if (d < minDist) minDist = d;
+                }
+            }
+            InterpersonalDistanceMeters = double.IsFinite(minDist) && minDist < 20 ? Math.Round(minDist, 2) : null;
+        }
+        else
+        {
+            InterpersonalDistanceMeters = null;
+        }
     }
 
     /// <returns>The body's energy when it could be measured.</returns>
@@ -145,10 +200,12 @@ public sealed class BodyReadings
         var previous = body.Values;
         body.Values = [.. values.Skip(offset).Take(BodyGeometry.ValuesPerBody)];
         body.LastSeconds = seconds;
+        body.HipWorld = pose.HipWorld;
         if (!pose.UpperBody)
         {
             body.Readout = null;
             body.SlumpRun = 0;
+            body.StillRun = 0;
             return null;
         }
         FullBodySeen |= pose.FullBody;
@@ -159,6 +216,7 @@ public sealed class BodyReadings
             LatestShoulderY = ((now.Y(BodyGeometry.LeftShoulder) + now.Y(BodyGeometry.RightShoulder)) * 0.5) / pose.TrunkLength;
         }
         double? energy = null;
+        double? fidgetIndex = null;
         if (previous is not null && dt > 0)
         {
             var before = new BodyGeometry.Body(previous, 0);
@@ -171,7 +229,10 @@ public sealed class BodyReadings
             if (double.IsNaN(hips)) hips = 0;
             var wrists = new[] { Travel(BodyGeometry.LeftWrist), Travel(BodyGeometry.RightWrist) }.Where(v => !double.IsNaN(v)).DefaultIfEmpty().Max();
             var ankles = new[] { Travel(BodyGeometry.LeftAnkle), Travel(BodyGeometry.RightAnkle) }.Where(v => !double.IsNaN(v)).DefaultIfEmpty().Average();
+            var nose = Travel(BodyGeometry.Nose);
+            if (double.IsNaN(nose)) nose = 0;
             body.Push(new Speeds(limbs.Count == 0 ? 0 : limbs.Average() / dt, hips / dt, wrists / dt, ankles / dt));
+            fidgetIndex = body.PushFidget((wrists + nose) / Math.Max(0.05, dt));
 
             Balance(ArmsLeft, ArmsRight, ref _armsLeft, ref _armsRight, Travel);
             Balance(LegsLeft, LegsRight, ref _legsLeft, ref _legsRight, Travel);
@@ -179,11 +240,55 @@ public sealed class BodyReadings
         }
 
         var activity = Classify(now, body.Smoothed, pose);
-        body.Readout = new BodyReadout(slot, activity, energy ?? body.Readout?.Energy ?? 0, pose.FullBody, pose.Slumped, pose.Cues);
+        if (dt > 0)
+        {
+            if (activity == BodyActivity.Still)
+            {
+                body.StillRun += dt;
+                LongestStillStreakSeconds = Math.Max(LongestStillStreakSeconds, body.StillRun);
+            }
+            else
+            {
+                body.StillRun = 0;
+            }
+        }
+        var walkingSpeed = activity == BodyActivity.Walking ? Math.Round(body.Smoothed.Hips, 2) : (double?)null;
+        body.NeckDeg = pose.NeckAngleDeg is { } nn ? (body.NeckDeg is { } pn ? pn + (0.3 * (nn - pn)) : nn) : body.NeckDeg;
+        body.TrunkDeg = pose.TrunkAngleDeg is { } tn ? (body.TrunkDeg is { } pt ? pt + (0.3 * (tn - pt)) : tn) : body.TrunkDeg;
+        body.TorsoYawDeg = pose.TorsoYawDeg is { } yn ? (body.TorsoYawDeg is { } py ? py + (0.3 * (yn - py)) : yn) : body.TorsoYawDeg;
+
+        body.Readout = new BodyReadout(
+            slot,
+            activity,
+            energy ?? body.Readout?.Energy ?? 0,
+            pose.FullBody,
+            pose.Slumped,
+            pose.Cues,
+            body.NeckDeg is { } nd ? Math.Round(nd, 1) : null,
+            body.TrunkDeg is { } td ? Math.Round(td, 1) : null,
+            body.TorsoYawDeg is { } yd ? Math.Round(yd, 1) : null,
+            fidgetIndex ?? body.Readout?.FidgetIndex,
+            Math.Round(body.StillRun, 1),
+            walkingSpeed);
         if (pose.ShoulderTilt is { } tilt)
         {
             _tiltSum += tilt;
             _tiltCount++;
+        }
+        if (pose.NeckAngleDeg is { } na)
+        {
+            _neckSum += na;
+            _neckCount++;
+        }
+        if (pose.TrunkAngleDeg is { } ta)
+        {
+            _trunkSum += ta;
+            _trunkCount++;
+        }
+        if (fidgetIndex is { } fi && activity != BodyActivity.Walking)
+        {
+            _fidgetSum += fi;
+            _fidgetCount++;
         }
         if (dt <= 0) return energy;
 
@@ -260,11 +365,17 @@ public sealed class BodyReadings
     private sealed class Tracked
     {
         private readonly Queue<Speeds> _speeds = new();
+        private readonly Queue<double> _fidgetWindow = new();
 
         public double[]? Values { get; set; }
         public double? LastSeconds { get; set; }
         public BodyReadout? Readout { get; set; }
         public double SlumpRun { get; set; }
+        public double StillRun { get; set; }
+        public double? NeckDeg { get; set; }
+        public double? TrunkDeg { get; set; }
+        public double? TorsoYawDeg { get; set; }
+        public (double X, double Y, double Z)? HipWorld { get; set; }
         public Speeds Smoothed { get; private set; }
 
         public void Push(Speeds s)
@@ -272,6 +383,16 @@ public sealed class BodyReadings
             _speeds.Enqueue(s);
             if (_speeds.Count > SpeedWindow) _speeds.Dequeue();
             Smoothed = new Speeds(_speeds.Average(x => x.Limbs), _speeds.Average(x => x.Hips), _speeds.Average(x => x.Wrists), _speeds.Average(x => x.Ankles));
+        }
+
+        public double PushFidget(double microSpeed)
+        {
+            _fidgetWindow.Enqueue(microSpeed);
+            if (_fidgetWindow.Count > 12) _fidgetWindow.Dequeue();
+            var mean = _fidgetWindow.Average();
+            var variance = _fidgetWindow.Average(v => (v - mean) * (v - mean));
+            var std = Math.Sqrt(variance);
+            return Math.Round(Math.Clamp((std * 110.0) + (mean * 35.0), 0, 100), 0);
         }
     }
 }

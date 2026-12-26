@@ -80,6 +80,31 @@ public sealed class LiveSensingState
     /// <summary>The room's mean brightness in [0, 1] from the latest pixel sample (null before the first).</summary>
     public double? Light { get; private set; }
 
+    /// <summary>Approximate correlated color temperature in Kelvin (warm ~2800K to cool ~7000K).</summary>
+    public int? ColorTempKelvin { get; private set; }
+
+    /// <summary>Plain-language lighting tone derived from <see cref="ColorTempKelvin"/>.</summary>
+    public string? LightingTone => ColorTempKelvin is not { } k ? null : k < 3800 ? "Warm" : k > 5600 ? "Cool" : "Neutral";
+
+    /// <summary>Latest visible OCR strings extracted from the scene (Florence-2).</summary>
+    public IReadOnlyList<string> LatestOcr { get; private set; } = [];
+
+    /// <summary>Latest dense-region labels describing smaller scene details (Florence-2).</summary>
+    public IReadOnlyList<string> SceneRegions { get; private set; } = [];
+
+    /// <summary>Recent concurrent AudioSet sound labels heard in the last minute.</summary>
+    public IReadOnlyList<string> ActiveSounds => _activeSounds.Select(s => s.Label).ToList();
+    private readonly List<(string Label, DateTimeOffset AtUtc)> _activeSounds = [];
+
+    /// <summary>Latest acoustic prosody measurements from the most recent utterance.</summary>
+    public AudioProsodyReadout? LatestProsody { get; private set; }
+
+    /// <summary>Current person–object interactions detected in the scene.</summary>
+    public IReadOnlyList<ActiveInteraction> ActiveInteractions { get; set; } = [];
+
+    /// <summary>Latest depth-aware spatial scene graph snapshot.</summary>
+    public SceneGraphSnapshot? SceneGraph { get; set; }
+
     /// <summary>Exponentially smoothed motion per grid cell, for the overlay.</summary>
     public IReadOnlyList<float> Heat => _heat;
 
@@ -107,9 +132,10 @@ public sealed class LiveSensingState
         if (_narration.Count > NarrationLength) _narration.RemoveAt(0);
     }
 
-    public void RecordHeard(DateTimeOffset atUtc, string text, string? speaker = null)
+    public void RecordHeard(DateTimeOffset atUtc, string text, string? speaker = null, AudioProsodyReadout? prosody = null)
     {
         LastHeardUtc = atUtc;
+        if (prosody is not null) LatestProsody = prosody;
         Narrate(new TimelineEntry(atUtc, "speech", text, speaker));
     }
 
@@ -117,8 +143,38 @@ public sealed class LiveSensingState
     {
         LastSound = label;
         LastSoundUtc = atUtc;
+        _activeSounds.RemoveAll(s => string.Equals(s.Label, label, StringComparison.OrdinalIgnoreCase) || atUtc - s.AtUtc > TimeSpan.FromSeconds(60));
+        _activeSounds.Insert(0, (label, atUtc));
+        if (_activeSounds.Count > 5) _activeSounds.RemoveAt(_activeSounds.Count - 1);
         Narrate(new TimelineEntry(atUtc, "sound", label));
     }
+
+    public void RecordLighting(int? colorTempK)
+    {
+        if (colorTempK is { } k && k > 0) ColorTempKelvin = k;
+    }
+
+    public void RecordSceneExtras(DateTimeOffset atUtc, string[]? ocrText, string[]? sceneRegions)
+    {
+        if (ocrText is { Length: > 0 })
+        {
+            var cleaned = ocrText.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
+            if (cleaned.Count > 0)
+            {
+                var changed = !cleaned.SequenceEqual(LatestOcr, StringComparer.OrdinalIgnoreCase);
+                LatestOcr = cleaned;
+                if (changed) Narrate(new TimelineEntry(atUtc, "caption", $"Visible text: {string.Join(" · ", cleaned.Take(4))}"));
+            }
+        }
+        if (sceneRegions is { Length: > 0 })
+        {
+            var cleaned = sceneRegions.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
+            if (cleaned.Count > 0) SceneRegions = cleaned;
+        }
+    }
+
+    public void RecordInteraction(DateTimeOffset atUtc, string text) =>
+        Narrate(new TimelineEntry(atUtc, "caption", text));
 
     public void RecordSoundLevel(double mean)
     {
@@ -351,6 +407,9 @@ public sealed class LiveSensingState
 
 /// <summary>A thing that appeared in (or went from) the scene, at the moment it first did.</summary>
 public sealed record ObjectChange(DateTimeOffset AtUtc, string Name, bool Appeared);
+
+/// <summary>Observable acoustic prosody from one transcribed utterance (never stores raw audio).</summary>
+public sealed record AudioProsodyReadout(double? DurationSec, double? WordsPerMin, double? PitchHz, double? RmsDb, double? VoicedShare);
 
 /// <summary>
 /// What the recap card shows: the session, how long the tab was away (null when the session just

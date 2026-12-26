@@ -81,7 +81,7 @@ self.onmessage = async (e) => {
       }
       self.postMessage({ id, text, voice: print });
     } else if (type === 'classify') {
-      const labels = await (await sounds())(samples, { top_k: 3 });
+      const labels = await (await sounds())(samples, { top_k: 5 });
       self.postMessage({ id, labels: (labels ?? []).map((l) => ({ label: l.label, score: l.score })) });
     } else {
       throw new Error(`Unknown request ${type}`);

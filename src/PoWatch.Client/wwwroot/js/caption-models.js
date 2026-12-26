@@ -47,6 +47,13 @@ export const CAPTION_MODELS = {
 
 export const DEFAULT_CAPTION_MODEL = 'florence-2';
 
+export const FLORENCE_TASKS = {
+  caption: '<CAPTION>',
+  detailed: '<MORE_DETAILED_CAPTION>',
+  ocr: '<OCR_WITH_REGION>',
+  dense: '<DENSE_REGION_CAPTION>',
+};
+
 export function captionSpec(key) {
   return CAPTION_MODELS[key] ?? CAPTION_MODELS[DEFAULT_CAPTION_MODEL];
 }
@@ -65,16 +72,21 @@ export function loadModel(transformers, spec, device, dtype, onProgress) {
   return ModelClass.from_pretrained(spec.id, { device, dtype, progress_callback: onProgress });
 }
 
-/** Model inputs for one frame. `prompt` is the chat prompt; Florence takes its task token instead. */
-export async function prepareInputs(processor, spec, image, prompt) {
+/** Model inputs for one frame (or two frames for SmolVLM). For Florence, `taskOrExtraImages` overrides the task token. */
+export async function prepareInputs(processor, spec, image, prompt, taskOrExtraImages = null) {
   if (spec.kind === 'florence') {
-    return processor(image, processor.construct_prompts(spec.task));
+    const task = typeof taskOrExtraImages === 'string' ? taskOrExtraImages : spec.task;
+    return processor(image, processor.construct_prompts(task));
   }
-  const messages = [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: prompt }] }];
+  const images = Array.isArray(taskOrExtraImages) && taskOrExtraImages.length > 0
+    ? [...taskOrExtraImages, image]
+    : [image];
+  const content = [...images.map(() => ({ type: 'image' })), { type: 'text', text: prompt }];
+  const messages = [{ role: 'user', content }];
   const text = processor.apply_chat_template(messages, { add_generation_prompt: true });
   // SmolVLM otherwise tiles the frame into up to 16 crops plus a global view: hundreds of image
-  // tokens for a one-sentence caption. One global view is enough.
-  return processor(text, [image], { do_image_splitting: false });
+  // tokens for a one-sentence caption. One global view per frame is enough.
+  return processor(text, images, { do_image_splitting: false });
 }
 
 export function generateOptions(maxNewTokens) {
@@ -88,11 +100,12 @@ export function generateOptions(maxNewTokens) {
 }
 
 /** The reply as plain text. */
-export function decodeGenerated(processor, spec, generatedIds, inputs, image) {
+export function decodeGenerated(processor, spec, generatedIds, inputs, image, taskOverride = null) {
   if (spec.kind === 'florence') {
+    const task = taskOverride ?? spec.task;
     const raw = processor.batch_decode(generatedIds, { skip_special_tokens: false })[0] ?? '';
-    const parsed = processor.post_process_generation(raw, spec.task, image.size);
-    return String(parsed?.[spec.task] ?? '').trim();
+    const parsed = processor.post_process_generation(raw, task, image.size);
+    return String(parsed?.[task] ?? '').trim();
   }
 
   const newTokenIds = generatedIds.slice(null, [inputs.input_ids.dims[1], null]);
@@ -108,4 +121,27 @@ export function decodeGenerated(processor, spec, generatedIds, inputs, image) {
     }
   }
   return output;
+}
+
+/** Extracts deduplicated label strings from Florence-2 OCR or dense-region tasks. */
+export function decodeFlorenceExtras(processor, generatedIds, image, task) {
+  try {
+    const raw = processor.batch_decode(generatedIds, { skip_special_tokens: false })[0] ?? '';
+    const parsed = processor.post_process_generation(raw, task, image.size)?.[task];
+    const labels = Array.isArray(parsed?.labels) ? parsed.labels : [];
+    const seen = new Set();
+    const out = [];
+    for (const label of labels) {
+      const text = String(label ?? '').replace(/<\/?s>|[\r\n]+/g, ' ').trim();
+      if (text.length < 2) continue;
+      const key = text.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(text.slice(0, 64));
+      if (out.length >= 6) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }

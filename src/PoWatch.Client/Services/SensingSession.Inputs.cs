@@ -30,7 +30,20 @@ public sealed partial class SensingSession
 
     /// <summary>Words the speech model heard, starting at <paramref name="atIso"/>, with the speaker's voice embedding (JSON), if one was taken.</summary>
     [JSInvokable]
-    public void OnHeard(string atIso, string text, string? voiceJson)
+    public void OnHeard(string atIso, string text, string? voiceJson) =>
+        OnHeardDetailed(atIso, text, voiceJson, null, null, null, null, null);
+
+    /// <summary>Words the speech model heard plus on-device acoustic prosody (duration, WPM, pitch, dB, voiced share).</summary>
+    [JSInvokable]
+    public void OnHeardDetailed(
+        string atIso,
+        string text,
+        string? voiceJson,
+        double? durationSec,
+        double? wordsPerMin,
+        double? pitchHz,
+        double? rmsDb,
+        double? voicedShare)
     {
         if (!IsRunning || Paused || string.IsNullOrWhiteSpace(text)) return;
         float[]? voice = null;
@@ -42,7 +55,10 @@ public sealed partial class SensingSession
         {
             // The words still count without the voice.
         }
-        AddHeard(At(atIso), text.Trim(), voice);
+        var prosody = durationSec is not null || wordsPerMin is not null || pitchHz is not null
+            ? new AudioProsodyReadout(durationSec, wordsPerMin, pitchHz, rmsDb, voicedShare)
+            : null;
+        AddHeard(At(atIso), text.Trim(), voice, prosody);
     }
 
     /// <summary>A sound the classifier named (an AudioSet label).</summary>
@@ -53,15 +69,73 @@ public sealed partial class SensingSession
         AddSound(At(atIso), label.Trim(), score);
     }
 
+    /// <summary>Up to three concurrent AudioSet labels heard in the same audio window.</summary>
+    [JSInvokable]
+    public void OnSoundsDetected(string atIso, string json)
+    {
+        if (!IsRunning || Paused || string.IsNullOrWhiteSpace(json)) return;
+        List<SoundLabelPayload>? items = null;
+        try
+        {
+            items = JsonSerializer.Deserialize(json, Json.ListSoundLabelPayload);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+        if (items is not { Count: > 0 }) return;
+        var at = At(atIso);
+        foreach (var item in items)
+        {
+            if (!string.IsNullOrWhiteSpace(item.Label))
+                AddSound(at, item.Label.Trim(), item.Score);
+        }
+    }
+
+    private readonly Dictionary<string, double> _depthByTrack = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _apparelByTrack = new(StringComparer.Ordinal);
+    private TrackerFrame? _lastTrackerFrame;
+
+    /// <summary>Throttled on-device Depth Anything V2 percentiles and observable torso apparel hex colors.</summary>
+    [JSInvokable]
+    public void OnSceneDepth(string json)
+    {
+        if (!IsRunning || Paused || string.IsNullOrWhiteSpace(json) || _lastTrackerFrame is not { } frame) return;
+        SceneDepthPayload? payload = null;
+        try
+        {
+            payload = JsonSerializer.Deserialize(json, Json.SceneDepthPayload);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+        if (payload is null) return;
+        for (var i = 0; i < frame.Active.Count && i < payload.Depths.Count; i++)
+        {
+            var track = frame.Active[i];
+            _depthByTrack[track.TrackId] = payload.Depths[i];
+            if (i < payload.Apparel.Count && payload.Apparel[i] is { Length: 7 } hex
+                && int.TryParse(hex.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb))
+            {
+                _apparelByTrack[track.TrackId] = ColorNamer.Describe(rgb);
+            }
+        }
+        Live.SceneGraph = Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
+            id => Live.RegularFor(id)?.DisplayName);
+        Notify();
+    }
+
     private DateTimeOffset At(string iso) =>
         DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : time.GetUtcNow();
 
-    private void AddHeard(DateTimeOffset atUtc, string text, float[]? voice = null)
+    private void AddHeard(DateTimeOffset atUtc, string text, float[]? voice = null, AudioProsodyReadout? prosody = null)
     {
         var line = text.Length > SceneEventDto.MaxTextLength ? text[..SceneEventDto.MaxTextLength] : text;
-        var speaker = Speaker(voice);
-        _batcher.AddSpeech(atUtc, line, speaker);
-        Live.RecordHeard(atUtc, line, speaker is null ? null : Live.RegularNamed(speaker));
+        var (speakerId, speakerName, source) = ResolveSpeaker(atUtc, prosody?.DurationSec ?? 1.5, voice);
+        Conversation.RecordTurn(atUtc, speakerName, line, prosody?.DurationSec, prosody?.WordsPerMin, prosody?.PitchHz, source);
+        _batcher.AddSpeech(atUtc, line, speakerId);
+        Live.RecordHeard(atUtc, line, speakerName, prosody);
         Notify();
     }
 
@@ -76,6 +150,7 @@ public sealed partial class SensingSession
     public void OnPixelSample(string json)
     {
         if (!IsRunning || Paused || JsonSerializer.Deserialize(json, Json.PixelSamplePayload) is not { } p) return;
+        Live.RecordLighting(p.ColorTempK);
         AddPixel(new PixelSample(p.AtUtc, p.Motion, p.Luminance, p.Grid, p.Palette));
     }
 
@@ -141,12 +216,23 @@ public sealed partial class SensingSession
     private void AddDetections(DateTimeOffset atUtc, IReadOnlyList<Detection> detections)
     {
         var frame = _tracker.Update(atUtc, detections);
+        _lastTrackerFrame = frame;
         _inFrame = [.. frame.Active.Select(t => t.Label)];
         _batcher.AddDetections(atUtc, frame, trackId => Live.RegularFor(trackId)?.Id);
         var now = time.GetUtcNow();
         Live.RecordDetections(frame, now);
         Live.UpdateRegularPresence(now);
-        foreach (var exited in frame.Exited) Live.ForgetTrack(exited.TrackId);
+        foreach (var exited in frame.Exited)
+        {
+            Live.ForgetTrack(exited.TrackId);
+            _depthByTrack.Remove(exited.TrackId);
+            _apparelByTrack.Remove(exited.TrackId);
+        }
+        var interactionEvents = Interactions.Observe(atUtc, frame, Bodies.InView, Faces, id => Live.RegularFor(id)?.DisplayName);
+        Live.ActiveInteractions = Interactions.Active;
+        foreach (var evt in interactionEvents) Live.RecordInteraction(atUtc, evt);
+        Live.SceneGraph = Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
+            id => Live.RegularFor(id)?.DisplayName);
         foreach (var entered in frame.Entered) Announce(entered);
         CallWhenMoving(atUtc, frame);
         Consider(_highlights.OnDetections(frame), atUtc);
@@ -351,7 +437,11 @@ public sealed partial class SensingSession
             _vlm.MarkRun(scene);
             var result = await js.TryInvokeAsync<VlmResultPayload>("powatchInference.captureAndInfer", prompt, _video, CaptionParser.MaxNewTokens, CaptionModel);
             if (result is { IsAvailable: true })
-                AddCaption(time.GetUtcNow(), string.IsNullOrWhiteSpace(result.Caption) ? result.Activity : result.Caption, result.Embedding);
+            {
+                var at = time.GetUtcNow();
+                AddCaption(at, string.IsNullOrWhiteSpace(result.Caption) ? result.Activity : result.Caption, result.Embedding);
+                Live.RecordSceneExtras(at, result.OcrText, result.SceneRegions);
+            }
         }
         finally
         {

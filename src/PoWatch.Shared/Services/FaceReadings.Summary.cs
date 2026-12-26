@@ -79,7 +79,12 @@ public sealed partial class FaceReadings
                 _activeQuirk,
                 _nodCount,
                 _shakeCount,
-                preferredSide);
+                preferredSide,
+                _activeAus,
+                _exprTransitions,
+                _mouthPressCount,
+                _noseSneerCount,
+                _auVelocityCount > 0 ? Math.Round((_auVelocitySum / _auVelocityCount) * 100.0, 1) : null);
         }
 
         private FaceSocialReadout? ReadSocial() =>
@@ -88,7 +93,8 @@ public sealed partial class FaceReadings
                 : new FaceSocialReadout(
                     _socialFacing ?? "Facing screen",
                     Math.Round((double)_sharedSmileFrames / _multiFaceFrames, 2),
-                    _multiFaceFrames);
+                    _multiFaceFrames,
+                    Math.Round((double)_mutualGazeFrames / _multiFaceFrames, 2));
 
         private static void Vote(Dictionary<string, int> votes, string key) =>
             votes[key] = votes.GetValueOrDefault(key) + 1;
@@ -182,7 +188,12 @@ public sealed partial class FaceReadings
                 ReadAppearance(),
                 ReadExpressions(),
                 ReadSocial(),
-                Pulse.Telemetry);
+                Pulse.Telemetry,
+                _gazeTarget,
+                _gazeX is { } gx ? Math.Round(gx, 2) : null,
+                _gazeY is { } gy ? Math.Round(gy, 2) : null,
+                _focusStreakFrames > 0 ? Math.Round(_focusStreakFrames * 0.5, 1) : null,
+                _glanceAwayCount);
         }
     }
 

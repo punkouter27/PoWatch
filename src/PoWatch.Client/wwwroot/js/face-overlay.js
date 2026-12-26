@@ -817,14 +817,15 @@
         exp.OnFaceAppearance(slots, appearance);
       }
       if (_blendshapes.length === _slots.length && _slots.length > 0) {
-        // Indices 0..4 core blendshapes, 5 counted blinks, 6..16 extended blendshape signals.
-        const stride = 17;
+        // Indices 0..4 core blendshapes, 5 counted blinks, 6..16 extended blendshape signals,
+        // 17..28 gaze + full observable FACS action-unit channels.
+        const stride = 29;
         const bs = new Float64Array(_slots.length * stride);
         for (let i = 0; i < _slots.length; i++) {
           const row = _blendshapes[i] ?? [];
           for (let j = 0; j < 5; j++) bs[(i * stride) + j] = row[j] ?? 0;
           bs[(i * stride) + 5] = _slots[i].blinks;
-          for (let j = 5; j < 16; j++) bs[(i * stride) + j + 1] = row[j] ?? 0;
+          for (let j = 5; j < 28; j++) bs[(i * stride) + j + 1] = row[j] ?? 0;
         }
         exp.OnFaceBlendshapes(slots, bs);
       }

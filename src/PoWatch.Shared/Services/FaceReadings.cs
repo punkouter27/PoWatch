@@ -42,7 +42,12 @@ public sealed record FaceReadout(
     FaceAppearanceReadout? Appearance = null,
     FaceExpressionsReadout? Expressions = null,
     FaceSocialReadout? Social = null,
-    PulseTelemetry? Pulse = null)
+    PulseTelemetry? Pulse = null,
+    string? GazeTarget = null,
+    double? GazeX = null,
+    double? GazeY = null,
+    double? FocusStreakSec = null,
+    int GlanceAwayCount = 0)
 {
     /// <summary>Mean of the φ, thirds and fifths proportion scores (0–1); null before any was read.</summary>
     public double? Proportions
@@ -101,13 +106,17 @@ public sealed partial class FaceReadings
     /// <summary>The last landmark frame's per-face metrics, by slot (faces whose mesh could be analysed).</summary>
     public IReadOnlyList<(int Slot, FaceFrameMetrics Metrics)> LastFrame => _lastFrame;
 
+    /// <summary>Current visual lip/jaw activity per face slot for audio–visual speaker attribution.</summary>
+    public IReadOnlyList<(int Slot, double LipActivity, bool IsTalking)> LipActivities =>
+        [.. _faces.Select(kv => (kv.Key, kv.Value.LatestLipActivity, kv.Value.IsTalking))];
+
     public void OnLandmarks(IReadOnlyList<double> slots, IReadOnlyList<double> meshes)
     {
         ArgumentNullException.ThrowIfNull(slots);
         ArgumentNullException.ThrowIfNull(meshes);
         _lastFrame.Clear();
         var seen = new HashSet<int>();
-        var framePositions = new List<(int Slot, double CenterX, double YawDeg, double SmileScore, bool Looking)>();
+        var framePositions = new List<(int Slot, double CenterX, double YawDeg, double SmileScore, bool Looking, string GazeTarget)>();
         for (var i = 0; i < slots.Count; i++)
         {
             var offset = i * MeshValues;
@@ -122,7 +131,7 @@ public sealed partial class FaceReadings
                 face.ObserveMetrics(m);
                 _lastFrame.Add((slot, m));
                 var cx = (meshes[offset + (234 * 2)] + meshes[offset + (454 * 2)]) * 0.5;
-                framePositions.Add((slot, cx, m.YawDeg, m.SmileScore, m.LookingAtScreen));
+                framePositions.Add((slot, cx, m.YawDeg, m.SmileScore, m.LookingAtScreen, m.GazeTarget));
                 // Pose- and neutral-mouth-gated, roll-aligned Beauty & Geometry scoring (falls back on first frame so a score appears promptly).
                 var allowBeauty = face.Beauty is null || (m.IsFrontal && m.IsNeutralMouth);
                 if (allowBeauty && m.AlignedIbug68 is { } aligned && FaceGeometry.Read(aligned) is { } score)
@@ -177,10 +186,12 @@ public sealed partial class FaceReadings
             var facingLabel = facingEachOther
                 ? "Facing each other"
                 : framePositions.All(p => p.Looking) ? "Facing screen" : "Looking away";
+            var mutualGaze = facingEachOther
+                || framePositions.All(p => p.GazeTarget is "Camera" or "Screen");
             foreach (var pos in framePositions)
             {
                 if (_faces.TryGetValue(pos.Slot, out var face))
-                    face.ObserveSocial(facingLabel, sharedSmile);
+                    face.ObserveSocial(facingLabel, sharedSmile, mutualGaze);
             }
         }
         foreach (var gone in _faces.Keys.Where(slot => !seen.Contains(slot)).ToList()) _faces.Remove(gone);
@@ -251,6 +262,15 @@ public sealed partial class FaceReadings
                         values[at + 14],
                         values[at + 15],
                         values[at + 16]);
+                }
+                if (stride >= 29)
+                {
+                    face.ObserveFullBlendshapes(
+                        values[at + 17], values[at + 18], values[at + 19], values[at + 20],
+                        values[at + 21], values[at + 22], values[at + 23], values[at + 24],
+                        values[at + 25], values[at + 26], values[at + 27], values[at + 28],
+                        values[at], values[at + 1], values[at + 4], values[at + 3],
+                        values[at + 6], Math.Max(Math.Max(values[at + 11], values[at + 12]), values[at + 13]));
                 }
             }
         }

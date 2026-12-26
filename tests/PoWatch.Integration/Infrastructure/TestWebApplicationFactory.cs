@@ -20,6 +20,7 @@ public sealed class TestWebApplicationFactory : WebApplicationFactory<Program>
     {
         // Integration suite is the Test environment: guest/dev bypass on, Key Vault off, in-memory storage.
         builder.UseEnvironment("Test");
+        builder.UseStaticWebAssets();
         builder.ConfigureAppConfiguration((_, config) =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>

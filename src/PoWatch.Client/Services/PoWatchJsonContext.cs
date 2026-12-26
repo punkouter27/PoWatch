@@ -28,6 +28,8 @@ namespace PoWatch.Client.Services;
 [JsonSerializable(typeof(IngestBatchDto))]
 [JsonSerializable(typeof(IngestBatchResultDto))]
 [JsonSerializable(typeof(PixelSamplePayload))]
+[JsonSerializable(typeof(List<SoundLabelPayload>))]
+[JsonSerializable(typeof(SceneDepthPayload))]
 [JsonSerializable(typeof(List<OutboxEntryPayload>))]
 [JsonSerializable(typeof(PresenceStatsDto))]
 [JsonSerializable(typeof(SpaceStatsDto))]

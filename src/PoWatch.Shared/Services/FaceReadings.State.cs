@@ -79,7 +79,28 @@ public sealed partial class FaceReadings
         // Multi-face social accumulators
         private int _multiFaceFrames;
         private int _sharedSmileFrames;
+        private int _mutualGazeFrames;
         private string? _socialFacing;
+
+        // Gaze & FACS dynamics accumulators
+        private double? _gazeX;
+        private double? _gazeY;
+        private string? _gazeTarget;
+        private int _focusStreakFrames;
+        private bool _wasLooking;
+        private int _glanceAwayCount;
+        private double[]? _prevAuVector;
+        private double _auVelocitySum;
+        private int _auVelocityCount;
+        private string? _activeAus;
+        private string? _lastDominantExpr;
+        private int _exprTransitions;
+        private bool _wasMouthPress;
+        private int _mouthPressCount;
+        private bool _wasNoseSneer;
+        private int _noseSneerCount;
+
+        public double LatestLipActivity { get; private set; }
 
         public string? Label { get; set; }
         public double? Beauty { get; set; }
@@ -167,7 +188,20 @@ public sealed partial class FaceReadings
             HeadTiltDeg = m.RollDeg;
             _yawSum += m.YawDeg;
             TrackHeadGesture(m.PitchDeg, m.YawDeg);
-            if (m.LookingAtScreen) _lookingFrames++;
+            _gazeX = _gazeX is { } gx ? gx + (0.4 * (m.GazeX - gx)) : m.GazeX;
+            _gazeY = _gazeY is { } gy ? gy + (0.4 * (m.GazeY - gy)) : m.GazeY;
+            _gazeTarget = m.GazeTarget;
+            if (m.LookingAtScreen)
+            {
+                _lookingFrames++;
+                _focusStreakFrames++;
+            }
+            else
+            {
+                if (_wasLooking) _glanceAwayCount++;
+                _focusStreakFrames = 0;
+            }
+            _wasLooking = m.LookingAtScreen;
             if (m.EyesClosed) _closedFrames++;
             if (m.EyesClosed && !_wasClosed) _blinks++;
             _wasClosed = m.EyesClosed;
@@ -182,6 +216,7 @@ public sealed partial class FaceReadings
             {
                 var mean = _mouthWindow.Average();
                 var spread = _mouthWindow.Max() - _mouthWindow.Min();
+                LatestLipActivity = Math.Clamp((mean * 2.0) + (spread * 6.0), 0, 1);
                 IsTalking = mean > 0.035 && spread > 0.025;
                 if (IsTalking) _talkingFrames++;
             }
@@ -373,10 +408,83 @@ public sealed partial class FaceReadings
                 : null;
         }
 
-        public void ObserveSocial(string facingLabel, bool sharedSmile)
+        public void ObserveFullBlendshapes(
+            double lookH,
+            double lookV,
+            double noseSneer,
+            double mouthFrown,
+            double mouthPress,
+            double mouthStretch,
+            double mouthUpperUp,
+            double mouthLowerDown,
+            double mouthFunnel,
+            double mouthRoll,
+            double jawShift,
+            double activeAuCount,
+            double smile,
+            double browDown,
+            double eyeWide,
+            double jawOpen,
+            double cheekSquint,
+            double browRaise)
+        {
+            if (_frames == 0) return;
+            _hasExpressions = true;
+            _ = (mouthLowerDown, mouthRoll, jawShift, activeAuCount);
+
+            if (double.IsFinite(lookH) && double.IsFinite(lookV))
+            {
+                _gazeX = _gazeX is { } gx ? Math.Clamp(gx + (0.25 * (lookH - gx)), -1, 1) : Math.Clamp(lookH, -1, 1);
+                _gazeY = _gazeY is { } gy ? Math.Clamp(gy + (0.25 * (lookV - gy)), -1, 1) : Math.Clamp(lookV, -1, 1);
+            }
+
+            LatestLipActivity = Math.Max(LatestLipActivity, Math.Clamp(jawOpen * 1.4, 0, 1));
+
+            var mouthPressOn = mouthPress >= 0.35;
+            var noseSneerOn = noseSneer >= 0.35;
+            if (mouthPressOn && !_wasMouthPress) _mouthPressCount++;
+            if (noseSneerOn && !_wasNoseSneer) _noseSneerCount++;
+            _wasMouthPress = mouthPressOn;
+            _wasNoseSneer = noseSneerOn;
+
+            double[] auVec = [smile, cheekSquint, browDown, browRaise, eyeWide, noseSneer, mouthFrown, mouthPress, jawOpen, mouthFunnel, mouthStretch, mouthUpperUp];
+            if (_prevAuVector is not null)
+            {
+                var diff = 0.0;
+                for (var i = 0; i < auVec.Length; i++) diff += Math.Abs(auVec[i] - _prevAuVector[i]);
+                _auVelocitySum += diff / auVec.Length;
+                _auVelocityCount++;
+            }
+            _prevAuVector = auVec;
+
+            (string Code, double Score)[] aus =
+            [
+                ("AU12 Smile", smile),
+                ("AU6 Cheek", cheekSquint),
+                ("AU4 Brow furrow", browDown),
+                ("AU1+2 Brow raise", browRaise),
+                ("AU5 Wide eyes", eyeWide),
+                ("AU9 Nose wrinkle", noseSneer),
+                ("AU15 Lip depress", mouthFrown),
+                ("AU24 Lip press", mouthPress),
+                ("AU25/26 Jaw open", jawOpen),
+                ("AU22 Lip funnel", mouthFunnel),
+                ("AU20 Lip stretch", mouthStretch),
+                ("AU10 Upper lip", mouthUpperUp),
+            ];
+            var active = aus.Where(x => x.Score >= 0.30).OrderByDescending(x => x.Score).Take(3).Select(x => x.Code).ToList();
+            _activeAus = active.Count > 0 ? string.Join(", ", active) : null;
+            var dominant = active.Count > 0 ? active[0] : "Neutral";
+            if (_lastDominantExpr is not null && !string.Equals(_lastDominantExpr, dominant, StringComparison.Ordinal))
+                _exprTransitions++;
+            _lastDominantExpr = dominant;
+        }
+
+        public void ObserveSocial(string facingLabel, bool sharedSmile, bool mutualGaze = false)
         {
             _multiFaceFrames++;
             if (sharedSmile) _sharedSmileFrames++;
+            if (mutualGaze) _mutualGazeFrames++;
             _socialFacing = facingLabel;
         }
 
