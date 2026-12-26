@@ -89,6 +89,22 @@ public sealed class FaceReadingsTests
         Assert.NotNull(f.Social);
         Assert.Equal("Facing each other", f.Social!.FacingLabel);
 
+        // #2 Pallett New Golden Ratio, #4 Duchenne landmark score, #5 Portrait pose, #6 Studio framing, #8 Landmark expressiveness fallback.
+        Assert.NotNull(f.PallettScore);
+        Assert.InRange(f.PallettScore!.Value, 0, 100);
+        Assert.NotNull(f.DuchenneScore);
+        Assert.InRange(f.DuchenneScore!.Value, 0, 100);
+        Assert.NotNull(f.PortraitPoseScore);
+        Assert.InRange(f.PortraitPoseScore!.Value, 0, 100);
+        Assert.NotEmpty(f.PortraitPoseLabel!);
+        Assert.NotNull(f.FramingScore);
+        Assert.InRange(f.FramingScore!.Value, 0, 100);
+        Assert.NotEmpty(f.FramingLabel!);
+        var landmarkOnly = new FaceReadings();
+        for (var k = 0; k < 5; k++) landmarkOnly.OnLandmarks([1], FullMesh(centerX: 0.48, yawShift: k % 2 == 0 ? 0.0 : 0.02));
+        Assert.NotNull(landmarkOnly.InView[0].Expressions?.ExpressivenessScore);
+        Assert.NotEmpty(landmarkOnly.InView[0].Expressions!.ExpressivenessLabel!);
+
         // Appearance pixel sample (iris, hair, skin undertone, lighting EV, glare, heuristics).
         double[] app = [60, 110, 180, 0.45, 70, 50, 35, 0.2, 0.5, 210, 175, 145, -0.75, 0.08, 0.1, 0.1, 0.65, 0.1, 0.1, 0.1];
         rich.OnAppearance([1], app);

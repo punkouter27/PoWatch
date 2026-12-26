@@ -25,7 +25,13 @@ public readonly record struct FaceFrameMetrics(
     double LengthToWidth = 0,
     double GazeX = 0,
     double GazeY = 0,
-    string GazeTarget = "Screen");
+    string GazeTarget = "Screen",
+    double PallettScore = 0,
+    double DuchenneScore = 0,
+    double PortraitPoseScore = 0,
+    string PortraitPoseLabel = "Frontal",
+    double FramingScore = 0,
+    string FramingLabel = "Good");
 
 public static class FaceMetrics
 {
@@ -156,6 +162,42 @@ public static class FaceMetrics
         var aspect = faceHeight / faceWidth;
         var faceShape = ClassifyShape(aspect, foreheadW / faceWidth, jawW / faceWidth);
 
+        // 9. #2 Pallett "New Golden Ratio" (IPD/width ≈ 0.46, eye-to-mouth/height ≈ 0.36).
+        static double Closeness(double actual, double ideal, double tol) =>
+            Math.Clamp(1.0 - (Math.Abs(actual - ideal) / tol), 0, 1);
+        var ipdRatio = ipd / faceWidth;
+        var eyeMouthRatio = Math.Abs(lipMidY - eyeMidY) / faceHeight;
+        var pallettScore = Math.Round(((Closeness(ipdRatio, 0.46, 0.14) + Closeness(eyeMouthRatio, 0.36, 0.12)) * 0.5) * 100.0, 1);
+
+        // 10. #4 Landmark Duchenne smile score (mouth lift paired with lower-eyelid cheek squint).
+        var cheekSquint = Math.Clamp((0.30 - ear) / 0.11, 0, 1);
+        var duchenneScore = smileScore < 20
+            ? 0.0
+            : Math.Round(Math.Clamp(((smileScore / 100.0) * 0.55) + (cheekSquint * 0.45), 0, 1) * 100.0, 0);
+
+        // 11. #5 Best Portrait Angle (3/4 turn around 14° or clean frontal, slight chin-down pitch, level roll).
+        var rollFit = Math.Clamp(1.0 - (Math.Abs(rollDeg) / 18.0), 0, 1);
+        var pitchFit = Math.Clamp(1.0 - (Math.Abs(pitchDeg + 3.0) / 22.0), 0, 1);
+        var threeQuarterFit = Math.Clamp(1.0 - (Math.Abs(Math.Abs(yawDeg) - 14.0) / 20.0), 0, 1);
+        var frontalFit = Math.Clamp(1.0 - (Math.Abs(yawDeg) / 20.0), 0, 1);
+        var yawFit = Math.Max(threeQuarterFit, frontalFit * 0.94);
+        var portraitPoseScore = Math.Round(((0.45 * yawFit) + (0.30 * pitchFit) + (0.25 * rollFit)) * 100.0, 0);
+        var portraitPoseLabel = portraitPoseScore >= 80
+            ? (Math.Abs(yawDeg) >= 8 ? "3/4 Portrait" : "Frontal")
+            : portraitPoseScore >= 60 ? "Good angle" : "Off-angle";
+
+        // 12. #6 Studio Framing & Rule-of-Thirds (eyes near y=0.33, balanced horizontal placement, distance & headroom).
+        var eyeMidX = (X(EyeLeftOuter) + X(EyeRightOuter)) * 0.5;
+        var yFit = Math.Clamp(1.0 - (Math.Abs(eyeMidY - 0.33) / 0.30), 0, 1);
+        var hDist = Math.Min(Math.Abs(eyeMidX - 0.50), Math.Min(Math.Abs(eyeMidX - 0.33), Math.Abs(eyeMidX - 0.67)));
+        var xFit = Math.Clamp(1.0 - (hDist / 0.28), 0, 1);
+        var sizeFit = faceHeight is >= 0.22 and <= 0.46
+            ? 1.0
+            : Math.Clamp(1.0 - (Math.Min(Math.Abs(faceHeight - 0.22), Math.Abs(faceHeight - 0.46)) / 0.22), 0, 1);
+        var headroomFit = Y(Forehead) >= 0.06 && Y(Chin) <= 0.96 ? 1.0 : 0.4;
+        var framingScore = Math.Round(((0.38 * yFit) + (0.24 * xFit) + (0.23 * sizeFit) + (0.15 * headroomFit)) * 100.0, 0);
+        var framingLabel = framingScore >= 80 ? "Studio" : framingScore >= 60 ? "Good" : "Adjust";
+
         return new FaceFrameMetrics(
             Math.Round(yawDeg, 1),
             Math.Round(pitchDeg, 1),
@@ -176,7 +218,13 @@ public static class FaceMetrics
             Math.Round(aspect, 3),
             Math.Round(gazeX, 2),
             Math.Round(gazeY, 2),
-            gazeTarget);
+            gazeTarget,
+            pallettScore,
+            duchenneScore,
+            portraitPoseScore,
+            portraitPoseLabel,
+            framingScore,
+            framingLabel);
     }
 
     private static string ClassifyShape(double lengthToWidth, double foreheadRatio, double jawRatio)

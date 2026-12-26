@@ -195,7 +195,7 @@
 .share-bar-track > span { transition: opacity 240ms ease-out; }
 
 /* Faces & posture tile */
-.face-kpi-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--term-line); }
+.face-kpi-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--term-line); }
 .face-kpi-row .term-stat { padding: 0; border: 0; }
 .cell-faces .desk-habits { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .cell-inframe .regulars-list .rz-datalist-data { grid-template-columns: minmax(0, 1fr); }

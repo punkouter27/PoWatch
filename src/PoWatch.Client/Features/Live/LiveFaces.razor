@@ -25,6 +25,7 @@
             else
             {
                 <div class="face-kpi-row" data-test="face-trends">
+                    <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
                     <StatCell Label="Mood" Value="@Now(f => f.Mood, "0")" Hint="@(T.Mood.Mean is { } mm ? $"Session {mm:0}" : Waiting)" Test="face-mood-trend" />
                     <StatCell Label="Age" Value="@Now(f => f.AgeYears, "0")" Unit="yrs" Hint="@Span(T.SessionAge, T.AgeRange, "0")" Test="face-age-trend" />
                 </div>
@@ -57,7 +58,10 @@
                                     {
                                         <span class="cue-pill cue-pill--neutral">@qual</span>
                                     }
-                                    @if (face.Appearance is not null || face.GazeTarget is not null || face.Social is not null)
+                                    @if (face.Beauty is not null || face.PallettScore is not null || face.Features is not null
+                                         || face.PortraitPoseScore is not null || face.FramingScore is not null
+                                         || face.Expressions is not null || face.Appearance is not null
+                                         || face.GazeTarget is not null || face.Social is not null)
                                     {
                                         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain face-why-btn"
                                                       Click="() => _expandedSlot = expanded ? null : slot"
@@ -67,8 +71,12 @@
                                     }
                                 </div>
                                 <div class="face-metrics-strip" data-test="face-extra-metrics">
+                                    @if (face.Beauty is { } b) { <span>Beauty <b>@($"{b:0}")</b></span> }
                                     @if (face.Emotion is { } emo) { <span>Mood <b>@emo</b></span> }
-                                    @if (face.SmileScore is { } sm) { <span>Smile <b>@($"{sm:0}")</b></span> }
+                                    @if (face.SmileScore is { } sm) { <span>Smile <b>@($"{sm:0}")@(face.Expressions?.SmileType is "Genuine" or "Polite" ? $" {face.Expressions.SmileType}" : null)</b></span> }
+                                    @if (face.PortraitPoseLabel is { } ppl) { <span>Pose <b>@ppl</b></span> }
+                                    @if (face.FramingLabel is { } fml) { <span>Frame <b>@fml</b></span> }
+                                    @if (face.Expressions?.ExpressivenessLabel is { } exl) { <span>Vibe <b>@exl</b></span> }
                                     @if (face.GazeTarget is { } gt) { <span>Gaze <b>@gt</b></span> }
                                     @if (face.FocusStreakSec is >= 2) { <span>Streak <b>@($"{face.FocusStreakSec:0}s")</b></span> }
                                     @if (face.BlinkRatePerMin is { } br) { <span>Blinks <b>@($"{br:0}/m")</b></span> }
@@ -80,6 +88,54 @@
                                 @if (expanded)
                                 {
                                     <div class="face-drawer" data-test="face-breakdown">
+                                        @if (face.Beauty is not null || face.PallettScore is not null || face.Features is not null)
+                                        {
+                                            <div class="face-drawer-group" data-test="face-group-harmony">
+                                                <span class="face-drawer-title">HARMONY &amp; GEOMETRY</span>
+                                                <div class="face-drawer-grid">
+                                                    @if (face.Beauty is { } bg) { <span>Canon <b>@($"{bg:0}/100")</b></span> }
+                                                    @if (face.Symmetry is { } sym) { <span>Symmetry <b>@($"{sym:P0}")</b></span> }
+                                                    @if (face.Golden is { } gld) { <span>Golden &phi; <b>@($"{gld:P0}")</b></span> }
+                                                    @if (face.Thirds is { } thd) { <span>Thirds <b>@($"{thd:P0}")</b></span> }
+                                                    @if (face.Fifths is { } fif) { <span>Fifths <b>@($"{fif:P0}")</b></span> }
+                                                    @if (face.PallettScore is { } pal) { <span>New golden <b>@($"{pal:0}/100")</b></span> }
+                                                    @if (face.Features is { } feat)
+                                                    {
+                                                        <span>Canthal tilt <b>@($"{feat.CanthalTiltDeg:+0.0;-0.0;0.0}° · {feat.CanthalTiltLabel}")</b></span>
+                                                        <span>Eyes <b>@feat.EyeSpacingLabel / @feat.EyeShapeLabel</b></span>
+                                                        <span>Brows <b>@feat.BrowArchLabel</b></span>
+                                                        @if (face.FaceShape is { } fs) { <span>Shape <b>@fs</b></span> }
+                                                        <span>Jaw <b>@feat.JawLabel · @($"{feat.JawTaperRatio:0.00}")</b></span>
+                                                        <span>Chin/philtrum <b>@($"{feat.PhiltrumToChinRatio:0.00}")</b></span>
+                                                        <span>fWHR <b>@($"{feat.Fwhr:0.00}")</b></span>
+                                                        @if (feat.FacialDepthScore is { } fds) { <span>3D depth <b>@(feat.FacialDepthLabel is { } fdl ? $"{fdl} · " : null)@($"{fds:0}")</b></span> }
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                        @if (face.DuchenneScore is not null || face.PortraitPoseScore is not null || face.FramingScore is not null || face.Expressions is not null)
+                                        {
+                                            <div class="face-drawer-group" data-test="face-group-portrait">
+                                                <span class="face-drawer-title">EXPRESSION &amp; PORTRAIT</span>
+                                                <div class="face-drawer-grid">
+                                                    @if (face.Expressions is { } ex)
+                                                    {
+                                                        <span>Smile type <b>@ex.SmileType</b></span>
+                                                        @if (ex.DuchenneSmileShare is { } dss) { <span>Duchenne share <b>@($"{dss:P0}")</b></span> }
+                                                        @if (face.DuchenneScore is { } dsc) { <span>Duchenne <b>@($"{dsc:0}")</b></span> }
+                                                        @if (ex.ExpressivenessScore is { } esc) { <span>Expressive <b>@(ex.ExpressivenessLabel is { } el ? $"{el} · " : null)@($"{esc:0}")</b></span> }
+                                                        @if (ex.ActiveQuirk is { } aq) { <span>Quirk <b>@aq</b></span> }
+                                                        @if (ex.NodCount > 0 || ex.ShakeCount > 0) { <span>Head <b>@ex.NodCount nods · @ex.ShakeCount shakes</b></span> }
+                                                    }
+                                                    else if (face.DuchenneScore is { } dsc2)
+                                                    {
+                                                        <span>Duchenne <b>@($"{dsc2:0}")</b></span>
+                                                    }
+                                                    @if (face.PortraitPoseScore is { } pps) { <span>Portrait pose <b>@face.PortraitPoseLabel · @($"{pps:0}")</b></span> }
+                                                    @if (face.FramingScore is { } fms) { <span>Framing <b>@face.FramingLabel · @($"{fms:0}")</b></span> }
+                                                </div>
+                                            </div>
+                                        }
                                         @if (face.Appearance is { } a)
                                         {
                                             <div class="face-drawer-group" data-test="face-group-style">

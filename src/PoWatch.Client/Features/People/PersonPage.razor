@@ -47,6 +47,7 @@ else
                     </div>
                 </div>
                 <FactRow Facts="@([
+                    new("Beauty", p.Stats.BeautyMean is { } bm ? $"{bm:0}" : null, p.Stats.BeautyLow is { } bl && p.Stats.BeautyHigh is { } bh ? $"Range {bl:0}–{bh:0}" : "Classical proportion canon"),
                     new("Age", p.Stats.AgeMean is { } am ? $"{am:0} yrs" : p.Stats.AgeBand),
                     new("Smile", p.Stats.SmileMean is { } sm ? $"{sm:0}" : null, "Lifetime mean"),
                     new("Mood", p.Stats.MoodMean is { } md ? $"{md:0}" : null, p.Stats.Emotion is { } em ? $"Most often {em}" : null),
@@ -57,6 +58,33 @@ else
                 ])" />
             </ChildContent>
         </TerminalPanel>
+
+        @if (HasHarmonyStats(p.Stats))
+        {
+            <TerminalPanel Title="Harmony &amp; expression" Test="person-harmony">
+                <Aside>GEOMETRY &amp; DYNAMICS</Aside>
+                <ChildContent>
+                    <FactRow Facts="@([
+                        new("Beauty", p.Stats.BeautyMean is { } b ? $"{b:0}/100" : null, "Classical canon composite"),
+                        new("Symmetry", p.Stats.SymmetryMean is { } sym ? $"{sym:P0}" : null),
+                        new("Golden φ", p.Stats.GoldenMean is { } gm ? $"{gm:P0}" : null),
+                        new("Thirds", p.Stats.ThirdsMean is { } tm ? $"{tm:P0}" : null),
+                        new("Fifths", p.Stats.FifthsMean is { } fm ? $"{fm:P0}" : null),
+                        new("Canthal tilt", p.Stats.CanthalTiltMean is { } ct ? $"{ct:+0.0;-0.0;0.0}°" : null, p.Stats.CanthalTiltLabel),
+                        new("Eyes", CombinePair(p.Stats.EyeSpacing, p.Stats.EyeShape)),
+                        new("Brows", p.Stats.BrowArch),
+                        new("Shape", p.Stats.FaceShape),
+                        new("Jaw", p.Stats.JawLabel, p.Stats.JawTaperMean is { } jt ? $"Taper {jt:0.00}" : null),
+                        new("fWHR", p.Stats.FwhrMean is { } fw ? $"{fw:0.00}" : null),
+                        new("Cheekbones", p.Stats.CheekboneHeight),
+                        new("3D depth", p.Stats.FacialDepthMean is { } fd ? $"{fd:0}" : null),
+                        new("Duchenne", p.Stats.DuchenneSmileShare is { } ds ? $"{ds:P0}" : null, "Genuine smile share"),
+                        new("Expressive", p.Stats.ExpressivenessMean is { } ex ? $"{ex:0}" : null),
+                        new("Preferred side", p.Stats.PreferredSide),
+                    ])" />
+                </ChildContent>
+            </TerminalPanel>
+        }
 
         <TerminalPanel Title="Lately" Class="person-lately" Test="person-lately">
             <Aside>VS THEIR USUAL</Aside>
@@ -237,6 +265,16 @@ else
             Make("talking", "Talking", d => d.Talking, 1, v => $"{v:P0}"),
             Make("energy", "Energy", d => d.Energy, 1, v => $"{v:0.00}"),
         }.OfType<Trend>();
+    }
+
+    private static bool HasHarmonyStats(PersonAppearanceStatsDto s) =>
+        s.BeautyMean is not null || s.SymmetryMean is not null || s.CanthalTiltMean is not null
+        || s.FaceShape is not null || s.DuchenneSmileShare is not null || s.ExpressivenessMean is not null;
+
+    private static string? CombinePair(string? a, string? b)
+    {
+        var parts = new[] { a, b }.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        return parts.Length == 0 ? null : string.Join(" · ", parts);
     }
 
     private static string Days(double days) => days <= 1 ? "day" : $"{days:0.#} days";

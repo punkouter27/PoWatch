@@ -8,6 +8,14 @@ public sealed partial class FaceReadings
         private readonly List<double> _ageEstimates = [];
         private readonly Queue<int> _blinkWindow = new();
         private readonly Queue<double> _energyWindow = new();
+        private readonly Queue<double> _landmarkEnergyWindow = new();
+        private (double Smile, double Conc, double Mouth, double Ear)? _prevLandmarkExpr;
+        private double? _pallettScore;
+        private double? _duchenneScore;
+        private double? _portraitPoseScore;
+        private string? _portraitPoseLabel;
+        private double? _framingScore;
+        private string? _framingLabel;
         private readonly Dictionary<string, int> _eyeColorVotes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _hairColorVotes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _undertoneVotes = new(StringComparer.Ordinal);
@@ -216,6 +224,43 @@ public sealed partial class FaceReadings
             _blinkWindow.Enqueue(BlinkCount);
             if (_blinkWindow.Count > BlinkWindowFrames + 1) _blinkWindow.Dequeue();
             _smileNow = _smileNow is { } smile ? smile + (0.3 * (m.SmileScore - smile)) : m.SmileScore;
+            if (m.PallettScore > 0 && (_pallettScore is null || (m.IsFrontal && m.IsNeutralMouth)))
+                _pallettScore = _pallettScore is { } ps ? ps + (0.25 * (m.PallettScore - ps)) : m.PallettScore;
+            _duchenneScore = _duchenneScore is { } ds ? ds + (0.35 * (m.DuchenneScore - ds)) : m.DuchenneScore;
+            _portraitPoseScore = _portraitPoseScore is { } pp ? pp + (0.30 * (m.PortraitPoseScore - pp)) : m.PortraitPoseScore;
+            _portraitPoseLabel = m.PortraitPoseLabel;
+            _framingScore = _framingScore is { } fs ? fs + (0.30 * (m.FramingScore - fs)) : m.FramingScore;
+            _framingLabel = m.FramingLabel;
+            if (!_hasExpressions)
+            {
+                if (m.SmileScore >= 30)
+                {
+                    _smilingFrames++;
+                    if (m.DuchenneScore >= 55)
+                    {
+                        _duchenneFrames++;
+                        _smileType = "Genuine";
+                    }
+                    else
+                    {
+                        _smileType = "Polite";
+                    }
+                }
+                else
+                {
+                    _smileType = "Neutral";
+                }
+            }
+            if (_prevLandmarkExpr is { } prevExpr)
+            {
+                var delta = (Math.Abs(m.SmileScore - prevExpr.Smile) / 100.0)
+                    + (Math.Abs(m.ConcentrationScore - prevExpr.Conc) / 100.0)
+                    + (Math.Abs(m.MouthOpen - prevExpr.Mouth) * 4.0)
+                    + (Math.Abs(m.EyeAspectRatio - prevExpr.Ear) * 3.0);
+                _landmarkEnergyWindow.Enqueue(Math.Min(1.0, delta * 0.35));
+                if (_landmarkEnergyWindow.Count > 30) _landmarkEnergyWindow.Dequeue();
+            }
+            _prevLandmarkExpr = (m.SmileScore, m.ConcentrationScore, m.MouthOpen, m.EyeAspectRatio);
             if (m.LengthToWidth > 0) _ratio = m.LengthToWidth;
             _concSum += m.ConcentrationScore;
             _mouthWindow.Enqueue(m.MouthOpen);
@@ -361,9 +406,13 @@ public sealed partial class FaceReadings
             double activityEnergy)
         {
             if (_frames == 0) return;
+            if (!_hasExpressions)
+            {
+                // Blendshapes supersede the landmark-only Duchenne fallback with exact counts.
+                _smilingFrames = 0;
+                _duchenneFrames = 0;
+            }
             _hasExpressions = true;
-
-            // #15 Duchenne vs. polite smile
             if (smile >= 0.30)
             {
                 _smilingFrames++;

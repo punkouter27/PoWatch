@@ -157,10 +157,15 @@
                         </div>
 
                         <FactRow Facts="@([
+                            new("Beauty", person.Stats.BeautyMean is { } bm ? $"{bm:0}" : null, "Classical proportion canon"),
+                            new("Symmetry", person.Stats.SymmetryMean is { } sym ? $"{sym:P0}" : null),
+                            new("Shape", person.Stats.FaceShape),
                             new("Age", person.Stats.AgeMean is { } am ? $"{am:0} yrs" : person.Stats.AgeBand),
                             new("Mood", person.Stats.MoodMean is { } md ? $"{md:0}" : null, person.Stats.Emotion is { } em ? $"Most often {em}" : null),
                             new("Focus", person.Stats.AttentionShare is { } att ? $"{att:P0}" : null),
                             new("Smile", person.Stats.SmileMean is { } sm ? $"{sm:0}" : null),
+                            new("Duchenne", person.Stats.DuchenneSmileShare is { } ds ? $"{ds:P0}" : null, "Full-face smile share"),
+                            new("Expressive", person.Stats.ExpressivenessMean is { } ex ? $"{ex:0}" : null),
                             new("Blinks/m", person.Stats.BlinkRateMean is { } br ? $"{br:0}" : null),
                             new("Heart rate", person.Stats.HeartRateMean is { } hr ? $"{hr:0} bpm" : null, "Experimental camera reading"),
                             new("Upright", person.Stats.UprightScore is { } up ? $"{up:0}%" : null),

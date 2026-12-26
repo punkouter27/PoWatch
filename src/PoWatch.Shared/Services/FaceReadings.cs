@@ -49,7 +49,13 @@ public sealed record FaceReadout(
     double? FocusStreakSec = null,
     int GlanceAwayCount = 0,
     double? CenterX = null,
-    double? CenterY = null)
+    double? CenterY = null,
+    double? PallettScore = null,
+    double? DuchenneScore = null,
+    double? PortraitPoseScore = null,
+    string? PortraitPoseLabel = null,
+    double? FramingScore = null,
+    string? FramingLabel = null)
 {
     /// <summary>Mean of the φ, thirds and fifths proportion scores (0–1); null before any was read.</summary>
     public double? Proportions

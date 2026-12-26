@@ -52,10 +52,11 @@ public sealed partial class FaceReadings
             if (!_hasExpressions && _frames == 0) return null;
             double? exprScore = null;
             string? exprLabel = null;
-            if (_energyWindow.Count >= 3)
+            var energy = _energyWindow.Count >= 3 ? _energyWindow : _landmarkEnergyWindow;
+            if (energy.Count >= 3)
             {
-                var mean = _energyWindow.Average();
-                var variance = _energyWindow.Average(v => (v - mean) * (v - mean));
+                var mean = energy.Average();
+                var variance = energy.Average(v => (v - mean) * (v - mean));
                 var std = Math.Sqrt(variance);
                 // Combine dynamic movement (std) with overall activation level (mean).
                 var score = Math.Clamp((std * 950.0) + ((mean - 0.08) * 180.0), 0, 100);
@@ -195,7 +196,13 @@ public sealed partial class FaceReadings
                 _focusStreakFrames > 0 ? Math.Round(_focusStreakFrames * 0.5, 1) : null,
                 _glanceAwayCount,
                 CenterX is { } cx ? Math.Round(cx, 3) : null,
-                CenterY is { } cy ? Math.Round(cy, 3) : null);
+                CenterY is { } cy ? Math.Round(cy, 3) : null,
+                _pallettScore is { } ps ? Math.Round(ps, 1) : null,
+                _duchenneScore is { } ds ? Math.Round(ds, 0) : null,
+                _portraitPoseScore is { } pp ? Math.Round(pp, 0) : null,
+                _portraitPoseLabel,
+                _framingScore is { } fs ? Math.Round(fs, 0) : null,
+                _framingLabel);
         }
     }
 
