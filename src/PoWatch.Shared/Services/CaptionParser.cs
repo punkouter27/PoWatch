@@ -17,8 +17,8 @@ public static class CaptionParser
     /// <summary>The instruction line of every caption prompt.</summary>
     public const string Instruction = "Describe what is happening in this scene in one short sentence, referring to humans as a person or people.";
 
-    /// <summary>Decode budget: one short sentence fits, and the parser keeps only the first anyway.</summary>
-    public const int MaxNewTokens = 32;
+    /// <summary>Decode budget: enough room for one detailed sentence without mid-clause cutoffs; FirstSentence keeps only the first.</summary>
+    public const int MaxNewTokens = 48;
 
     /// <summary>
     /// The prompt the sensing loop sends with each frame. What the detector already sees goes on a

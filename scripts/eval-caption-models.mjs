@@ -24,9 +24,9 @@ const APPSETTINGS_PATH = path.join(REPO_ROOT, 'src', 'PoWatch.Api', 'appsettings
 
 const { judgeCaption } = await import(pathToFileURL(QUALITY_MODULE).href);
 
-const DEFAULT_OLLAMA_MODELS = ['gemma4:12b', 'minicpm-v', 'qwen3-vl:8b-instruct', 'qwen2.5vl:7b'];
+const DEFAULT_OLLAMA_MODELS = ['qwen3-vl:8b-instruct', 'gemma4:12b', 'minicpm-v', 'qwen2.5vl:7b'];
 const DEFAULT_OLLAMA_URL = 'http://localhost:11434';
-const DEFAULT_MAX_TOKENS = 32;
+const DEFAULT_MAX_TOKENS = 48;
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const INSTRUCTION = 'Describe what is happening in this scene in one short sentence, referring to humans as a person or people.';
@@ -551,7 +551,7 @@ function resolveJudgeConfig(mode, modelOverride) {
   const hasAzure = !!process.env.AZURE_OPENAI_API_KEY;
   let provider = mode;
   if (provider === 'auto') {
-    provider = hasGemini ? 'gemini' : hasAzure ? 'azure' : 'none';
+    provider = hasAzure ? 'azure' : hasGemini ? 'gemini' : 'none';
   }
   if (provider === 'none') return { provider: 'none', model: null, endpoint: null, apiKey: null };
   if (provider === 'gemini') {
