@@ -86,10 +86,10 @@ builder.Services.AddPoWatchInfrastructure();
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddPoWatchRecapAi(builder.Configuration);
 builder.Services.AddBrowserAiSelection();
-// Retention runs on a timer; the Test host leaves it off so suites stay deterministic.
+// Periodic AI answer pruning runs on a timer; the Test host leaves it off so suites stay deterministic.
 if (!builder.Environment.IsEnvironment("Test"))
 {
-    builder.Services.AddHostedService<RetentionJob>();
+    builder.Services.AddHostedService<AiAnswerPruneJob>();
 }
 // Request validators, registered by type (no assembly scanning) and injected into the endpoints.
 builder.Services.AddScoped<PoWatch.Shared.Validation.IFormValidator<PoWatch.Shared.Models.IngestBatchDto>, IngestBatchValidator>();

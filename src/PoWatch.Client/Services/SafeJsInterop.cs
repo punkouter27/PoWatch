@@ -21,12 +21,9 @@ public static class SafeJsInterop
     // powatchCamera when it loads, so camera.js must already be there.
     private static readonly Dictionary<string, string[]> LazyBridges = new(StringComparer.Ordinal)
     {
-        ["powatchLocalAi"] = ["js/local-ai.js"],
         ["powatchFiles"] = ["js/files.js"],
         ["powatchCues"] = ["js/cues.js"],
         ["powatchExtras"] = ["js/extras.js"],
-        ["powatchDiorama"] = ["js/three/gl-lite.js", "js/three/diorama.js"],
-        ["powatchTerrarium"] = ["js/three/gl-lite.js", "js/three/terrarium.js"],
         ["powatchHologram"] = ["js/three/gl-lite.js", "js/three/hologram.js"],
         ["powatchTimelapse"] = ["js/cues.js", "js/timelapse.js"],
         ["powatchBlobUpload"] = ["js/blob-upload.js"],
@@ -37,7 +34,6 @@ public static class SafeJsInterop
         ["powatchDetector"] = ["js/sensing/detector-bridge.js"],
         ["powatchInference"] = ["js/sensing/camera.js", "js/caption-index.js", "js/sensing/inference-bridge.js"],
         ["powatchFaces"] = ["js/face-overlay.js"],
-        ["powatchPulseHud"] = ["js/pulse-hud.js"],
         ["powatchBodies"] = ["js/mocap-store.js", "js/body-overlay.js"],
         ["powatchMocap"] = ["js/mocap-store.js", "js/mocap-solve.js", "js/mocap-glb.js", "js/mocap.js"],
         ["powatchReplay"] = ["js/cues.js", "js/timelapse.js", "js/heat-gl.js", "js/replay.js"],

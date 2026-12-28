@@ -51,9 +51,9 @@ public static class StoryBeats
     private const int CastKept = 6;
     private const int MaxNamed = 3;
 
-    /// <summary>Merges clothing-based regulars and named face profiles into one ID → display name map.</summary>
-    public static Dictionary<string, string> MergePersonNames(IEnumerable<Regular> regulars, IEnumerable<PersonProfile>? profiles = null) =>
-        NarrationWords.MergePersonNames(regulars, profiles);
+    /// <summary>Maps named face profiles into an ID → display name map.</summary>
+    public static Dictionary<string, string> MergePersonNames(IEnumerable<PersonProfile>? profiles) =>
+        NarrationWords.MergePersonNames(profiles);
 
     /// <summary>The plan for a session, or one with no beats when nothing tellable happened.</summary>
     public static StoryPlan Plan(IEnumerable<SceneEvent> events, IReadOnlyList<Tick> ticks, TimeZoneInfo zone, IReadOnlyDictionary<string, string> names)

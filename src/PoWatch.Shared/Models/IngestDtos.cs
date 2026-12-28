@@ -101,6 +101,7 @@ public sealed class MomentDto
     public string Text { get; init; } = string.Empty;
     public double Score { get; init; }
     public string? ImageUrl { get; init; }
+    public string? ImagePath { get; init; }
 }
 
 public sealed class IngestBatchResultDto

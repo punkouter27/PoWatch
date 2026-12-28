@@ -52,8 +52,11 @@ void main() {
     async function loadPicture(url) {
         let response;
         try {
-            // no-store: the thumbnail's <img> cached this URL without CORS headers, which a CORS read cannot reuse.
-            response = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
+            // Same-origin API reads reuse the BFF session cookie; cross-origin SAS reads bypass cached no-CORS <img> entries.
+            const sameOrigin = new URL(url, location.href).origin === location.origin;
+            response = await fetch(url, sameOrigin
+                ? { credentials: 'same-origin', cache: 'no-store' }
+                : { mode: 'cors', credentials: 'omit', cache: 'no-store' });
         } catch {
             throw fail('The snapshot could not be downloaded. Its storage may not allow this page to read it (CORS), or you are offline.');
         }

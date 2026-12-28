@@ -1,7 +1,6 @@
 /* ── People naming & profile management page (/people) ── */
 
 .people-stack { display: grid; gap: 12px; min-width: 0; }
-.people-filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .people-notice { margin: 8px 0; padding: 6px 10px; border-radius: var(--term-radius); border: 1px solid var(--term-green); background: color-mix(in srgb, var(--term-green) 14%, transparent); font: 12px var(--term-mono); color: var(--term-text); }
 .people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 12px; margin-top: 12px; }
 .person-card { display: grid; gap: 10px; align-content: start; padding: 12px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel-2); min-width: 0; }
@@ -57,21 +56,7 @@
 
 /* === terminal-journal.css === */
 
-/* ── Regulars grid, Settings ───────────────────────────────── */
-
-/* Cards flow as many across as fit; the name is edited in place; the merge bar floats over the page. */
-.regulars-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 10px; border-bottom: 1px solid var(--term-line); font: var(--fs-sm) var(--term-mono); }
-.regulars-cards { list-style: none; margin: 0; padding: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: var(--term-gap); }
-.regular-card { display: grid; gap: 8px; align-content: start; padding: 10px; border: 1px solid var(--term-line); border-radius: var(--term-radius); background: var(--term-panel); }
-.regular-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.regular-kind { font: 600 var(--fs-xs) var(--term-mono); letter-spacing: 0.1em; text-transform: uppercase; padding: 2px 6px; border-radius: 2px; color: var(--term-accent); background: var(--term-panel-2); }
-.regular-voice { margin-right: auto; font: 600 var(--fs-xs) var(--term-mono); letter-spacing: 0.1em; padding: 2px 6px; border-radius: 2px; color: var(--term-bg); background: var(--term-accent); }
-.regular-card input[type="checkbox"] { width: 24px; height: 24px; margin: 0; accent-color: var(--term-accent); }
-.regular-name { margin: 0; color: var(--term-text); font: 600 var(--fs-md) var(--term-font); }
-.regular-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 0; }
-.regular-stats dt { font: var(--fs-xs) var(--term-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--term-dim); }
-.regular-stats dd { margin: 0; font: 600 var(--fs-md) var(--term-mono); font-variant-numeric: tabular-nums; color: var(--term-text); }
-.regular-first { margin: 0; font: var(--fs-xs) var(--term-mono); letter-spacing: 0.06em; color: var(--term-dim); }
+/* ── Settings ────────────────────────────────────────────────────────── */
 
 .settings-list { display: grid; padding: 4px; }
 .settings-list i { font-style: normal; color: var(--term-dim); margin-left: 8px; }

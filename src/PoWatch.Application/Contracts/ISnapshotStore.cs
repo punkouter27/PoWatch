@@ -16,6 +16,9 @@ public interface ISnapshotStore
     /// <summary>A short-lived read link, or null when the path is not one of the caller's snapshots.</summary>
     Task<Uri?> CreateReadUrlAsync(string userId, string path, CancellationToken cancellationToken);
 
+    /// <summary>Reads the snapshot bytes for the owning caller, or null when missing or not owned.</summary>
+    Task<byte[]?> ReadAsync(string userId, string path, CancellationToken cancellationToken);
+
     /// <summary>Deletes the snapshots of the local days before <paramref name="firstKeptDay"/>; returns how many.</summary>
     Task<int> PruneBeforeAsync(string userId, DateOnly firstKeptDay, CancellationToken cancellationToken);
 }

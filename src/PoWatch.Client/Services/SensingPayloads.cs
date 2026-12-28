@@ -56,42 +56,10 @@ public sealed record InferenceStatusPayload(string? ModelKey, string LoadState, 
 public sealed record ModelLoadPayload(string Name, string Phase, string? Model = null, string? Device = null, string? Dtype = null,
     double Loaded = 0, double Total = 0, double? LoadMs = null, string? Error = null, double At = 0, string? Reason = null);
 
-/// <summary>
-/// The in-browser writing model (local-ai.js, "This browser" under WRITES): the browser's built-in model
-/// or PoWatch's own, and how far it has loaded. Loaded/Total are bytes, or a 0–1 fraction for the built-in one.
-/// </summary>
-public sealed record LocalWriterPayload(bool Enabled, string? Engine = null, string Phase = "idle",
-    double Loaded = 0, double Total = 0, string? Device = null, string? Error = null);
-
 /// <summary>One batch waiting in the outbox (outbox.js), as its JSON text.</summary>
 public sealed class OutboxEntryPayload
 {
     public string Key { get; init; } = string.Empty;
     public string SessionId { get; init; } = string.Empty;
     public string Json { get; init; } = string.Empty;
-}
-
-/// <summary>Live Optical Pulse HUD payload pushed at ~4 Hz to pulse-hud.js for 60 fps canvas rendering.</summary>
-public sealed class PulseHudPayload
-{
-    public double? Bpm { get; init; }
-    public double? BaselineBpm { get; init; }
-    public double? DeltaBpm { get; init; }
-    public double PeakHz { get; init; }
-    public double SnrDb { get; init; }
-    public double DeltaGreenPct { get; init; }
-    public double SampleHz { get; init; }
-    public string LockState { get; init; } = "Searching";
-    public string Algorithm { get; init; } = "POS";
-    public double? RespirationBpm { get; init; }
-    public double? HrvRmssdMs { get; init; }
-    public double? MeanIbiMs { get; init; }
-    public double SpectrumMinHz { get; init; } = 0.75;
-    public double SpectrumMaxHz { get; init; } = 3.5;
-    public IReadOnlyList<double> Waveform { get; init; } = [];
-    public IReadOnlyList<int> PeakIndices { get; init; } = [];
-    public IReadOnlyList<double> Spectrum { get; init; } = [];
-    public IReadOnlyList<double> NoiseCurve { get; init; } = [];
-    public IReadOnlyList<double> BpmHistory { get; init; } = [];
-    public IReadOnlyList<BehavioralTelemetryPoint> Behavior { get; init; } = [];
 }

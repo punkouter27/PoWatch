@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using PoWatch.Application.Contracts;
 using PoWatch.Infrastructure.Persistence;
 using PoWatch.Infrastructure.Runtime;
@@ -22,11 +21,9 @@ public static class DependencyInjection
         services.AddSingleton<IIngestLedger, AzureIngestLedger>();
         services.AddSingleton<IRollupStore, AzureRollupStore>();
         services.AddSingleton<ISnapshotStore, AzureSnapshotStore>();
-        services.AddSingleton<IRegularStore, AzureRegularStore>();
         services.AddSingleton<IPersonProfileStore, AzurePersonProfileStore>();
         services.AddSingleton<IPersonDayStore, AzurePersonDayStore>();
         services.AddSingleton<IUserDataStore, AzureUserDataStore>();
-        services.AddSingleton<IProfileStore, AzureProfileStore>();
         services.AddSingleton<IStoryStore, AzureStoryStore>();
 
         services.AddSingleton<AzureAiStore>();

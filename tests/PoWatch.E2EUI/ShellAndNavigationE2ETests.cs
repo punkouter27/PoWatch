@@ -26,18 +26,8 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("build-stamp-corner")).ToHaveTextAsync(new System.Text.RegularExpressions.Regex(@"^v\d{6}$"));
         Assert.Equal("FOOTER", await page.GetByTestId("build-stamp-corner").EvaluateAsync<string>("el => el.tagName"));
 
-        // Live's panels come in two sizes, switched from the header: small is the default and leaves the
-        // secondary text out, large brings it back. The icon and label say what pressing it will do.
-        var dash = page.Locator(".dash");
-        var size = page.GetByTestId("live-size-toggle");
-        var hint = dash.Locator(".term-stat-hint").First;
-        await Assertions.Expect(size).ToHaveAttributeAsync("aria-label", "Switch to the large panels");
-        await Assertions.Expect(hint).ToBeHiddenAsync();
-        Assert.True(await dash.EvaluateAsync<bool>("el => el.classList.contains('dash--sm')"), "Small should be the default.");
-        await size.ClickAsync();
-        await Assertions.Expect(size).ToHaveAttributeAsync("aria-label", "Switch to the small panels");
-        await Assertions.Expect(hint).ToBeVisibleAsync();
-        Assert.False(await dash.EvaluateAsync<bool>("el => el.classList.contains('dash--sm')"), "Large should drop the compact rules.");
+        await Assertions.Expect(page.GetByTestId("live-size-toggle")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("tray-toggle")).ToHaveCountAsync(0);
 
         // Radzen's theme loads once, as the very first stylesheet, before every sheet of the app's own (in the
         // lowest cascade layer, so the app's rules win; index.html). A second copy or a late one would flip
@@ -100,7 +90,6 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
             ("/", "LIVE"),
             ("/journal", "JOURNAL"),
             ("/journal/2026-01-01", "JOURNAL"),
-            ("/journal?view=week", "JOURNAL"),
         })
         {
             await using var page = await PoWatchPage.SignedInAsync(fixture.Browser);
@@ -125,15 +114,14 @@ public sealed class ShellAndNavigationE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("live-pipeline")).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("metric-motion")).ToContainTextAsync("Available while observing");
 
-        // Presets, mocap toggle, AI models and alerts live under Recording; the rest under Advanced.
-        await page.OpenSettingsAsync("recording");
+        // Single-page Settings: presets, AI models, mocap toggle, and Reset all live together.
+        await page.OpenSettingsAsync();
         await Assertions.Expect(page.GetByTestId("settings-presets")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("mocap-toggle")).ToBeVisibleAsync();
-        await Assertions.Expect(page.GetByTestId("settings-alerts")).ToBeVisibleAsync();
-        await Assertions.Expect(page.GetByTestId("advanced-toggle")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("settings-alerts")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("settings-tab-advanced")).ToHaveCountAsync(0);
 
         // Reset puts every browser choice back (light or dark is the device's, not a choice).
-        await page.GetByTestId("settings-tab-advanced").ClickAsync();
         await page.GetByTestId("settings-reset").ClickAsync();
         await Assertions.Expect(page.Locator("html")).Not.ToHaveAttributeAsync("data-theme", new System.Text.RegularExpressions.Regex("."));
         await page.AssertNoBlazorErrorAsync();

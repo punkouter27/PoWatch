@@ -14,7 +14,7 @@ namespace PoWatch.Application.Features.Recaps;
 
 /// <summary>
 /// Writes recaps for a session or a day. The template recap is always built; when an AI chat client
-/// is configured it rewrites the headline, summary paragraph and highlights according to the chosen style.
+/// is configured it rewrites the headline, summary paragraph and highlights.
 /// </summary>
 public sealed class RecapService(
     StatsQueryService stats,
@@ -67,18 +67,12 @@ public sealed class RecapService(
     }
 
     /// <param name="useAi">False returns the template recap without asking the model.</param>
-    /// <param name="style">Recap lens: story | coach | concise | nature | noir | sports.</param>
-    /// <param name="length">Target length: quick | standard | full.</param>
-    /// <param name="roomLabel">Optional custom name for the observed space.</param>
     public async Task<RecapDto?> ForDayAsync(
         string userId,
         DateOnly day,
         string? timeZoneId,
         CancellationToken cancellationToken,
-        bool useAi = true,
-        string style = RecapStyles.Story,
-        string length = RecapLengths.Standard,
-        string? roomLabel = null)
+        bool useAi = true)
     {
         var window = await stats.ResolveAsync(userId, StatsRange.Day, timeZoneId, null, cancellationToken, day);
         if (window is null) return null;
@@ -103,10 +97,7 @@ public sealed class RecapService(
             space: space,
             daySummary: daySummary,
             namedPeople: named,
-            style: RecapStyles.Normalize(style),
-            continuity: continuity,
-            roomLabel: roomLabel,
-            length: RecapLengths.Normalize(length));
+            continuity: continuity);
         List<string> imagePaths = useAi ? [.. dayEvents.Select(e => e.ImagePath).OfType<string>().Take(MaxGroundingImages)] : [];
         var recap = useAi ? await WriteAsync(userId, facts, cancellationToken, imagePaths) : TemplateRecap.Build(facts);
         return daySummary is null ? recap : recap with { SessionSummary = daySummary };
@@ -280,7 +271,7 @@ public sealed class RecapService(
         await Task.WhenAll(notable.Select(async moment =>
         {
             var url = moment.ImagePath is { } path ? await snapshots.CreateReadUrlAsync(userId, path, cancellationToken) : null;
-            return new MomentDto { AtUtc = moment.AtUtc, Text = moment.Text ?? string.Empty, Score = moment.Score ?? 0, ImageUrl = url?.ToString() };
+            return new MomentDto { AtUtc = moment.AtUtc, Text = moment.Text ?? string.Empty, Score = moment.Score ?? 0, ImageUrl = url?.ToString(), ImagePath = url is null ? null : moment.ImagePath };
         }));
 
     private async Task<RecapFacts> GatherAsync(
@@ -294,15 +285,12 @@ public sealed class RecapService(
         SpaceStatsDto? space = null,
         SessionSummaryDto? daySummary = null,
         IReadOnlyList<string>? namedPeople = null,
-        string style = RecapStyles.Story,
-        IReadOnlyList<string>? continuity = null,
-        string? roomLabel = null,
-        string length = RecapLengths.Standard)
+        IReadOnlyList<string>? continuity = null)
     {
         var (presence, objects, environment, patterns, raw) = await stats.RecapBundleAsync(userId, window, window.Range == StatsRange.Day, ct);
         var events = raw?.Events.Where(e => sessionId is null || e.SessionId == sessionId).ToList();
         var ticks = raw?.Ticks.Where(t => sessionId is null || t.SessionId == sessionId).ToList();
-        return new RecapFacts(title, subtitle, window.FromUtc, window.ToUtc, window.Zone, presence, objects, environment, patterns, moments, events, ticks, space, daySummary, namedPeople, style, continuity, roomLabel, length);
+        return new RecapFacts(title, subtitle, window.FromUtc, window.ToUtc, window.Zone, presence, objects, environment, patterns, moments, events, ticks, space, daySummary, namedPeople, continuity);
     }
 
     private async Task<RecapDto> WriteAsync(string userId, RecapFacts facts, CancellationToken cancellationToken, IReadOnlyList<string>? imagePaths = null)
@@ -310,9 +298,9 @@ public sealed class RecapService(
         var recap = TemplateRecap.Build(facts);
         if (!chatClients.Any() || facts.Presence.SecondsObserved <= 0) return recap;
 
-        var prompt = RecapPrompt.User(recap, facts.ContinuityNotes, facts.RoomLabel);
-        var systemPrompt = RecapPrompt.SystemFor(facts.Style, facts.Length, facts.RoomLabel);
-        var maxTokens = RecapLengths.MaxTokens(facts.Length);
+        var prompt = RecapPrompt.User(recap, facts.ContinuityNotes);
+        const string systemPrompt = RecapPrompt.System;
+        const int maxTokens = 480;
         var images = await LoadGroundingImagesAsync(userId, imagePaths, cancellationToken);
         try
         {
@@ -321,7 +309,7 @@ public sealed class RecapService(
             {
                 var options = new ChatOptions
                 {
-                    Temperature = facts.Style is RecapStyles.Nature or RecapStyles.Noir or RecapStyles.Sports ? 0.7f : 0.4f,
+                    Temperature = 0.4f,
                     MaxOutputTokens = maxTokens,
                     ResponseFormat = ChatResponseFormat.ForJsonSchema<RecapRewrite>(AiReplyJson.Default.Options)
                 };

@@ -10,7 +10,7 @@ namespace PoWatch.Application.Features.Stats;
 /// Reads rollups for a window and runs the domain stat calculators over them. Everything here is
 /// composition; the maths lives in <c>PoWatch.Domain.Services</c> and is unit-tested there.
 /// </summary>
-public sealed partial class StatsQueryService(IRollupStore rollups, ISensingLog sensingLog, SessionService sessions, IRegularStore regulars, TimeProvider time)
+public sealed partial class StatsQueryService(IRollupStore rollups, ISensingLog sensingLog, SessionService sessions, IPersonProfileStore people, TimeProvider time)
 {
     /// <summary>The local days a window touches, up to today.</summary>
     private IEnumerable<DateOnly> DaysOf(StatsWindow window)

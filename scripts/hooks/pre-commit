@@ -22,7 +22,7 @@ elif [ -n "$staged" ]; then
 fi
 
 echo "pre-commit: hygiene..."
-pwsh -NoProfile -File scripts/check-hygiene.ps1
+pwsh -NoProfile -File scripts/ci-checks.ps1 -HygieneOnly
 
 staged_mocap=$(git diff --cached --name-only --diff-filter=ACMR -- 'src/PoWatch.Client/wwwroot/js/mocap*.js')
 if [ -n "$staged_mocap" ]; then

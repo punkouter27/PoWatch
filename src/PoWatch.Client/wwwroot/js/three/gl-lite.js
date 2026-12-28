@@ -1,7 +1,7 @@
 // gl-lite.js
-// The small WebGL2 toolkit shared by the 3D features in this folder (diorama, companion, terrarium,
-// hologram): matrices, a tracked renderer (programs, meshes, text sprites), a GLB reader, an animation
-// loop that sleeps off-screen or in a hidden tab, drag-to-orbit and a 2D fallback. No libraries.
+// The small WebGL2 toolkit used by hologram.js: matrices, a tracked renderer (programs, meshes, text
+// sprites), a GLB reader, an animation loop that sleeps off-screen or in a hidden tab, drag-to-orbit
+// and a 2D fallback. No libraries.
 (() => {
     'use strict';
     if (window.powatchGL3) return;

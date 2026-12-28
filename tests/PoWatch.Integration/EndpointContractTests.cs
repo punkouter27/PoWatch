@@ -19,7 +19,7 @@ public sealed class EndpointContractTests(TestWebApplicationFactory factory)
     [Fact]
     public async Task Read_endpoints_answer_successfully_and_the_api_ones_with_json()
     {
-        foreach (var route in new[] { "/api/sessions", "/api/regulars", "/api/people", "/api/people/suggestions", "/api/stats/presence?range=today", "/api/diag/runtime", "/auth/me", "/auth/config", "/health", "/api/diag/boot", "/api/diag" })
+        foreach (var route in new[] { "/api/sessions", "/api/people", "/api/people/suggestions", "/api/stats/presence?range=today", "/api/diag/runtime", "/auth/me", "/auth/config", "/health", "/api/diag/boot", "/api/diag" })
         {
             var response = await _client.GetAsync(route, TestContext.Current.CancellationToken);
 
@@ -128,9 +128,9 @@ public sealed class EndpointContractTests(TestWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task Regulars_have_no_rename_or_merge_route()
+    public async Task Regulars_routes_are_removed()
     {
-        // Regulars are never named: there is no rename or merge route.
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/regulars", TestContext.Current.CancellationToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _client.PatchAsJsonAsync("/api/regulars/anyone", new { Name = "Bob" }, cancellationToken: TestContext.Current.CancellationToken)).StatusCode);
     }
 

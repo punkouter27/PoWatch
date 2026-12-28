@@ -1,22 +1,19 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PoWatch.Application.Contracts;
-using PoWatch.Domain.Services;
-using PoWatch.Infrastructure.Persistence;
 using PoWatch.Infrastructure.Runtime;
+using PoWatch.Infrastructure.Persistence;
 using PoWatch.Shared.Models;
-using PoWatch.Shared.Services;
 
 namespace PoWatch.Integration;
 
-/// <summary>Plain-English alerts, the briefing, and the AI answer cache and meter.</summary>
+/// <summary>The spoken briefing and the AI answer cache and meter.</summary>
 public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassFixture<TestWebApplicationFactory>
 {
     private HttpClient ClientFor(string user)
@@ -26,38 +23,12 @@ public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassF
         return client;
     }
 
-    [Theory]
-    [InlineData("Tell me when a dog shows up between 6 and 8 pm", "dog:18-20")]
-    [InlineData("alert me if someone comes in after 10pm", "person:22-0")]
-    [InlineData("someone after midnight", "person:0-6")]
-    [InlineData("cat or dog at night", "cat:22-6,dog:22-6")]
-    [InlineData("anything from 9 to 5", "*:9-17")]
-    [InlineData("a teddy bear", "teddy bear:0-0")]
-    [InlineData("a dog on weekends", null)]
-    [InlineData("anyone except my cat", null)]
-    [InlineData("when the delivery arrives", null)]
-    public void Plain_sentences_become_rules_and_anything_unsure_is_left_to_the_model(string sentence, string? expected)
-    {
-        var rules = WatchRuleParser.Parse(sentence);
-        Assert.Equal(expected, rules is null ? null : string.Join(',', rules.Select(r => $"{r.Class}:{r.FromHour}-{r.ToHour}").Order(StringComparer.Ordinal)));
-    }
-
-    [Fact]
-    public async Task The_alert_endpoint_reads_a_plain_sentence_without_a_model()
-    {
-        using var client = ClientFor("alerts");
-        var response = await client.PostAsJsonAsync("/api/alerts/parse", new ParseAlertDto("a cat in the morning"), TestContext.Current.CancellationToken);
-        var parsed = await response.Content.ReadFromJsonAsync<ParsedAlertDto>(TestContext.Current.CancellationToken);
-        Assert.Equal(new WatchRule("cat", 5, 12), Assert.Single(parsed!.Rules));
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/alerts/parse", new ParseAlertDto(new string('a', 201)), TestContext.Current.CancellationToken)).StatusCode);
-    }
-
     private sealed class CountingVoice : ISpeechSynthesizer
     {
         public int Calls { get; private set; }
 
         // Bigger than a table property can hold, as real speech is.
-        public Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken, string? style = null)
+        public Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken)
         {
             Calls++;
             return Task.FromResult<byte[]?>(new byte[300_000]);
@@ -95,19 +66,9 @@ public sealed class NewFeatureTests(TestWebApplicationFactory factory) : IClassF
         Assert.StartsWith("Here is ", briefing!.Text, StringComparison.Ordinal);
         Assert.Null(briefing.AudioDataUrl);
 
-        var coachRecap = await client.GetFromJsonAsync<RecapDto>($"/api/recaps/day/{day}?tz=UTC&style=coach", TestContext.Current.CancellationToken);
-        Assert.NotNull(coachRecap);
-        Assert.Equal("coach", coachRecap.Style);
-        Assert.False(string.IsNullOrWhiteSpace(coachRecap.Headline));
-
-        var natureRecap = await client.GetFromJsonAsync<RecapDto>($"/api/recaps/day/{day}?tz=UTC&style=nature", TestContext.Current.CancellationToken);
-        Assert.NotNull(natureRecap);
-        Assert.Equal("nature", natureRecap.Style);
-        Assert.False(string.IsNullOrWhiteSpace(natureRecap.Headline));
-
-        var coachBriefing = await client.GetFromJsonAsync<BriefingDto>($"/api/recaps/day/{day}/briefing?tz=UTC&style=coach", TestContext.Current.CancellationToken);
-        Assert.NotNull(coachBriefing);
-        Assert.StartsWith("Here is ", coachBriefing.Text, StringComparison.Ordinal);
+        var recap = await client.GetFromJsonAsync<RecapDto>($"/api/recaps/day/{day}?tz=UTC", TestContext.Current.CancellationToken);
+        Assert.NotNull(recap);
+        Assert.False(string.IsNullOrWhiteSpace(recap!.Headline));
 
         Assert.Empty((await client.GetFromJsonAsync<AiUsageDto[]>("/api/diag/ai-usage", TestContext.Current.CancellationToken))!);
     }

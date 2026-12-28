@@ -25,8 +25,6 @@ builder.Services.AddScoped<SensingSession>();
 builder.Services.AddScoped<StatsFeed>();
 builder.Services.AddScoped<DrawerState>();
 builder.Services.AddScoped<LiveHeaderState>();
-// Small or large Live panels: one choice per browser tab, switched from the header.
-builder.Services.AddScoped<LiveSize>();
 builder.Services.AddRadzenComponents();
 
 // BFF auth: server cookie holds the session; client derives state from /auth/me.

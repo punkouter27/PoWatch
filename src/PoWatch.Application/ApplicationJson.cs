@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using PoWatch.Shared.Models;
 using PoWatch.Shared.Services;
-using PoWatch.Application.Features.Alerts;
 
 namespace PoWatch.Application;
 
@@ -12,14 +11,8 @@ namespace PoWatch.Application;
 /// </summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(RecapRewrite))]
-[JsonSerializable(typeof(AssistService.HeadlineReply))]
-[JsonSerializable(typeof(AssistService.AlertReply))]
 [JsonSerializable(typeof(SessionSummaryDto))]
 internal sealed partial class AiReplyJson : JsonSerializerContext;
-
-/// <summary>A shared recap's frozen copy, in the default (PascalCase) shape existing share rows were written in.</summary>
-[JsonSerializable(typeof(RecapDto))]
-internal sealed partial class ShareJson : JsonSerializerContext;
 
 /// <summary>Shared source-generated JSON helpers for <see cref="SessionSummaryDto"/>.</summary>
 public static class SessionSummaryJson

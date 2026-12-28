@@ -1,5 +1,5 @@
-@* Tile 4 ("Faces & posture"): on-device Age & Beauty summary, live face cards, body language pills,
-   desk habits (focus, distance, neck, tiredness, talking), posture split, sit-break meter & upright score. *@
+@* Tile 4 ("Faces & posture"): concise on-device Age, Mood & Beauty summary, per-face rows,
+   desk habits, posture split, sit-break meter, and upright score. *@
 @using PoWatch.Shared.Services
 @implements IDisposable
 @inject SensingSession Sensing
@@ -12,182 +12,63 @@
         {
             <p class="term-empty" data-test="faces-idle">Faces, desk habits &amp; posture appear while the camera runs.</p>
         }
+        else if (Sensing.Live.Demo)
+        {
+            <p class="term-empty" data-test="faces-idle">The demo has no camera, so there are no faces to read.</p>
+        }
+        else if (!Sensing.ReadFaces)
+        {
+            <p class="term-empty" data-test="faces-off">Face reading is off in the current observation mode.</p>
+        }
         else
         {
-            @if (Sensing.Live.Demo)
+            <div class="face-kpi-row" data-test="face-trends">
+                <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
+                <StatCell Label="Mood" Value="@Now(f => f.Mood, "0")" Hint="@(T.Mood.Mean is { } mm ? $"Session {mm:0}" : Waiting)" Test="face-mood-trend" />
+                <StatCell Label="Age" Value="@Now(f => f.AgeYears, "0")" Unit="yrs" Hint="@Span(T.SessionAge, T.AgeRange, "0")" Test="face-age-trend" />
+            </div>
+
+            @if (Sensing.Faces.Count == 0)
             {
-                <p class="term-empty" data-test="faces-idle">The demo has no camera, so there are no faces to read.</p>
-            }
-            else if (!Sensing.ReadFaces)
-            {
-                <p class="term-empty" data-test="faces-off">Face reading is off in the current observation mode.</p>
+                <p class="term-empty" data-test="faces-list-empty">No face in view.</p>
             }
             else
             {
-                <div class="face-kpi-row" data-test="face-trends">
-                    <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
-                    <StatCell Label="Mood" Value="@Now(f => f.Mood, "0")" Hint="@(T.Mood.Mean is { } mm ? $"Session {mm:0}" : Waiting)" Test="face-mood-trend" />
-                    <StatCell Label="Age" Value="@Now(f => f.AgeYears, "0")" Unit="yrs" Hint="@Span(T.SessionAge, T.AgeRange, "0")" Test="face-age-trend" />
-                </div>
-
-                @if (Sensing.Faces.Count == 0)
-                {
-                    <p class="term-empty" data-test="faces-list-empty">No face in view.</p>
-                }
-                else
-                {
-                    <ul class="live-who face-rows" aria-label="Faces in view" data-test="faces-list">
-                        @foreach (var face in Sensing.Faces)
-                        {
-                            var slot = face.Slot;
-                            var expanded = _expandedSlot == slot;
-                            var profile = Sensing.PersonProfileFor(slot);
-                            var returning = Sensing.IsReturningPerson(slot);
-                            <li @key="slot" class="face-row" @onmouseenter="() => HighlightAsync(slot)" @onmouseleave="() => HighlightAsync(null)">
-                                <div class="face-row-head">
-                                    <b>@(profile?.DisplayName ?? face.Label ?? "Reading…")</b>
-                                    @if (returning && profile is not null)
-                                    {
-                                        <span class="face-returning-badge" title="Recognised from previous sessions">Returning · @profile.SessionsSeen</span>
-                                    }
-                                    @if (face.AgeYears is { } ageYears)
-                                    {
-                                        <span>Age @ageYears.ToString("0", CultureInfo.InvariantCulture) yrs</span>
-                                    }
-                                    @if (face.QualityLabel is { } qual)
-                                    {
-                                        <span class="cue-pill cue-pill--neutral">@qual</span>
-                                    }
-                                    @if (face.Beauty is not null || face.PallettScore is not null || face.Features is not null
-                                         || face.PortraitPoseScore is not null || face.FramingScore is not null
-                                         || face.Expressions is not null || face.Appearance is not null
-                                         || face.GazeTarget is not null || face.Social is not null)
-                                    {
-                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain face-why-btn"
-                                                      Click="() => _expandedSlot = expanded ? null : slot"
-                                                      data-test="face-breakdown-toggle">
-                                            @(expanded ? "Hide" : "Details")
-                                        </RadzenButton>
-                                    }
-                                </div>
-                                <div class="face-metrics-strip" data-test="face-extra-metrics">
-                                    @if (face.Beauty is { } b) { <span>Beauty <b>@($"{b:0}")</b></span> }
-                                    @if (face.Emotion is { } emo) { <span>Mood <b>@emo</b></span> }
-                                    @if (face.SmileScore is { } sm) { <span>Smile <b>@($"{sm:0}")@(face.Expressions?.SmileType is "Genuine" or "Polite" ? $" {face.Expressions.SmileType}" : null)</b></span> }
-                                    @if (face.PortraitPoseLabel is { } ppl) { <span>Pose <b>@ppl</b></span> }
-                                    @if (face.FramingLabel is { } fml) { <span>Frame <b>@fml</b></span> }
-                                    @if (face.Expressions?.ExpressivenessLabel is { } exl) { <span>Vibe <b>@exl</b></span> }
-                                    @if (face.GazeTarget is { } gt) { <span>Gaze <b>@gt</b></span> }
-                                    @if (face.FocusStreakSec is >= 2) { <span>Streak <b>@($"{face.FocusStreakSec:0}s")</b></span> }
-                                    @if (face.BlinkRatePerMin is { } br) { <span>Blinks <b>@($"{br:0}/m")</b></span> }
-                                    @if (face.AttentionShare is { } att) { <span>Focus <b>@($"{att:P0}")</b></span> }
-                                    @if (face.HeartRateBpm is { } bpm) { <span>Pulse <b>@($"{bpm:0}")</b></span> }
-                                    @if (face.IsTalking) { <span><b>Talking</b></span> }
-                                    @if (face.Appearance?.EyewearLabel is { } ew && ew != "None") { <span><b>@ew</b></span> }
-                                </div>
-                                @if (expanded)
+                <ul class="live-who face-rows" aria-label="Faces in view" data-test="faces-list">
+                    @foreach (var face in Sensing.Faces)
+                    {
+                        var slot = face.Slot;
+                        var profile = Sensing.PersonProfileFor(slot);
+                        var returning = Sensing.IsReturningPerson(slot);
+                        <li @key="slot" class="face-row" @onmouseenter="() => HighlightAsync(slot)" @onmouseleave="() => HighlightAsync(null)">
+                            <div class="face-row-head">
+                                <b>@(profile?.DisplayName ?? face.Label ?? "Reading…")</b>
+                                @if (returning && profile is not null)
                                 {
-                                    <div class="face-drawer" data-test="face-breakdown">
-                                        @if (face.Beauty is not null || face.PallettScore is not null || face.Features is not null)
-                                        {
-                                            <div class="face-drawer-group" data-test="face-group-harmony">
-                                                <span class="face-drawer-title">HARMONY &amp; GEOMETRY</span>
-                                                <div class="face-drawer-grid">
-                                                    @if (face.Beauty is { } bg) { <span>Canon <b>@($"{bg:0}/100")</b></span> }
-                                                    @if (face.Symmetry is { } sym) { <span>Symmetry <b>@($"{sym:P0}")</b></span> }
-                                                    @if (face.Golden is { } gld) { <span>Golden &phi; <b>@($"{gld:P0}")</b></span> }
-                                                    @if (face.Thirds is { } thd) { <span>Thirds <b>@($"{thd:P0}")</b></span> }
-                                                    @if (face.Fifths is { } fif) { <span>Fifths <b>@($"{fif:P0}")</b></span> }
-                                                    @if (face.PallettScore is { } pal) { <span>New golden <b>@($"{pal:0}/100")</b></span> }
-                                                    @if (face.Features is { } feat)
-                                                    {
-                                                        <span>Canthal tilt <b>@($"{feat.CanthalTiltDeg:+0.0;-0.0;0.0}° · {feat.CanthalTiltLabel}")</b></span>
-                                                        <span>Eyes <b>@feat.EyeSpacingLabel / @feat.EyeShapeLabel</b></span>
-                                                        <span>Brows <b>@feat.BrowArchLabel</b></span>
-                                                        @if (face.FaceShape is { } fs) { <span>Shape <b>@fs</b></span> }
-                                                        <span>Jaw <b>@feat.JawLabel · @($"{feat.JawTaperRatio:0.00}")</b></span>
-                                                        <span>Chin/philtrum <b>@($"{feat.PhiltrumToChinRatio:0.00}")</b></span>
-                                                        <span>fWHR <b>@($"{feat.Fwhr:0.00}")</b></span>
-                                                        @if (feat.FacialDepthScore is { } fds) { <span>3D depth <b>@(feat.FacialDepthLabel is { } fdl ? $"{fdl} · " : null)@($"{fds:0}")</b></span> }
-                                                    }
-                                                </div>
-                                            </div>
-                                        }
-                                        @if (face.DuchenneScore is not null || face.PortraitPoseScore is not null || face.FramingScore is not null || face.Expressions is not null)
-                                        {
-                                            <div class="face-drawer-group" data-test="face-group-portrait">
-                                                <span class="face-drawer-title">EXPRESSION &amp; PORTRAIT</span>
-                                                <div class="face-drawer-grid">
-                                                    @if (face.Expressions is { } ex)
-                                                    {
-                                                        <span>Smile type <b>@ex.SmileType</b></span>
-                                                        @if (ex.DuchenneSmileShare is { } dss) { <span>Duchenne share <b>@($"{dss:P0}")</b></span> }
-                                                        @if (face.DuchenneScore is { } dsc) { <span>Duchenne <b>@($"{dsc:0}")</b></span> }
-                                                        @if (ex.ExpressivenessScore is { } esc) { <span>Expressive <b>@(ex.ExpressivenessLabel is { } el ? $"{el} · " : null)@($"{esc:0}")</b></span> }
-                                                        @if (ex.ActiveQuirk is { } aq) { <span>Quirk <b>@aq</b></span> }
-                                                        @if (ex.NodCount > 0 || ex.ShakeCount > 0) { <span>Head <b>@ex.NodCount nods · @ex.ShakeCount shakes</b></span> }
-                                                    }
-                                                    else if (face.DuchenneScore is { } dsc2)
-                                                    {
-                                                        <span>Duchenne <b>@($"{dsc2:0}")</b></span>
-                                                    }
-                                                    @if (face.PortraitPoseScore is { } pps) { <span>Portrait pose <b>@face.PortraitPoseLabel · @($"{pps:0}")</b></span> }
-                                                    @if (face.FramingScore is { } fms) { <span>Framing <b>@face.FramingLabel · @($"{fms:0}")</b></span> }
-                                                </div>
-                                            </div>
-                                        }
-                                        @if (face.Appearance is { } a)
-                                        {
-                                            <div class="face-drawer-group" data-test="face-group-style">
-                                                <span class="face-drawer-title">STYLE &amp; LIGHTING</span>
-                                                <div class="face-drawer-grid">
-                                                    @if (a.EyeColorLabel is { } ec) { <span>Eyes <b>@ec</b></span> }
-                                                    @if (a.HairColorLabel is not null || a.HairLengthLabel is not null)
-                                                    {
-                                                        <span>Hair <b>@string.Join(" · ", new[] { a.HairColorLabel, a.HairLengthLabel }.Where(x => !string.IsNullOrEmpty(x)))</b></span>
-                                                    }
-                                                    @if (a.LightingLabel is { } ll) { <span>Lighting <b>@ll</b></span> }
-                                                </div>
-                                            </div>
-                                        }
-                                        @if (face.GazeTarget is not null || face.Social is not null)
-                                        {
-                                            <div class="face-drawer-group" data-test="face-group-gaze-facs">
-                                                <span class="face-drawer-title">GAZE &amp; PRESENCE</span>
-                                                <div class="face-drawer-grid">
-                                                    @if (face.GazeTarget is { } gt2) { <span>Gaze <b>@gt2</b></span> }
-                                                    @if (face.GlanceAwayCount > 0) { <span>Glances away <b>@face.GlanceAwayCount</b></span> }
-                                                    @if (face.Social?.MutualGazeShare is { } mg) { <span>Mutual gaze <b>@($"{mg:P0}")</b></span> }
-                                                </div>
-                                            </div>
-                                        }
-                                        @if (Sensing.Bodies.InView.FirstOrDefault() is { } bk && (bk.NeckAngleDeg is not null || bk.TrunkAngleDeg is not null || bk.FidgetIndex is not null))
-                                        {
-                                            <div class="face-drawer-group" data-test="face-group-kinematics">
-                                                <span class="face-drawer-title">BODY KINEMATICS</span>
-                                                <div class="face-drawer-grid">
-                                                    @if (bk.NeckAngleDeg is { } na) { <span>Neck <b>@($"{na:0}°")</b></span> }
-                                                    @if (bk.TrunkAngleDeg is { } ta) { <span>Trunk <b>@($"{ta:0}°")</b></span> }
-                                                    @if (bk.TorsoYawDeg is { } ty) { <span>Torso yaw <b>@($"{ty:0}°")</b></span> }
-                                                    @if (bk.FidgetIndex is { } fi) { <span>Fidget <b>@($"{fi:0}")</b></span> }
-                                                    @if (Sensing.Bodies.InterpersonalDistanceMeters is { } dist) { <span>Spacing <b>@($"{dist:0.0} m")</b></span> }
-                                                </div>
-                                            </div>
-                                        }
-                                    </div>
+                                    <span class="face-returning-badge" title="Recognised from previous sessions">Returning · @profile.SessionsSeen</span>
                                 }
-                            </li>
-                        }
-                    </ul>
-                }
+                                @if (face.AgeYears is { } ageYears)
+                                {
+                                    <span>Age @ageYears.ToString("0", CultureInfo.InvariantCulture) yrs</span>
+                                }
+                            </div>
+                            <div class="face-metrics-strip" data-test="face-extra-metrics">
+                                @if (face.Beauty is { } b) { <span>Beauty <b>@($"{b:0}")</b></span> }
+                                @if (face.Emotion is { } emo) { <span>Mood <b>@emo</b></span> }
+                                @if (face.SmileScore is { } sm) { <span>Smile <b>@($"{sm:0}")</b></span> }
+                                @if (face.IsTalking) { <span><b>Talking</b></span> }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
 
-                @if (!Sensing.FacesRead && Sensing.Faces.Count > 0)
-                {
-                    <div class="model-progress" data-test="faces-loading" role="status">
-                        <span class="term-stat-hint">Loading face models (~190 MB first time)…</span>
-                        <RadzenSkeleton Variant="SkeletonVariant.Text" Animation="SkeletonAnimation.Wave" class="model-skeleton" />
-                    </div>
-                }
+            @if (!Sensing.FacesRead && Sensing.Faces.Count > 0)
+            {
+                <div class="model-progress" data-test="faces-loading" role="status">
+                    <span class="term-stat-hint">Loading face models (~190 MB first time)…</span>
+                    <RadzenSkeleton Variant="SkeletonVariant.Text" Animation="SkeletonAnimation.Wave" class="model-skeleton" />
+                </div>
             }
 
             <DeskHabitsRow />
@@ -242,34 +123,6 @@
                     <span class="meter-val">@rounded% · @grade</span>
                 </div>
             }
-
-            @if (Sensing.Bodies.InView.Count > 0)
-            {
-                <div class="sub-card" data-test="body-language-card">
-                    <p class="panel-subhead" data-test="body-language-now">BODY LANGUAGE</p>
-                    <ul class="live-who body-cue-list" aria-label="Body language of each body in view" data-test="body-language">
-                        @foreach (var body in Sensing.Bodies.InView)
-                        {
-                            <li @key="body.Slot">
-                                <b>Body @body.Slot</b>
-                                <span class="cue-pills">
-                                    @if (body.Cues == BodyCues.None)
-                                    {
-                                        <span class="cue-pill cue-pill--open">open</span>
-                                    }
-                                    else
-                                    {
-                                        @foreach (var cue in Cues(body.Cues))
-                                        {
-                                            <span class="cue-pill @CueTone(cue)">@Words(cue)</span>
-                                        }
-                                    }
-                                </span>
-                            </li>
-                        }
-                    </ul>
-                </div>
-            }
         }
         <details class="term-stat-hint" data-test="faces-never-inferred">
             <summary>On-device estimates &amp; privacy limits</summary>
@@ -281,7 +134,6 @@
 @code {
     [Parameter] public PresenceStatsDto? Presence { get; set; }
 
-    private int? _expandedSlot;
     private DateTimeOffset _snoozedUntil;
     private DateTimeOffset _lastRender;
     private bool _wasRunning;
@@ -338,25 +190,4 @@
         var text = $"Session {m.ToString(format, ic)}";
         return range is { } r ? $"{text} · range {r.Low.ToString(format, ic)}–{r.High.ToString(format, ic)}" : text;
     }
-
-    private static IEnumerable<BodyCues> Cues(BodyCues cues) =>
-        Enum.GetValues<BodyCues>().Where(c => c != BodyCues.None && cues.HasFlag(c));
-
-    private static string CueTone(BodyCues cue) => cue switch
-    {
-        BodyCues.ArmsCrossed or BodyCues.HandToFace => "cue-pill--closed",
-        BodyCues.LeaningIn or BodyCues.HandsOnHips => "cue-pill--engaged",
-        _ => "cue-pill--neutral",
-    };
-
-    private static string Words(BodyCues cue) => cue switch
-    {
-        BodyCues.ArmsCrossed => "arms crossed",
-        BodyCues.HandsOnHips => "hands on hips",
-        BodyCues.HandToFace => "hand to face",
-        BodyCues.HandsBehindHead => "hands behind head",
-        BodyCues.LeaningIn => "leaning in",
-        BodyCues.LeaningBack => "leaning back",
-        _ => cue.ToString(),
-    };
 }

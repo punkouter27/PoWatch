@@ -52,7 +52,7 @@ public sealed partial class SensingSession
         session.Bodies.OnLandmarks(slots, values, seconds);
         if (session.Bodies.LatestShoulderY is { } shoulderY && session.ReadFaces)
         {
-            session._faces.OnShoulderRise(seconds, shoulderY, session.LockedPulseSlot);
+            session._faces.OnShoulderRise(seconds, shoulderY, null);
         }
         session.Notify();
     }

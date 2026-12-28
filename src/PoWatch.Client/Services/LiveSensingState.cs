@@ -315,12 +315,12 @@ public sealed class LiveSensingState
             _classesSeen[entered.Label] = _classesSeen.GetValueOrDefault(entered.Label) + 1;
             if (!CentroidTracker.IsPresence(entered.Label)) continue;
             Visits++;
-            Narrate(new TimelineEntry(nowUtc, "enter", entered.Label, RegularFor(entered.TrackId)?.DisplayName, TrackId: entered.TrackId));
+            Narrate(new TimelineEntry(nowUtc, "enter", entered.Label, PersonNameForTrack(entered.TrackId), TrackId: entered.TrackId));
         }
 
-        // Called before the tracker forgets them, so a recognised regular leaves by name.
+        // Called before the tracker forgets them, so a recognised person leaves by name.
         foreach (var exited in frame.Exited.Where(t => CentroidTracker.IsPresence(t.Label)))
-            Narrate(new TimelineEntry(nowUtc, "exit", exited.Label, RegularFor(exited.TrackId)?.DisplayName, TrackId: exited.TrackId));
+            Narrate(new TimelineEntry(nowUtc, "exit", exited.Label, PersonNameForTrack(exited.TrackId), TrackId: exited.TrackId));
     }
 
     /// <summary>Recognition lands a moment after a track comes in: its lines so far take the name.</summary>
@@ -332,83 +332,18 @@ public sealed class LiveSensingState
         }
     }
 
-    private readonly Dictionary<string, RegularDto> _regularByTrack = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, RegularDto> _regularsSeen = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, DateTimeOffset> _regularLastSeen = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, double> _regularSessionSeconds = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _regularColors = new(StringComparer.Ordinal);
-    private DateTimeOffset? _lastDetectionUtc;
+    private readonly Dictionary<string, string> _personNameByTrack = new(StringComparer.Ordinal);
 
-    public RegularDto? RegularFor(string trackId) => _regularByTrack.GetValueOrDefault(trackId);
+    public string? PersonNameForTrack(string trackId) => _personNameByTrack.GetValueOrDefault(trackId);
 
-    /// <summary>The regulars recognised this session, one per person, in the order they were first recognised.</summary>
-    public IReadOnlyList<RegularDto> Regulars => _regularsSeen.Values.ToList();
-
-    /// <summary>When a regular was last seen in this session.</summary>
-    public DateTimeOffset? RegularLastSeen(string regularId) => _regularLastSeen.TryGetValue(regularId, out var at) ? at : null;
-
-    /// <summary>How many seconds a regular has been in view during this session.</summary>
-    public double RegularSessionSeconds(string regularId) => _regularSessionSeconds.GetValueOrDefault(regularId);
-
-    /// <summary>Anonymous dominant appearance colour swatch for a regular, derived from their histogram.</summary>
-    public string? RegularColor(string regularId) => _regularColors.GetValueOrDefault(regularId);
-
-    /// <summary>The name of a regular seen this session, by id; null when they have not been.</summary>
-    public string? RegularNamed(string regularId) => _regularsSeen.TryGetValue(regularId, out var r) ? r.DisplayName : null;
-
-    /// <summary>Names a regular took from the face recognised on them (<see cref="NameRegular"/>), by regular id.</summary>
-    private readonly Dictionary<string, string> _nameByRegular = new(StringComparer.Ordinal);
-
-    /// <summary>
-    /// Gives a regular the name of the person whose face was recognised on them (the name People shows), so
-    /// Camera, Who's here, Known people and the narration all call one person the same thing.
-    /// </summary>
-    public void NameRegular(string regularId, string name)
+    public void NameTrack(string trackId, string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || _nameByRegular.GetValueOrDefault(regularId) == name) return;
-        _nameByRegular[regularId] = name;
-        if (_regularsSeen.TryGetValue(regularId, out var seen)) _regularsSeen[regularId] = Renamed(seen, name);
-        foreach (var (trackId, regular) in _regularByTrack.Where(kv => kv.Value.Id == regularId).ToList())
-        {
-            _regularByTrack[trackId] = Renamed(regular, name);
-            NameLines(trackId, name);
-        }
+        if (string.IsNullOrWhiteSpace(name) || _personNameByTrack.GetValueOrDefault(trackId) == name) return;
+        _personNameByTrack[trackId] = name;
+        NameLines(trackId, name);
     }
 
-    private static RegularDto Renamed(RegularDto r, string name) => new()
-    {
-        Id = r.Id,
-        Class = r.Class,
-        DisplayName = name,
-        FirstSeenUtc = r.FirstSeenUtc,
-        LastSeenUtc = r.LastSeenUtc,
-        Visits = r.Visits,
-        DwellSeconds = r.DwellSeconds,
-    };
-
-    public void AssignRegular(string trackId, RegularDto regular, IReadOnlyList<float>? signature = null)
-    {
-        if (_nameByRegular.TryGetValue(regular.Id, out var name)) regular = Renamed(regular, name);
-        _regularByTrack[trackId] = regular;
-        _regularsSeen[regular.Id] = regular;
-        _regularLastSeen[regular.Id] = DateTimeOffset.UtcNow;
-        if (ColorNamer.HexFromSignature(signature) is { } hex) _regularColors[regular.Id] = hex;
-        NameLines(trackId, regular.DisplayName);
-    }
-
-    public void UpdateRegularPresence(DateTimeOffset nowUtc)
-    {
-        var dt = _lastDetectionUtc is { } last ? Math.Clamp((nowUtc - last).TotalSeconds, 0, 5) : 0;
-        _lastDetectionUtc = nowUtc;
-        var activeRegularIds = Tracks.Select(t => RegularFor(t.TrackId)?.Id).OfType<string>().Distinct(StringComparer.Ordinal);
-        foreach (var id in activeRegularIds)
-        {
-            _regularLastSeen[id] = nowUtc;
-            if (dt > 0) _regularSessionSeconds[id] = _regularSessionSeconds.GetValueOrDefault(id) + dt;
-        }
-    }
-
-    public void ForgetTrack(string trackId) => _regularByTrack.Remove(trackId);
+    public void ForgetTrack(string trackId) => _personNameByTrack.Remove(trackId);
 
     /// <summary>What has appeared in or gone from the scene since it settled, newest first (things, not people or pets).</summary>
     public IReadOnlyList<ObjectChange> ObjectChanges => _objectChanges;

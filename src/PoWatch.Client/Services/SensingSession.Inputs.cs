@@ -11,7 +11,7 @@ namespace PoWatch.Client.Services;
 
 /// <summary>
 /// What the browser reports (pixels, detector boxes, captions, sound and speech) and what the session does with it:
-/// tracks, highlights and snapshots, watch-rule alerts, and the demo scene.
+/// tracks, highlights and snapshots, and the demo scene.
 /// </summary>
 public sealed partial class SensingSession
 {
@@ -122,7 +122,7 @@ public sealed partial class SensingSession
             }
         }
         Live.RecordSceneGraph(Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
-            id => Live.RegularFor(id)?.DisplayName));
+            id => Live.PersonNameForTrack(id)));
         Notify();
     }
 
@@ -218,17 +218,16 @@ public sealed partial class SensingSession
         var frame = _tracker.Update(atUtc, detections);
         _lastTrackerFrame = frame;
         _inFrame = [.. frame.Active.Select(t => t.Label)];
-        _batcher.AddDetections(atUtc, frame, trackId => Live.RegularFor(trackId)?.Id);
+        _batcher.AddDetections(atUtc, frame, _ => null);
         var now = time.GetUtcNow();
         Live.RecordDetections(frame, now);
-        Live.UpdateRegularPresence(now);
         foreach (var exited in frame.Exited)
         {
             Live.ForgetTrack(exited.TrackId);
             _depthByTrack.Remove(exited.TrackId);
             _apparelByTrack.Remove(exited.TrackId);
         }
-        var interactionEvents = Interactions.Observe(atUtc, frame, Bodies.InView, Faces, id => Live.RegularFor(id)?.DisplayName);
+        var interactionEvents = Interactions.Observe(atUtc, frame, Bodies.InView, Faces, id => Live.PersonNameForTrack(id));
         Live.ActiveInteractions = Interactions.Active;
         foreach (var evt in interactionEvents)
         {
@@ -236,11 +235,10 @@ public sealed partial class SensingSession
             _batcher.AddCaption(atUtc, evt);
         }
         Live.RecordSceneGraph(Graph.Update(frame, _depthByTrack, _apparelByTrack, Live.LightingTone, Live.ColorTempKelvin,
-            id => Live.RegularFor(id)?.DisplayName));
+            id => Live.PersonNameForTrack(id)));
         foreach (var entered in frame.Entered) Announce(entered);
         Consider(_highlights.OnDetections(frame), atUtc);
         NudgeIfSittingLong(atUtc, frame);
-        RecogniseStableTracks(frame);
         Notify();
     }
 
@@ -253,33 +251,13 @@ public sealed partial class SensingSession
         Notify();
     }
 
-    /// <summary>
-    /// A soft blip from the side of the frame a person or animal entered on, plus
-    /// an alert for any watch rule the arrival matches, people, animals or things.
-    /// </summary>
+    /// <summary>A soft blip from the side of the frame a person or animal entered on.</summary>
     private void Announce(TrackEntered track)
     {
-        var presence = CentroidTracker.IsPresence(track.Label);
-        if (presence)
-        {
-            var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
-            var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
-            Cue("enter", pan, depth: 0, energy: energy);
-        }
-
-        var now = time.GetLocalNow();
-        foreach (var rule in Rules.Where(r => r.Matches(track.Label, now)))
-        {
-            // "Anything" means a person or an animal, not every cup the detector notices.
-            if (!presence && rule.Class == WatchRule.Any) continue;
-            if (_lastAlert.TryGetValue(rule, out var last) && now - last < AlertCooldown) continue;
-            _lastAlert[rule] = now;
-            var text = $"{char.ToUpperInvariant(track.Label[0])}{track.Label[1..]} seen at {now:HH:mm}";
-            Cue("alert");
-            _ = js.TryInvokeVoidAsync("powatchCues.notify", text);
-            // The hub relays it to every open tab of this user, this one included (the tray lists it).
-            _ = api.RaiseAlertAsync(text);
-        }
+        if (!CentroidTracker.IsPresence(track.Label)) return;
+        var pan = track.Edge switch { "Left" => -0.8, "Right" => 0.8, _ => 0 };
+        var energy = Math.Clamp(Live.Motion * 4, 0.2, 1.0);
+        Cue("enter", pan, depth: 0, energy: energy);
     }
 
     /// <summary>Says once, and again after each further stretch, that someone has sat for <see cref="SitNudgeMinutes"/> minutes without a break.</summary>
@@ -293,7 +271,6 @@ public sealed partial class SensingSession
         var text = $"Sitting for {(int)Math.Round(sat.TotalMinutes)} minutes without a break: time to stand up";
         Cue("alert");
         _ = js.TryInvokeVoidAsync("powatchCues.notify", text);
-        _ = api.RaiseAlertAsync(text);
     }
 
     private void Cue(string name, double pan = 0, double depth = 0, double? energy = null) =>
@@ -349,27 +326,6 @@ public sealed partial class SensingSession
     {
         _batcher.AddEvent(new SceneEventDto { AtUtc = atUtc, Kind = "Notable", Text = highlight.Reason, Score = highlight.Score, ImagePath = imagePath });
         Live.RecordMoment(atUtc, highlight.Reason, previewUrl);
-        Notify();
-    }
-
-    /// <summary>Asks the server who each settled person or pet is, once per track.</summary>
-    private void RecogniseStableTracks(TrackerFrame frame)
-    {
-        foreach (var track in frame.Active)
-        {
-            if (!CentroidTracker.IsPresence(track.Label) || track.Signature.Count == 0 || track.Age < RecogniseAfter) continue;
-            if (Live.RegularFor(track.TrackId) is not null || !_observing.Add(track.TrackId)) continue;
-            _ = RecogniseAsync(track);
-        }
-    }
-
-    private async Task RecogniseAsync(TrackState track)
-    {
-        // Unanswered (offline or refused): this track stays unrecognised; it is asked again when it next enters.
-        var result = await api.ObserveRegularAsync(new ObserveRegularRequestDto { Class = track.Label, Signature = [.. track.Signature] });
-        if (result is null || !IsRunning) return;
-        // Regulars stay anonymous ("Person 3"): nobody is asked to name them.
-        Live.AssignRegular(track.TrackId, result.Regular, track.Signature);
         Notify();
     }
 

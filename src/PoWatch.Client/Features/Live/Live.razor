@@ -6,22 +6,21 @@
 @inject IJSRuntime JS
 @inject StatsFeed Feed
 @inject LiveHeaderState LiveHeader
-@inject LiveSize Size
 @inject NotificationService Notify
 @using PoWatch.Shared.Services
 
 <PageTitle>Live · PoWatch</PageTitle>
 <h1 class="visually-hidden">Live</h1>
 
-<div class="dash @Size.CssClass" data-inference-ms="@L.DetectorLatencyMs.ToString(CultureInfo.InvariantCulture)">
-    @if (_sessionMissing || (_error ?? LiveHeader.StartError) is not null)
+<div class="dash" data-inference-ms="@L.DetectorLatencyMs.ToString(CultureInfo.InvariantCulture)">
+    @if (_sessionMissing || (_error ?? LiveHeader.StartError ?? (Sensing.IsRunning ? Sensing.Live.LastError : null)) is not null)
     {
         <div class="live-notices">
             @if (_sessionMissing)
             {
                 <span class="live-error" role="status" data-test="session-missing">That session was not found, so this is your latest one.</span>
             }
-            @if ((_error ?? LiveHeader.StartError) is { } err)
+            @if ((_error ?? LiveHeader.StartError ?? (Sensing.IsRunning ? Sensing.Live.LastError : null)) is { } err)
             {
                 <p class="live-error" role="alert" data-test="live-error">@err</p>
             }
@@ -30,8 +29,8 @@
 
     <AwayCard />
 
-    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null) @(_opticalFocus ? "dash-grid--optical-pulse" : null)" @ref="_grid" data-test="live-grid">
-        @foreach (var (id, index) in PanelOrder.Select((id, i) => (id, i + 1)))
+    <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null)" @ref="_grid" data-test="live-grid">
+        @foreach (var (id, index) in LivePanels.DefaultOrder.Select((id, i) => (id, i + 1)))
         {
             <div @key="id" class="live-slot @(id == LivePanels.Camera && _cameraExpanded ? "live-slot--expanded" : null)" data-slot="@index" data-panel="@id" data-test="live-slot-@id">
                 @Panel(id)
@@ -41,22 +40,14 @@
 </div>
 
 @code {
-    private IEnumerable<string> PanelOrder => _opticalFocus
-        ? [LivePanels.Camera, "pulse"]
-        : LivePanels.DefaultOrder;
-
     private RenderFragment Panel(string id) => __builder =>
     {
         switch (id)
         {
             case LivePanels.Camera:
                 <LiveCamera @ref="_camera" Expanded="@_cameraExpanded" OnToggleExpand="ToggleCameraExpandAsync"
-                            OpticalFocus="@_opticalFocus" OnToggleOpticalFocus="ToggleOpticalFocusAsync"
                             Starting="@_starting" OnStartCamera="() => StartAsync(demo: false)"
-                            SelectedRegularId="@_selectedRegularId" @bind-PrivacyBlur="_privacyBlur" />
-                break;
-            case "pulse":
-                <LiveOpticalPulse />
+                            @bind-PrivacyBlur="_privacyBlur" />
                 break;
             case "narration":
                 <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
@@ -73,7 +64,7 @@
                 <LiveFaces Presence="@_presence" />
                 break;
             case "inframe":
-                <InFrame Objects="@_objects" Presence="@_presence" SelectedRegularId="@_selectedRegularId" OnSelectRegular="SelectRegular" />
+                <InFrame Objects="@_objects" Presence="@_presence" />
                 break;
             case "space":
                 <LiveSpace Space="@_space" />

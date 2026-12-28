@@ -116,7 +116,7 @@ internal static class PoWatchPage
         Assertions.Expect(page.GetByTestId($"nav-{section.ToLowerInvariant()}"))
             .ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"\bactive\b"), new() { Timeout = timeoutMs });
 
-    /// <summary>Opens Settings on its Recording tab.</summary>
+    /// <summary>Opens the single-page Settings view.</summary>
     public static async Task OpenSettingsAsync(this IPage page)
     {
         await page.EvaluateAsync("Blazor.navigateTo('settings')");
@@ -125,13 +125,6 @@ internal static class PoWatchPage
 
     /// <summary>Starts the synthetic demo scene via query route (?start=demo).</summary>
     public static Task StartDemoAsync(this IPage page) => page.EvaluateAsync("Blazor.navigateTo('?start=demo')");
-
-    /// <summary>Opens Settings at one of its tabs: recording, people, alerts, or advanced.</summary>
-    public static async Task OpenSettingsAsync(this IPage page, string section)
-    {
-        await page.OpenSettingsAsync();
-        await page.GetByTestId($"settings-tab-{section}").ClickAsync();
-    }
 
     /// <summary>
     /// Picks an option of a RadzenDropDown by its key: opens the dropdown, then clicks the option tagged

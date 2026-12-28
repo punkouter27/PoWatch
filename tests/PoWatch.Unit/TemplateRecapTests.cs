@@ -35,8 +35,7 @@ public sealed class TemplateRecapTests
             new ObjectStatsDto
             {
                 Classes = [new() { Name = "person" }, new() { Name = "cup" }, new() { Name = "cat" }, new() { Name = "laptop" }, new() { Name = "chair" }, new() { Name = "dog" }],
-                Rarest = "dog",
-                Regulars = [new() { Id = "r1", DisplayName = "Bob", Class = "person", Visits = 6, DwellSeconds = 2400 }]
+                Rarest = "dog"
             },
             new EnvironmentStatsDto
             {
@@ -145,7 +144,7 @@ public sealed class TemplateRecapTests
     }
 
     [Fact]
-    public void Recap_filters_noise_resolves_real_names_and_builds_a_short_spoken_briefing()
+    public void Recap_filters_noise_and_builds_a_short_spoken_briefing()
     {
         var session = Guid.NewGuid();
         var facts = new RecapFacts(
@@ -158,8 +157,7 @@ public sealed class TemplateRecapTests
             new ObjectStatsDto
             {
                 Classes = [new() { Name = "person", TicksPresent = 20 }, new() { Name = "sink", TicksPresent = 1 }],
-                Rarest = "sink",
-                Regulars = [new() { Id = "r1", DisplayName = "Person 50", Class = "person", Visits = 4, DwellSeconds = 900 }]
+                Rarest = "sink"
             },
             new EnvironmentStatsDto
             {
@@ -170,21 +168,18 @@ public sealed class TemplateRecapTests
             [],
             Events:
             [
-                new() { SessionId = session, AtUtc = T0, Kind = SceneEventKind.TrackEnter, TrackId = "T1", Class = "person", RegularId = "r1" },
+                new() { SessionId = session, AtUtc = T0, Kind = SceneEventKind.TrackEnter, TrackId = "T1", Class = "person" },
                 new() { SessionId = session, AtUtc = T0.AddSeconds(5), Kind = SceneEventKind.Speech, Text = "Mm." },
                 new() { SessionId = session, AtUtc = T0.AddSeconds(10), Kind = SceneEventKind.Sound, Text = "Stomach rumble" },
             ],
-            NamedPeople: ["Matt"],
-            Style: RecapStyles.Coach);
+            NamedPeople: ["Matt"]);
 
         var recap = TemplateRecap.Build(facts);
-        Assert.Contains("Matt", recap.Summary, StringComparison.Ordinal);
-        Assert.DoesNotContain("Person 50", recap.Summary, StringComparison.Ordinal);
+        Assert.Contains("Matt", recap.Headline, StringComparison.Ordinal);
         Assert.DoesNotContain("Mm.", recap.Summary, StringComparison.Ordinal);
         Assert.DoesNotContain("stomach", recap.Summary, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(recap.Highlights, h => h.Contains("Rarest sighting: sink", StringComparison.Ordinal));
         Assert.Contains(recap.Highlights, h => h.Contains("Key themes: robot.", StringComparison.Ordinal));
-        Assert.Equal(RecapStyles.Coach, recap.Style);
         Assert.StartsWith("Here is Tuesday 22 December 2026.", TemplateRecap.SpokenBriefing(recap), StringComparison.Ordinal);
     }
 }

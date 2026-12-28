@@ -58,7 +58,7 @@
             }
         </div>
         <div class="ai-model">
-            <label for="ai-chat-model" title="Writes recaps and stories. Auto picks local Ollama when it answers, else a cloud model; a failing model hands over to the next configured one. This browser writes on this device: the browser's own model when it has one, else a small model downloaded once (~0.5 GB).">WRITES</label>
+            <label for="ai-chat-model" title="Writes recaps and stories. Auto picks local Ollama when it answers, else a cloud model; a failing model hands over to the next configured one.">WRITES</label>
             <RadzenDropDown TValue="string" @key="_chatRevision" Data="@ChatKeys" Value="@ChatValue" Change="@(v => SelectChatAsync(v as string))"
                             Disabled="@(_models is null || _saving)" Placeholder="@(_loadFailed ? "Unavailable" : "Loading models...")"
                             Name="ai-chat-model" data-test="ai-chat-model" data-value="@ChatValue"
@@ -66,8 +66,8 @@
                 <Template Context="id">@PickOption.Render((object)id, ChatLabel)</Template>
                 <ValueTemplate Context="id">@PickOption.Text((object)id, ChatLabel)</ValueTemplate>
             </RadzenDropDown>
-            <span id="ai-chat-status" class="ai-model-status @(_writer is { Phase: "failed" } && BrowserChosen ? "ai-model-status--warn" : null)" role="status" title="@(BrowserChosen ? _writer?.Error : null)" data-test="ai-chat-status">
-                @(_saving ? "SAVING..." : BrowserChosen ? WriterStatus : _models?.SelectedId switch { "Template" => "TEMPLATE", "Ollama" => "SERVER · OLLAMA", "Auto" => "SERVER · AUTO", null => "SERVER", _ => "SERVER · CLOUD" })
+            <span id="ai-chat-status" class="ai-model-status" role="status" data-test="ai-chat-status">
+                @(_saving ? "SAVING..." : _models?.SelectedId switch { "Template" => "TEMPLATE", "Ollama" => "SERVER · OLLAMA", "Auto" => "SERVER · AUTO", null => "SERVER", _ => "SERVER · CLOUD" })
             </span>
         </div>
     </div>
@@ -193,7 +193,6 @@
         Sensing.Changed += OnChanged;
         await LoadModelsAsync();
         _poll = PollAsync(_stop.Token);
-        _writerPoll = PollWriterAsync(_stop.Token);
     }
 
     private async Task LoadModelsAsync()
@@ -206,62 +205,12 @@
 
     private static readonly string[] HearingKeys = ["on", "off"];
 
-    /// <summary>
-    /// "This browser" is a WRITES choice of this browser only (local-ai.js): the server writes its
-    /// template, and the browser's model rewords it on this device. Choosing it sets the server to Template.
-    /// </summary>
-    private const string BrowserKey = "Browser";
-    private const string TemplateKey = "Template";
-    private LocalWriterPayload? _writer;
-    private Task _writerPoll = Task.CompletedTask;
+    private string? ChatValue => _models?.SelectedId;
 
-    private bool BrowserChosen => _writer is { Enabled: true } && _models?.SelectedId == TemplateKey;
+    private string[] ChatKeys => _models is null ? [] : [.. _models.Models.Select(m => m.Id)];
 
-    private string? ChatValue => BrowserChosen ? BrowserKey : _models?.SelectedId;
-
-    private string[] ChatKeys => _models is null ? []
-        : [.. _models.Models.Select(m => m.Id), .. _models.Models.Any(m => m.Id == TemplateKey) ? [BrowserKey] : Array.Empty<string>()];
-
-    private string ChatLabel(string id) => id == BrowserKey ? "This browser - on-device AI"
-        : _models?.Models.FirstOrDefault(m => m.Id == id) is { } model ? $"{model.Provider} - {model.Model}" : id;
-
-    /// <summary>Which browser model writes, and how far it has loaded.</summary>
-    private string WriterStatus => _writer switch
-    {
-        null => "THIS BROWSER",
-        { Phase: "downloading", Total: > 0 } w => $"{WriterName} · LOADING {(int)Math.Floor(100 * Math.Min(w.Loaded, w.Total) / w.Total)}%",
-        { Phase: "downloading" or "warming" } => $"{WriterName} · LOADING...",
-        { Phase: "ready", Engine: "model" } w => $"{WriterName} · READY · {(w.Device == "webgpu" ? "WEBGPU" : "CPU")}",
-        { Phase: "ready" } => $"{WriterName} · READY",
-        { Phase: "failed" } => $"{WriterName} · FAILED",
-        { Phase: "lost" } => $"{WriterName} · GPU RESET",
-        // Not loaded yet, or let go a while after its last answer: it loads on the next recap.
-        _ => $"{WriterName} · LOADS WHEN NEEDED",
-    };
-
-    private string WriterName => _writer?.Engine == "builtin" ? "BROWSER'S OWN MODEL" : "QWEN2.5 0.5B";
-
-    private async Task RefreshWriterAsync()
-    {
-        if (await JS.TryInvokeAsync<LocalWriterPayload>("powatchLocalAi.status") is { } writer && writer != _writer)
-        {
-            _writer = writer;
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    /// <summary>Follows the browser model's download while "This browser" is chosen; cheap, and idle otherwise.</summary>
-    private async Task PollWriterAsync(CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        try
-        {
-            await RefreshWriterAsync();
-            while (await timer.WaitForNextTickAsync(ct))
-                if (BrowserChosen) await RefreshWriterAsync();
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-    }
+    private string ChatLabel(string id) =>
+        _models?.Models.FirstOrDefault(m => m.Id == id) is { } model ? $"{model.Provider} - {model.Model}" : id;
 
     private async Task SelectHearingAsync(string? value)
     {
@@ -271,16 +220,12 @@
     private async Task SelectChatAsync(string? id)
     {
         if (_saving || id is null) return;
-        var browser = id == BrowserKey;
-        // First, while the click still counts: the browser's built-in model only downloads from one.
-        if (browser || id == TemplateKey) await JS.TryInvokeVoidAsync("powatchLocalAi.setEnabled", browser);
         _saving = true;
-        var saved = await Api.SelectAiModelAsync(browser ? TemplateKey : id, _stop.Token);
+        var saved = await Api.SelectAiModelAsync(id, _stop.Token);
         if (saved is not null) _models = saved;
         if (saved is null) _chatRevision++;
         _error = saved is null ? "Could not switch server AI. Your previous model is still selected." : null;
         _saving = false;
-        await RefreshWriterAsync();
     }
 
     private readonly SemaphoreSlim _wake = new(0, 1);
@@ -336,7 +281,6 @@
         Sensing.Changed -= OnChanged;
         await _stop.CancelAsync();
         await _poll;
-        await _writerPoll;
         _wake.Dispose();
         _stop.Dispose();
     }

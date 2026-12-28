@@ -27,10 +27,8 @@ public sealed class InMemoryStorageState
     public ConcurrentDictionary<(string UserId, Guid BatchKey), DateTimeOffset> Ledger { get; } = new();
     public ConcurrentDictionary<(string UserId, RollupGrain Grain, DateTimeOffset BucketStartUtc), Rollup> Rollups { get; } = new();
     public ConcurrentDictionary<string, byte[]> Blobs { get; } = new(StringComparer.Ordinal);
-    public ConcurrentDictionary<(string UserId, string RegularId), Regular> Regulars { get; } = new();
     public ConcurrentDictionary<(string UserId, string PersonId), PersonProfile> PersonProfiles { get; } = new();
     public ConcurrentDictionary<(string UserId, string PersonId, DateOnly Day), PersonDay> PersonDays { get; } = new();
-    public ConcurrentDictionary<string, UserProfile> Profiles { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<(string UserId, Guid SessionId, int Index), StoryChapter> Chapters { get; } = new();
     public ConcurrentDictionary<(string UserId, Guid SessionId), SessionStory> Stories { get; } = new();
     public Lock RollupLock { get; } = new();
@@ -220,6 +218,9 @@ public sealed class InMemorySnapshotStore(InMemoryStorageState state, IInMemoryB
     public Task<Uri?> CreateReadUrlAsync(string userId, string path, CancellationToken cancellationToken) =>
         Task.FromResult(IsOwnedBy(userId, path) ? new Uri(BaseUri, path) : null);
 
+    public Task<byte[]?> ReadAsync(string userId, string path, CancellationToken cancellationToken) =>
+        Task.FromResult(IsOwnedBy(userId, path) && state.Blobs.TryGetValue(path, out var bytes) ? bytes : null);
+
     public Task<int> PruneBeforeAsync(string userId, DateOnly firstKeptDay, CancellationToken cancellationToken)
     {
         var prefix = Prefix(userId);
@@ -232,27 +233,6 @@ public sealed class InMemorySnapshotStore(InMemoryStorageState state, IInMemoryB
             if (state.Blobs.TryRemove(key, out _)) removed++;
         }
         return Task.FromResult(removed);
-    }
-}
-
-public sealed class InMemoryRegularStore(InMemoryStorageState state) : IRegularStore
-{
-    public Task<IReadOnlyList<Regular>> ListAsync(string userId, CancellationToken cancellationToken)
-    {
-        IReadOnlyList<Regular> list = [.. state.Regulars
-            .Where(kv => string.Equals(kv.Key.UserId, userId, StringComparison.Ordinal))
-            .Select(kv => kv.Value)];
-        return Task.FromResult(list);
-    }
-
-    public Task<Regular?> GetAsync(string userId, string regularId, CancellationToken cancellationToken) =>
-        Task.FromResult(state.Regulars.TryGetValue((userId, regularId), out var regular) ? regular : null);
-
-    public Task UpsertAsync(Regular regular, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(regular);
-        state.Regulars[(regular.UserId, regular.Id)] = regular;
-        return Task.CompletedTask;
     }
 }
 
@@ -316,29 +296,6 @@ public sealed class InMemoryPersonDayStore(InMemoryStorageState state) : IPerson
             state.PersonDays.TryRemove(key, out _);
         }
         return Task.CompletedTask;
-    }
-}
-
-public sealed class InMemoryProfileStore(InMemoryStorageState state) : IProfileStore
-{
-    public Task<UserProfile?> GetAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(state.Profiles.TryGetValue(userId, out var profile) ? profile : null);
-
-    public Task UpsertAsync(UserProfile profile, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        state.Profiles[profile.UserId] = profile;
-        return Task.CompletedTask;
-    }
-
-    public async IAsyncEnumerable<UserProfile> ListAsync([EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        foreach (var profile in state.Profiles.Values.ToList())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            yield return profile;
-        }
-        await Task.CompletedTask;
     }
 }
 
@@ -422,13 +379,10 @@ public sealed class InMemoryUserDataStore(InMemoryStorageState state) : IUserDat
             state.Ledger.TryRemove(key, out _);
         foreach (var key in state.Rollups.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.Rollups.TryRemove(key, out _);
-        foreach (var key in state.Regulars.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
-            state.Regulars.TryRemove(key, out _);
         foreach (var key in state.PersonProfiles.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.PersonProfiles.TryRemove(key, out _);
         foreach (var key in state.PersonDays.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.PersonDays.TryRemove(key, out _);
-        state.Profiles.TryRemove(userId, out _);
         foreach (var key in state.Chapters.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())
             state.Chapters.TryRemove(key, out _);
         foreach (var key in state.Stories.Keys.Where(k => string.Equals(k.UserId, userId, StringComparison.Ordinal)).ToList())

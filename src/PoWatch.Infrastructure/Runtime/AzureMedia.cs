@@ -19,7 +19,7 @@ public sealed class AzureMedia(
 {
     private readonly AzureOpenAiOptions _options = configuration.GetSection("AzureOpenAi").Get<AzureOpenAiOptions>() ?? new AzureOpenAiOptions();
 
-    public async Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken, string? style = null)
+    public async Task<byte[]?> SpeakAsync(string text, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_options.SpeechDeployment) || !Uri.TryCreate(_options.Endpoint, UriKind.Absolute, out _))
             return null;
@@ -28,8 +28,7 @@ public sealed class AzureMedia(
             var audio = RecapAi.OpenAiClient(new Uri(new Uri(_options.Endpoint), "openai/v1/"),
                     string.IsNullOrWhiteSpace(_options.ApiKey) ? null : new ApiKeyCredential(_options.ApiKey))
                 .GetAudioClient(_options.SpeechDeployment);
-            var voice = VoiceFor(style);
-            var spoken = await audio.GenerateSpeechAsync(text, voice,
+            var spoken = await audio.GenerateSpeechAsync(text, GeneratedSpeechVoice.Nova,
                 new SpeechGenerationOptions { ResponseFormat = GeneratedSpeechFormat.Mp3 }, cancellationToken);
             await RecordAsync(_options.SpeechDeployment, cancellationToken);
             return spoken.Value.ToArray();
@@ -40,16 +39,6 @@ public sealed class AzureMedia(
             return null;
         }
     }
-
-    private static GeneratedSpeechVoice VoiceFor(string? style) => PoWatch.Shared.Services.RecapStyles.Normalize(style) switch
-    {
-        PoWatch.Shared.Services.RecapStyles.Nature => GeneratedSpeechVoice.Onyx,
-        PoWatch.Shared.Services.RecapStyles.Coach => GeneratedSpeechVoice.Shimmer,
-        PoWatch.Shared.Services.RecapStyles.Concise => GeneratedSpeechVoice.Alloy,
-        PoWatch.Shared.Services.RecapStyles.Noir => GeneratedSpeechVoice.Echo,
-        PoWatch.Shared.Services.RecapStyles.Sports => GeneratedSpeechVoice.Fable,
-        _ => GeneratedSpeechVoice.Nova,
-    };
 
     private async Task RecordAsync(string model, CancellationToken cancellationToken)
     {

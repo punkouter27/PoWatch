@@ -224,42 +224,16 @@ internal static class NarrationWords
     }
 
     /// <summary>
-    /// Builds a unified ID → display name dictionary from clothing-based <see cref="Regular"/> records
-    /// and face-matched <see cref="PersonProfile"/> records, collapsing anonymous "Person N" regulars
-    /// to a named profile when unambiguous.
+    /// Builds a display-name lookup from face-matched <see cref="PersonProfile"/> records.
     /// </summary>
-    internal static Dictionary<string, string> MergePersonNames(
-        IEnumerable<Regular> regulars,
-        IEnumerable<PersonProfile>? profiles = null)
+    internal static Dictionary<string, string> MergePersonNames(IEnumerable<PersonProfile>? profiles)
     {
-        var names = regulars.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.DisplayName, StringComparer.Ordinal);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
         if (profiles is null) return names;
 
-        var namedProfiles = profiles
-            .Where(p => !string.IsNullOrWhiteSpace(p.CustomName))
-            .ToList();
-        foreach (var profile in namedProfiles)
+        foreach (var profile in profiles.Where(p => !string.IsNullOrWhiteSpace(p.CustomName)))
             names[profile.Id] = profile.CustomName!.Trim();
 
-        if (namedProfiles.Count == 1)
-        {
-            var realName = namedProfiles[0].CustomName!.Trim();
-            foreach (var key in names.Keys.ToList())
-            {
-                if (IsAnonymousPerson(names[key]))
-                    names[key] = realName;
-            }
-        }
-
         return names;
-    }
-
-    private static bool IsAnonymousPerson(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return false;
-        var span = name.AsSpan().Trim();
-        if (!span.StartsWith("Person ", StringComparison.OrdinalIgnoreCase)) return false;
-        var rest = span[7..].TrimStart('#');
-        return rest.Length > 0 && rest.ToArray().All(char.IsDigit);
     }
 }

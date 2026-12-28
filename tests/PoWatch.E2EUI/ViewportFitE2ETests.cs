@@ -39,8 +39,6 @@ public sealed class ViewportFitE2ETests
         {
             // Live opens on sign-in; its panels need a beat longer to settle than the other pages.
             ("Live", page => page.WaitForTimeoutAsync(1000)),
-            ("Live Large", async page => { await page.GetByTestId("live-size-toggle").ClickAsync(); await page.WaitForTimeoutAsync(400); }),
-            ("Live Pulse HUD", async page => { await page.GetByTestId("cam-optical-focus").ClickAsync(); await page.WaitForTimeoutAsync(400); }),
             ("Journal", async page => { await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/journal"); await Assertions.Expect(page.GetByTestId("history-toolbar")).ToBeVisibleAsync(new() { Timeout = 30_000 }); await page.WaitForTimeoutAsync(400); }),
             ("People", async page => { await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/people"); await Assertions.Expect(page.GetByTestId("people-page")).ToBeVisibleAsync(new() { Timeout = 30_000 }); await page.WaitForTimeoutAsync(400); }),
             ("Settings", async page => { await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/settings"); await Assertions.Expect(page.GetByTestId("settings-page")).ToBeVisibleAsync(new() { Timeout = 30_000 }); }),
@@ -108,7 +106,7 @@ public sealed class ViewportFitE2ETests
         await page.SetViewportSizeAsync(1440, 900);
 
         // Chromium's fake camera (see PlaywrightFixture); turn captions off in Settings so no vision model downloads.
-        await page.OpenSettingsAsync("recording");
+        await page.OpenSettingsAsync();
         await page.GetByTestId("ai-caption-model").PickAsync("off");
         await page.GetByTestId("nav-live").ClickAsync();
         await page.GetByTestId("start-camera").ClickAsync();

@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoWatch Cleanup &amp; 3D Hologram Showcase</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #dbe3ee;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-soft: rgba(37, 99, 235, 0.1);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.12);
+      --cyan: #0284c7;
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+      --c1: #2563eb;
+      --c2: #7c3aed;
+      --c3: #059669;
+      --c4: #d97706;
+      --c5: #0284c7;
+    }
+    html[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-alt: #1a2640;
+      --border: #263554;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #60a5fa;
+      --primary-soft: rgba(96, 165, 250, 0.16);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.16);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.16);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.16);
+      --cyan: #38bdf8;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      --c1: #60a5fa;
+      --c2: #a78bfa;
+      --c3: #34d399;
+      --c4: #fbbf24;
+      --c5: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 15px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 28px 24px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+      color: var(--primary); background: var(--primary-soft);
+      padding: 5px 12px; border-radius: 999px;
+    }
+    h1 { margin: 12px 0 8px; font-size: clamp(26px, 4vw, 36px); line-height: 1.15; letter-spacing: -0.02em; }
+    .lead { margin: 0; max-width: 720px; color: var(--muted); font-size: 16px; }
+    .theme-btn {
+      background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .theme-btn:hover { border-color: var(--primary); }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin-top: 22px;
+    }
+    .stat-card {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px 16px;
+    }
+    .stat-val { font-size: 28px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; font-weight: 600; }
+    .nav-strip {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0;
+      padding-top: 16px; border-top: 1px solid var(--border);
+    }
+    .nav-pill {
+      text-decoration: none; color: var(--text); font-size: 13px; font-weight: 600;
+      padding: 6px 12px; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border);
+    }
+    .nav-pill:hover { border-color: var(--primary); color: var(--primary); }
+
+    section.card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 24px; margin-top: 24px; box-shadow: var(--shadow);
+    }
+    section.card h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.01em; }
+    .sec-sub { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+
+    /* App Map */
+    .map-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 860px) { .map-grid { grid-template-columns: 1fr; } }
+    .map-svg { width: 100%; height: auto; display: block; }
+    .map-node { cursor: pointer; transition: transform 0.15s ease; }
+    .map-node rect { fill: var(--surface-alt); stroke: var(--border); stroke-width: 2; transition: stroke 0.15s ease, fill 0.15s ease; }
+    .map-node.active rect, .map-node:hover rect { stroke: var(--primary); fill: var(--primary-soft); }
+    .detail-box {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px;
+    }
+    .detail-box h3 { margin: 0 0 10px; font-size: 18px; }
+    .compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+    @media (max-width: 560px) { .compare-row { grid-template-columns: 1fr; } }
+    .cmp { border-radius: 12px; padding: 12px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+    .cmp b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+    .cmp.before b { color: var(--amber); }
+    .cmp.after b { color: var(--green); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--primary); color: #fff; border: none;
+      padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { opacity: 0.92; }
+
+    /* Tabs & Gallery */
+    .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 16px; }
+    .tab {
+      white-space: nowrap; background: var(--surface-alt); color: var(--text);
+      border: 1px solid var(--border); padding: 7px 14px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+    .media-card {
+      background: var(--surface-alt); border: 1px solid var(--border);
+      border-radius: 16px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .media-card.featured { grid-column: 1 / -1; display: grid; grid-template-columns: 1.25fr 1fr; }
+    @media (max-width: 860px) { .media-card.featured { grid-template-columns: 1fr; } }
+    .media-frame {
+      position: relative; background: #0f172a; cursor: zoom-in; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .media-frame img { width: 100%; height: auto; display: block; }
+    .media-badge {
+      position: absolute; top: 10px; left: 10px;
+      font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85); color: #f8fafc; backdrop-filter: blur(4px);
+    }
+    .media-badge.gif { background: rgba(5, 150, 105, 0.92); }
+    .media-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .media-body h3 { margin: 0; font-size: 17px; }
+    .media-body p { margin: 0; font-size: 14px; color: var(--muted); }
+    .ann-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ann-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    .ann-pill.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+    .ann-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 18px; height: 18px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 800;
+    }
+    .ann-detail {
+      font-size: 13px; background: var(--surface); border-left: 3px solid var(--primary);
+      padding: 8px 12px; border-radius: 8px; color: var(--text);
+    }
+
+    /* Diet Chart */
+    .diet-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: center; }
+    @media (max-width: 820px) { .diet-grid { grid-template-columns: 1fr; } }
+    .bar-row { cursor: pointer; }
+    .bar-row:hover rect.bar-fill { opacity: 0.85; }
+
+    /* Tracker */
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .search {
+      flex: 1 1 220px; max-width: 340px; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); font-size: 14px;
+    }
+    .tracker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 12px; }
+    .item-card {
+      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .item-card.kept { border-color: var(--green); background: var(--green-soft); }
+    .item-card.highlight { border-color: var(--purple); background: var(--purple-soft); }
+    .item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .item-num { font-size: 12px; font-weight: 800; color: var(--muted); }
+    .badge {
+      font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px;
+      background: var(--primary-soft); color: var(--primary);
+    }
+    .badge.done { background: var(--green-soft); color: var(--green); }
+    .badge.kept { background: var(--green); color: #fff; }
+    .badge.plus { background: var(--purple); color: #fff; }
+    .item-title { font-weight: 700; font-size: 14px; }
+    .item-desc { font-size: 13px; color: var(--muted); margin: 0; }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.88);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 999;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox-inner {
+      max-width: 1140px; width: 100%; background: var(--surface); border-radius: 16px;
+      overflow: hidden; border: 1px solid var(--border);
+    }
+    .lightbox-bar {
+      display: flex; align-items: center; justify-content: space-between; padding: 12px 16px;
+      border-bottom: 1px solid var(--border); font-weight: 700; font-size: 14px;
+    }
+    .lightbox-img { width: 100%; max-height: 78vh; object-fit: contain; background: #0f172a; display: block; }
+    .close-btn {
+      background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 12px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 28px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="hero-top">
+        <div>
+          <span class="eyebrow">PoWatch Update Guide · Plain English</span>
+          <h1>Simpler, Faster, and Your 3D Photos Are Even Better</h1>
+          <p class="lead">
+            We cleared out unused menus, old experiments, and extra files across PoWatch so the app feels calm and easy to use.
+            Everything you asked to keep — especially <strong>Full-Body Motion Capture</strong> and the <strong>rotatable 3D photo pop-out</strong> — stayed safe and private.
+          </p>
+        </div>
+        <button id="themeToggle" class="theme-btn" type="button">Switch Theme</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val" data-count="12262" style="color:var(--primary)">0</div>
+          <div class="stat-lbl">Extra lines trimmed away</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--green)"><span data-count="19">0</span> / 20</div>
+          <div class="stat-lbl">Cleanup items completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--purple)">2 Places</div>
+          <div class="stat-lbl">3D photo button (Day &amp; Session)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" style="color:var(--cyan)">Kept #14</div>
+          <div class="stat-lbl">Full-body motion capture intact</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" data-count="150" style="color:var(--amber)">0</div>
+          <div class="stat-lbl">Automated checks passing</div>
+        </div>
+      </div>
+
+      <nav class="nav-strip" aria-label="Jump to section">
+        <a class="nav-pill" href="#demos">Animated GIFs</a>
+        <a class="nav-pill" href="#app-map">How the App Fits Together</a>
+        <a class="nav-pill" href="#screenshots">Annotated Screenshots</a>
+        <a class="nav-pill" href="#diet">What Got Trimmed</a>
+        <a class="nav-pill" href="#tracker">All 20 Suggestions</a>
+      </nav>
+    </header>
+
+    <!-- Animated GIFs Section -->
+    <section id="demos" class="card">
+      <h2>Watch It Move (Real Animated GIFs)</h2>
+      <p class="sec-sub">Recorded directly from the live PoWatch app — click any GIF to open it full screen.</p>
+      <div class="gallery-grid">
+        <article class="media-card featured">
+          <div class="media-frame" onclick="openLightbox('media/session-3d-hologram.gif','3D Photo Pop-Out inside a Session')">
+            <img src="media/session-3d-hologram.gif" alt="Clicking 3D on a session photo and rotating the 3D hologram" />
+            <span class="media-badge gif">ANIMATED GIF · 5.3s</span>
+          </div>
+          <div class="media-body">
+            <h3>1. New: Rotate Any Session Photo in 3D</h3>
+            <p>
+              The little <strong>"3D"</strong> button used to live only on the Day page. Now every saved photo inside a
+              <strong>Session</strong> has it too. Click <strong>3D</strong>, wait a moment while your device builds a
+              depth map locally (nothing is uploaded), and drag to look around the desk, mug, lamp, and sunlit window.
+            </p>
+            <div class="ann-detail"><strong>Privacy bonus:</strong> The 3D depth effect runs completely inside your browser on your own device.</div>
+          </div>
+        </article>
+
+        <article class="media-card">
+          <div class="media-frame" onclick="openLightbox('media/settings-presets-and-mocap.gif','One-Page Settings and Full-Body Capture')">
+            <img src="media/settings-presets-and-mocap.gif" alt="Switching presets and toggling Full-body capture in one-page Settings" />
+            <span class="media-badge gif">ANIMATED GIF · 4.4s</span>
+          </div>
+          <div class="media-body">
+            <h3>2. One-Page Settings + Motion Capture</h3>
+            <p>Watch how quick it is now: switch camera presets, turn <strong>Full-body capture (#14)</strong> on or off, and adjust sound cues without bouncing between hidden tabs.</p>
+          </div>
+        </article>
+
+        <article class="media-card">
+          <div class="media-frame" onclick="openLightbox('media/live-demo-walkthrough.gif','Cleaner Live View Demo Walkthrough')">
+            <img src="media/live-demo-walkthrough.gif" alt="Running the Live demo, opening the simplified View menu, and stopping" />
+            <span class="media-badge gif">ANIMATED GIF · 4.0s</span>
+          </div>
+          <div class="media-body">
+            <h3>3. Calmer Live View Demo</h3>
+            <p>See live counters tick up, open the new 2-item <strong>View ▾</strong> menu (just Overlays and Blur), flip the movement map, and stop cleanly to see the simple summary card.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Interactive App Map -->
+    <section id="app-map" class="card">
+      <h2>How the Simplified App Fits Together</h2>
+      <p class="sec-sub">Click any of the four screens below to compare how it worked before versus right now.</p>
+      <div class="map-grid">
+        <svg class="map-svg" viewBox="0 0 640 310" role="img" aria-label="Interactive map of PoWatch's four main screens">
+          <rect x="10" y="10" width="620" height="44" rx="12" fill="var(--surface-alt)" stroke="var(--border)" />
+          <text x="32" y="37" fill="var(--text)" font-size="15" font-weight="700">PoWatch — 4 Clear Screens</text>
+          <text x="608" y="37" fill="var(--muted)" font-size="12" text-anchor="end">Click a screen to inspect</text>
+
+          <!-- Connector lines -->
+          <line x1="160" y1="128" x2="160" y2="178" stroke="var(--border)" stroke-width="2" stroke-dasharray="5 5" />
+          <line x1="305" y1="112" x2="335" y2="112" stroke="var(--border)" stroke-width="2" />
+          <line x1="305" y1="226" x2="335" y2="226" stroke="var(--border)" stroke-width="2" />
+          <line x1="480" y1="158" x2="480" y2="178" stroke="var(--border)" stroke-width="2" stroke-dasharray="5 5" />
+
+          <g class="map-node active" data-screen="live" onclick="selectScreen('live')">
+            <rect x="20" y="72" width="285" height="86" rx="14" />
+            <text x="40" y="102" fill="var(--text)" font-size="16" font-weight="700">Live View</text>
+            <text x="40" y="124" fill="var(--muted)" font-size="13">Camera, story feed, posture &amp; map</text>
+            <text x="40" y="144" fill="var(--primary)" font-size="12" font-weight="700">2-item View menu · No clutter</text>
+          </g>
+
+          <g class="map-node" data-screen="journal" onclick="selectScreen('journal')">
+            <rect x="335" y="72" width="285" height="86" rx="14" />
+            <text x="355" y="102" fill="var(--text)" font-size="16" font-weight="700">Journal (Day &amp; Session)</text>
+            <text x="355" y="124" fill="var(--muted)" font-size="13">Recaps, photos, replay &amp; 3D pop-out</text>
+            <text x="355" y="144" fill="var(--purple)" font-size="12" font-weight="700">3D button in BOTH views</text>
+          </g>
+
+          <g class="map-node" data-screen="people" onclick="selectScreen('people')">
+            <rect x="20" y="178" width="285" height="86" rx="14" />
+            <text x="40" y="208" fill="var(--text)" font-size="16" font-weight="700">People</text>
+            <text x="40" y="230" fill="var(--muted)" font-size="13">Named face cards &amp; history</text>
+            <text x="40" y="250" fill="var(--green)" font-size="12" font-weight="700">Duplicate Regulars list removed</text>
+          </g>
+
+          <g class="map-node" data-screen="settings" onclick="selectScreen('settings')">
+            <rect x="335" y="178" width="285" height="86" rx="14" />
+            <text x="355" y="208" fill="var(--text)" font-size="16" font-weight="700">One-Page Settings</text>
+            <text x="355" y="230" fill="var(--muted)" font-size="13">Presets, AI list, sound &amp; data</text>
+            <text x="355" y="250" fill="var(--green)" font-size="12" font-weight="700">Motion Capture (#14) kept</text>
+          </g>
+
+          <rect x="20" y="276" width="600" height="26" rx="8" fill="var(--green-soft)" />
+          <text x="320" y="294" fill="var(--green)" font-size="12" font-weight="700" text-anchor="middle">Everything extra behind the scenes (old mobile app, alerts, PDF maker, room diorama) was safely cleared.</text>
+        </svg>
+
+        <div class="detail-box" id="screenDetail"></div>
+      </div>
+    </section>
+
+    <!-- Annotated Screenshots Gallery -->
+    <section id="screenshots" class="card">
+      <h2>Annotated Screen Walkthrough</h2>
+      <p class="sec-sub">Filter by screen, click any numbered highlight chip to read what changed, or click the image to zoom in.</p>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-filter="all" onclick="filterGallery('all', this)">All Screens (5)</button>
+        <button class="tab" data-filter="session" onclick="filterGallery('session', this)">Session 3D</button>
+        <button class="tab" data-filter="settings" onclick="filterGallery('settings', this)">Settings</button>
+        <button class="tab" data-filter="live" onclick="filterGallery('live', this)">Live View</button>
+        <button class="tab" data-filter="people" onclick="filterGallery('people', this)">People</button>
+        <button class="tab" data-filter="day" onclick="filterGallery('day', this)">Journal Day</button>
+      </div>
+      <div class="gallery-grid" id="shotGrid"></div>
+    </section>
+
+    <!-- Code & Clutter Diet Chart -->
+    <section id="diet" class="card">
+      <h2>Where the 12,262 Lines Were Trimmed</h2>
+      <p class="sec-sub">Click any bar to see in plain English what was cleared out of that part of PoWatch.</p>
+      <div class="diet-grid">
+        <svg id="dietSvg" viewBox="0 0 600 265" style="width:100%;height:auto;display:block" role="img" aria-label="Horizontal bar chart of lines trimmed by area"></svg>
+        <div class="detail-box" id="dietDetail"></div>
+      </div>
+    </section>
+
+    <!-- All 20 Suggestions Tracker -->
+    <section id="tracker" class="card">
+      <h2>All 20 Suggestions — What Happened to Each One</h2>
+      <p class="sec-sub">19 cleanups completed, and #14 (Full-Body Motion Capture) was kept untouched just as you asked.</p>
+      <div class="controls">
+        <input id="trackerSearch" class="search" type="search" placeholder="Search items (e.g. 3D, mobile, settings, PDF)..." />
+        <div class="tabs" style="margin:0;padding:0">
+          <button class="tab active" data-cat="all" onclick="setCat('all', this)">All (20)</button>
+          <button class="tab" data-cat="screens" onclick="setCat('screens', this)">Easier Screens</button>
+          <button class="tab" data-cat="motion" onclick="setCat('motion', this)">3D &amp; Motion</button>
+          <button class="tab" data-cat="ai" onclick="setCat('ai', this)">AI &amp; Speed</button>
+          <button class="tab" data-cat="behind" onclick="setCat('behind', this)">Behind the Scenes</button>
+        </div>
+      </div>
+      <div class="tracker-grid" id="trackerGrid"></div>
+    </section>
+
+    <footer>
+      PoWatch cleanup &amp; 3D hologram documentation · Generated from the live running app (zero console errors, 150 automated checks passing).
+    </footer>
+  </div>
+
+  <div class="lightbox" id="lightbox" onclick="if(event.target===this) closeLightbox()">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <span id="lightboxTitle"></span>
+        <button class="close-btn" type="button" onclick="closeLightbox()">Close (Esc)</button>
+      </div>
+      <img id="lightboxImg" class="lightbox-img" src="" alt="" />
+    </div>
+  </div>
+
+  <script>
+    // Theme toggle matching system preference
+    const root = document.documentElement;
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    // Animated counters
+    document.querySelectorAll('[data-count]').forEach((el) => {
+      const target = Number(el.dataset.count);
+      const t0 = performance.now();
+      const dur = 850;
+      const tick = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = Math.round(target * eased).toLocaleString();
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    // App Map Data
+    const screens = {
+      live: {
+        title: 'Live View — Calm While Observing',
+        before: 'Extra view menu toggles, a heart-rate pulse card, a 5-group expandable faces drawer, and old Regulars rows crowded the screen.',
+        after: 'A simple 2-item View menu (Overlays & Blur), focused faces & posture card, clean "In frame" summary, and inline error note if anything needs attention.',
+        jump: 'live',
+      },
+      journal: {
+        title: 'Journal — Faster Days + Session 3D Photos',
+        before: 'Heavy 3D room diorama, Patterns panel, multi-day Period Story, and PDF download links slowed things down. The 3D photo button only lived on Day view.',
+        after: 'Opens straight into your recap, photos, and replay. The rotatable 3D photo pop-out now works on BOTH Day moments AND individual Session photos.',
+        jump: 'session',
+      },
+      people: {
+        title: 'People — One Clean List of Faces',
+        before: 'Two overlapping lists ("Known Regulars" and face profiles) plus an extra filter bar made it confusing where to rename someone.',
+        after: 'Opens straight to your recognized face cards (like Alex and Jordan). Rename, merge duplicates, or delete — all kept private per user.',
+        jump: 'people',
+      },
+      settings: {
+        title: 'Settings — Everything on One Page',
+        before: 'Options were split across multiple tabs (Alerts, Recording, Advanced), hiding the switches you actually use.',
+        after: 'Four clean cards on a single page: Observation mode, trimmed AI models, Preferences (with Full-body motion capture #14 kept), and Data & Reset.',
+        jump: 'settings',
+      },
+    };
+    function selectScreen(id) {
+      document.querySelectorAll('.map-node').forEach((n) => n.classList.toggle('active', n.dataset.screen === id));
+      const s = screens[id];
+      document.getElementById('screenDetail').innerHTML = `
+        <h3>${s.title}</h3>
+        <div class="compare-row">
+          <div class="cmp before"><b>Before</b>${s.before}</div>
+          <div class="cmp after"><b>Now</b>${s.after}</div>
+        </div>
+        <button class="btn" type="button" onclick="jumpToShot('${s.jump}')">See annotated screenshot →</button>
+      `;
+    }
+    function jumpToShot(cat) {
+      const tab = document.querySelector('#screenshots .tab[data-filter="' + cat + '"]');
+      if (tab) filterGallery(cat, tab);
+      document.getElementById('screenshots').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    selectScreen('live');
+
+    // Annotated Screenshots Data
+    const shots = [
+      {
+        id: 'session',
+        title: 'Session View — New 3D Photo Pop-Out',
+        src: 'media/session-3d-annotated.png',
+        summary: 'Every captured photo inside a saved session now has a "3D" button that pops it out into a rotatable depth scene right inside your browser.',
+        anns: [
+          { n: 1, color: '#0284c7', label: 'New "3D" button', text: 'Click right inside any saved session photo card to launch the 3D view.' },
+          { n: 2, color: '#10b981', label: 'Interactive 3D hologram', text: 'Drag to spin the room in 3D using depth calculated privately on your device.' },
+          { n: 3, color: '#f59e0b', label: 'Cleaner exports', text: 'Removed the bulky PDF generator; your simple JSON export stays ready.' },
+          { n: 4, color: '#8b5cf6', label: 'Stored session analysis', text: 'Your movement heat map, room colors, and caption counts remain untouched.' },
+        ],
+      },
+      {
+        id: 'settings',
+        title: 'Settings — One Simple Page',
+        src: 'media/settings-single-page-annotated.png',
+        summary: 'Alerts, Recording, and Advanced tabs were merged into four readable sections you can scan in two seconds.',
+        anns: [
+          { n: 1, color: '#0284c7', label: 'Observation presets', text: 'Switch between Full, Desk, Pet & Room, and Window in one tap.' },
+          { n: 2, color: '#8b5cf6', label: 'Trimmed AI list', text: 'Dropped older SmolVLM models and kept only the 3 best options.' },
+          { n: 3, color: '#10b981', label: 'Motion capture kept (#14)', text: 'Full-body capture (BVH / GLB) stays on your device for 7 days.' },
+          { n: 4, color: '#f59e0b', label: 'Simple data & reset', text: 'Export days as CSV, reset browser defaults, or wipe everything.' },
+        ],
+      },
+      {
+        id: 'live',
+        title: 'Live View — Calmer & Clearer',
+        src: 'media/live-clean-annotated.png',
+        summary: 'Hidden drawers, optical pulse readouts, and duplicate trays were removed so the live room view stays crisp.',
+        anns: [
+          { n: 1, color: '#0284c7', label: 'Focused navigation bar', text: 'Just Live, Journal, People, and Settings with zero extra trays.' },
+          { n: 2, color: '#10b981', label: '2-item View menu', text: 'Only the two useful camera switches remain: Overlays and Blur the picture.' },
+          { n: 3, color: '#8b5cf6', label: 'Core faces & posture', text: 'Removed the noisy 5-group expandable drawer while keeping posture basics.' },
+          { n: 4, color: '#f59e0b', label: 'Simple "In frame" panel', text: 'Clean live list of people, pets, and objects without old Regulars cards.' },
+        ],
+      },
+      {
+        id: 'people',
+        title: 'People — Just Your Named Faces',
+        src: 'media/people-clean-annotated.png',
+        summary: 'Removed the duplicate "Known Regulars" list and filter bar so managing recognized faces is straightforward.',
+        anns: [
+          { n: 1, color: '#0284c7', label: 'No Regulars filter bar', text: 'Opens straight into your identified people with no redundant filter.' },
+          { n: 2, color: '#10b981', label: 'Alex — face profile', text: 'Rename, merge duplicates, or open history right from the card.' },
+          { n: 3, color: '#8b5cf6', label: 'Jordan — private per user', text: 'Every user keeps their own separate list of saved faces.' },
+        ],
+      },
+      {
+        id: 'day',
+        title: 'Journal Day View — Faster to Scan',
+        src: 'media/journal-day-clean-annotated.png',
+        summary: 'Cleared the heavy room diorama, Patterns panel, and Period Story so your day recap and 3D moments load fast.',
+        anns: [
+          { n: 1, color: '#0284c7', label: 'Day moments list', text: 'Clear timeline of the day without extra room-diorama tabs.' },
+          { n: 2, color: '#10b981', label: 'Day "3D" button kept', text: 'Your original 3D hologram pop-out is still right here for every day snapshot.' },
+          { n: 3, color: '#f59e0b', label: 'Highlight timelapse', text: 'Play back or save the day as a quick video kept only in this browser.' },
+        ],
+      },
+    ];
+    const activeAnn = { session: 0, settings: 0, live: 0, people: 0, day: 0 };
+
+    function renderShots(filter = 'all') {
+      const list = filter === 'all' ? shots : shots.filter((s) => s.id === filter);
+      document.getElementById('shotGrid').innerHTML = list.map((s) => {
+        const idx = activeAnn[s.id] || 0;
+        const sel = s.anns[idx];
+        return `
+          <article class="media-card ${filter !== 'all' ? 'featured' : ''}">
+            <div class="media-frame" onclick="openLightbox('${s.src}','${s.title.replace(/'/g, "\\'")}')">
+              <img src="${s.src}" alt="${s.title}" loading="lazy" />
+              <span class="media-badge">ANNOTATED PNG · CLICK TO ZOOM</span>
+            </div>
+            <div class="media-body">
+              <h3>${s.title}</h3>
+              <p>${s.summary}</p>
+              <div class="ann-pills">
+                ${s.anns.map((a, i) => `
+                  <button class="ann-pill ${i === idx ? 'active' : ''}" type="button" onclick="pickAnn('${s.id}', ${i}, '${filter}')">
+                    <span class="ann-num" style="background:${a.color}">${a.n}</span>${a.label}
+                  </button>`).join('')}
+              </div>
+              <div class="ann-detail"><strong>#${sel.n} ${sel.label}:</strong> ${sel.text}</div>
+            </div>
+          </article>`;
+      }).join('');
+    }
+    function pickAnn(id, i, filter) { activeAnn[id] = i; renderShots(filter); }
+    function filterGallery(filter, btn) {
+      document.querySelectorAll('#screenshots .tab').forEach((t) => t.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderShots(filter);
+    }
+    renderShots('all');
+
+    // Code & Clutter Diet Chart (exact verified git diff --numstat counts)
+    const diet = [
+      { label: 'Unused Mobile App', files: 46, net: 4280, color: 'var(--c1)', desc: 'Removed the unfinished Android/iOS mobile folder, its helper script, and unused mobile packages so the repo focuses strictly on the web app.' },
+      { label: 'Extra Screens & Styles', files: 51, net: 2471, color: 'var(--c2)', desc: 'Merged Settings into one page, dropped duplicate Regulars/Tray/Alert screens, and deleted over 100 unused style rules.' },
+      { label: 'Old 3D Rooms & AI', files: 10, net: 2171, color: 'var(--c3)', desc: 'Removed the slow room diorama, optical heart-rate pulse card, and older SmolVLM caption models — while keeping your 3D photo hologram.' },
+      { label: 'Scripts, Checks & Tests', files: 28, net: 1767, color: 'var(--c4)', desc: 'Combined 3 separate check scripts into one, simplified the deploy workflow, and updated tests to match the cleaner app.' },
+      { label: 'Behind the Scenes', files: 47, net: 1573, color: 'var(--c5)', desc: 'Cleared old Alerts, Watch Rules, legacy Regulars, Profile, Period Story, and PDF generator code while keeping face profiles safe.' },
+    ];
+    let activeDiet = 0;
+    function renderDiet() {
+      const max = 4280;
+      const svg = document.getElementById('dietSvg');
+      svg.innerHTML = diet.map((d, i) => {
+        const y = 18 + i * 48;
+        const w = Math.max(24, (d.net / max) * 330);
+        const opacity = i === activeDiet ? 1 : 0.62;
+        return `
+          <g class="bar-row" onclick="activeDiet=${i};renderDiet();">
+            <text x="0" y="${y + 20}" fill="var(--text)" font-size="13" font-weight="${i === activeDiet ? '700' : '500'}">${d.label}</text>
+            <rect x="172" y="${y + 4}" width="330" height="24" rx="8" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="${i === activeDiet ? '1.5' : '1'}" />
+            <rect class="bar-fill" x="172" y="${y + 4}" width="${w}" height="24" rx="8" fill="${d.color}" opacity="${opacity}" />
+            <text x="512" y="${y + 21}" fill="var(--text)" font-size="13" font-weight="700">${d.net.toLocaleString()} lines</text>
+          </g>`;
+      }).join('');
+      const sel = diet[activeDiet];
+      document.getElementById('dietDetail').innerHTML = `
+        <h3 style="margin-top:0">${sel.label}</h3>
+        <div style="font-size:28px;font-weight:800;color:${sel.color}">${sel.net.toLocaleString()} net lines trimmed</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:10px;font-weight:600">${sel.files} files touched</div>
+        <p style="margin:0;font-size:14px">${sel.desc}</p>
+      `;
+    }
+    renderDiet();
+
+    // All 20 Suggestions Tracker
+    const items = [
+      { n: 1, cat: 'behind', status: 'done', title: 'Remove stray local sign-in keys', desc: 'Deleted 9 leftover local key files from the source folder; keys now live safely outside the project.' },
+      { n: 2, cat: 'ai', status: 'done', title: 'Drop unused on-device writing AI', desc: 'Cleared old local writer scripts that were no longer wired up.' },
+      { n: 3, cat: 'behind', status: 'done', title: 'Clean up old Profile & Retention code', desc: 'Kept only the automatic cleanup for stale AI answers.' },
+      { n: 4, cat: 'behind', status: 'done', title: 'Remove bulky PDF recap maker', desc: 'Dropped the heavy PDF library; simple JSON and CSV exports remain.' },
+      { n: 5, cat: 'behind', status: 'done', title: 'Remove unfinished Mobile app', desc: 'Deleted the unused Android/iOS project and extra helper script.' },
+      { n: 6, cat: 'behind', status: 'done', title: 'Remove unused model-eval script', desc: 'Cleared an old one-off caption benchmarking script.' },
+      { n: 7, cat: 'ai', status: 'done', title: 'Trim older caption AI models', desc: 'Kept only the 3 best options (Qwen3-VL, Gemma4, Florence-2).' },
+      { n: 8, cat: 'motion', status: 'done', title: 'Remove heavy 3D room diorama', desc: 'Deleted the separate room diorama and model file — your 3D photo pop-out stayed!' },
+      { n: 9, cat: 'screens', status: 'done', title: 'Remove optical pulse card', desc: 'Dropped the experimental heart-rate pulse overlay from Live.' },
+      { n: 10, cat: 'behind', status: 'done', title: 'Remove Alerts & Watch Rules', desc: 'Cleared alert rules code and endpoints that added clutter.' },
+      { n: 11, cat: 'behind', status: 'done', title: 'Drop unused software packages', desc: 'Removed 4 unused library references (MAUI, ONNX, Debug log, QuestPDF).' },
+      { n: 12, cat: 'behind', status: 'done', title: 'Simplify deploy pipeline', desc: 'Focused automatic deploy on building and publishing the web app faster.' },
+      { n: 13, cat: 'behind', status: 'done', title: 'Merge check scripts into one', desc: 'Combined 3 separate check scripts into a single easy ci-checks script.' },
+      { n: 14, cat: 'motion', status: 'kept', title: 'Full-Body Motion Capture', desc: 'KEPT untouched per your request — private on-device BVH/GLB export still works and passes all 10 tests.' },
+      { n: 15, cat: 'screens', status: 'done', title: 'Flatten Settings to one page', desc: 'Merged tabs into 4 clear cards right where you expect them.' },
+      { n: 16, cat: 'screens', status: 'done', title: 'Trim Live View extras', desc: 'Simplified View menu to Overlays & Blur; removed noisy faces drawer and extra tray.' },
+      { n: 17, cat: 'screens', status: 'done', title: 'Remove duplicate Regulars list', desc: 'Unified People around your named face profiles (Alex, Jordan, etc.).' },
+      { n: 18, cat: 'screens', status: 'done', title: 'Trim Journal Period Story & Patterns', desc: 'Streamlined Day view so recaps and moments load cleanly.' },
+      { n: 19, cat: 'screens', status: 'done', title: 'Clean leftover CSS & helper files', desc: 'Removed 100+ unused styles and unlinked orphan components.' },
+      { n: 20, cat: 'motion', status: 'highlight', title: 'Expand 3D Hologram to Sessions', desc: 'Added the "3D" rotation button to every saved Session photo — keeping Day view 3D too.' },
+    ];
+    let trackerCat = 'all';
+    function renderTracker() {
+      const q = document.getElementById('trackerSearch').value.trim().toLowerCase();
+      const filtered = items.filter((it) => (trackerCat === 'all' || it.cat === trackerCat) &&
+        (!q || it.title.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q) || String(it.n) === q));
+      document.getElementById('trackerGrid').innerHTML = filtered.map((it) => {
+        const cls = it.status === 'kept' ? 'kept' : it.status === 'highlight' ? 'highlight' : '';
+        const bCls = it.status === 'kept' ? 'kept' : it.status === 'highlight' ? 'plus' : 'done';
+        const bText = it.status === 'kept' ? 'Kept by Choice' : it.status === 'highlight' ? 'Done + 3D Added' : 'Done';
+        return `
+          <div class="item-card ${cls}">
+            <div class="item-head">
+              <span class="item-num">#${it.n}</span>
+              <span class="badge ${bCls}">${bText}</span>
+            </div>
+            <div class="item-title">${it.title}</div>
+            <p class="item-desc">${it.desc}</p>
+          </div>`;
+      }).join('') || '<p style="color:var(--muted)">No matching items.</p>';
+    }
+    function setCat(cat, btn) {
+      trackerCat = cat;
+      document.querySelectorAll('#tracker .tab').forEach((t) => t.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderTracker();
+    }
+    document.getElementById('trackerSearch').addEventListener('input', renderTracker);
+    renderTracker();
+
+    // Lightbox
+    function openLightbox(src, title) {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightboxTitle').textContent = title;
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+  </script>
+</body>
+</html>

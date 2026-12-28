@@ -271,20 +271,14 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
 
   // Frames arrive as a transferred ImageBitmap: no JPEG encode on the page, no base64 copy, no decode here.
   let image;
-  let prevImage = null;
   try {
     ({ image } = bitmapToRawImage(_transformers.RawImage, bitmap));
-    if (prevFrame && _spec.kind === 'smolvlm') {
-      ({ image: prevImage } = bitmapToRawImage(_transformers.RawImage, prevFrame));
-    }
   } finally {
     bitmap.close?.();
     prevFrame?.close?.();
   }
-  const activeTask = _spec.kind === 'florence'
-    ? (includeExtras || _inferenceCount % 3 === 2 ? FLORENCE_TASKS.detailed : FLORENCE_TASKS.caption)
-    : null;
-  const taskOrExtra = _spec.kind === 'florence' ? activeTask : (prevImage ? [prevImage] : null);
+  const activeTask = includeExtras || _inferenceCount % 3 === 2 ? FLORENCE_TASKS.detailed : FLORENCE_TASKS.caption;
+  const taskOrExtra = activeTask;
   // Rebuild tensors after every backend switch: reusing WebGPU inputs on wasm is how generate()
   // started throwing a bare ONNX code with no .message.
   let inputs = await prepareInputs(_processor, _spec, image, prompt, taskOrExtra);
@@ -346,7 +340,7 @@ async function runInference(bitmap, prompt, maxNewTokens = 32, modelKey = null, 
   // Loaded but never produced a caption on any backend: say so rather than "starting" forever.
   if (!_warm && generateError) _status.report({ phase: 'failed', model: _spec.id, device: _device, dtype: _dtype, error: generateError });
 
-  const detailLevel = activeTask === FLORENCE_TASKS.detailed ? 'detailed' : (prevImage ? 'temporal' : 'standard');
+  const detailLevel = activeTask === FLORENCE_TASKS.detailed ? 'detailed' : 'standard';
   return finish(output, prompt, inferStart, generateError
     ? `Inference error: ${generateError}`
     : (_runtimeFallbackStage > 0 ? `Model returned an empty response (retried on ${_device}/${_dtype})` : null),

@@ -1,7 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using PoWatch.Application.Features.Alerts;
-using PoWatch.Application.Features.Data;
 using PoWatch.Application.Features.Ingest;
 using PoWatch.Application.Features.Recaps;
 using PoWatch.Application.Features.Regulars;
@@ -15,19 +13,14 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddPoWatchApplication(this IServiceCollection services)
     {
-        // Sessions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<SessionService>();
         services.AddScoped<IngestService>();
         services.AddScoped<StatsQueryService>();
-        services.AddScoped<RegularsService>();
         services.AddScoped<PersonProfileService>();
         services.AddScoped<PersonHistoryService>();
         services.AddScoped<RecapService>();
         services.AddScoped<StoryService>();
-        services.AddScoped<PeriodStoryService>();
-        services.AddScoped<AssistService>();
-        services.AddScoped<RetentionService>();
 
         return services;
     }

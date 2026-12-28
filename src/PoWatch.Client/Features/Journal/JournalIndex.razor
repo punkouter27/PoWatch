@@ -1,8 +1,5 @@
-@* The Journal's index: the year (click a day), the week's and month's
-   stories, then every day that has sessions, newest first, with its sessions inside it. What the reader
-   shows is lit. A session that saw nothing for under ten seconds (a Start and a quick Stop) is noise here. *@
+@* The Journal's index: every observed day with its sessions inside it, newest first. *@
 @inject PoWatchApiClient Api
-@inject NavigationManager Navigation
 
 <div class="journal-index" id="journal-browse" tabindex="-1">
     <TerminalPanel Title="Days" Class="journal-days" Test="journal-days" Flush="true">
@@ -28,8 +25,6 @@
                             @{ var longest = Math.Max(1, sessions.Max(x => x.DurationSeconds)); }
                             <RadzenDataList Data="@sessions" TItem="SessionDto" AllowPaging="false" ShowPagingSummary="false" class="journal-session-cards">
                                 <Template Context="s">
-                                    @* One line a session, with a bar for its length against the day's longest: the tag
-                                       (#0710) says nothing at a glance, so it moved to the tooltip. *@
                                     <a class="journal-session @(SessionId == s.Id ? "journal-on" : null)" href="@StoryLinks.Session(s.Id)" aria-current="@(SessionId == s.Id ? "page" : null)"
                                        title="@($"Session {SessionDto.Tag(s.Id)}: open story, replay and timeline")" data-test="story-open">
                                         <span class="num">@Time(s.StartedUtc)–@(s.EndedUtc is { } end ? Time(end) : "now")</span>
@@ -48,69 +43,21 @@
             }
         </ChildContent>
     </TerminalPanel>
-
-    <details class="journal-explore" data-test="journal-explore" @ontoggle="OnExploreToggle">
-        <summary>Explore patterns · year overview</summary>
-        @if (_exploreOpened)
-        {
-            <TerminalPanel Title="The year" Test="history-calendar">
-                <Aside>@(Patterns?.Calendar.Count ?? 0) DAYS</Aside>
-                <ChildContent>
-                    <HeatGrid Values="@_calendarCells" Columns="53" Rows="7" Label="Daily occupancy over the last year"
-                              Selected="@CellFor(Day)" OnCellClick="@(i => Open(DayFor(i)))"
-                              CellTitle="@((i, v) => CellLabel(i, v))" />
-                </ChildContent>
-            </TerminalPanel>
-            <PatternsPanel Query="@PatternsQuery" InitialPatterns="@Patterns" />
-        }
-    </details>
 </div>
 
 @code {
-    /// <summary>Today against the usual day, for the pattern panels under the index.</summary>
-    private static readonly StatsQuery PatternsQuery = StatsQuery.For("today");
-
     private const double MinSeconds = 10;
     private const int Page = 20;
-
-    /// <summary>The server lists at most this many of the latest sessions.</summary>
     private const int MaxTake = 100;
 
-
-    [Parameter] public PatternStatsDto? Patterns { get; set; }
-
-    /// <summary>The day in the reader, if a day is.</summary>
     [Parameter] public DateOnly? Day { get; set; }
-
-    /// <summary>The session in the reader, if a session is.</summary>
     [Parameter] public Guid? SessionId { get; set; }
 
-    /// <summary>week or month, when a period's story is in the reader.</summary>
-    [Parameter] public string? View { get; set; }
-
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
-
-    /// <summary>The Sunday the 53-week calendar starts on; cell index = weekday × 53 + week.</summary>
-    private static DateOnly CalendarStart => Today.AddDays(-(52 * 7) - (int)Today.DayOfWeek);
-
     private int _take = Page;
-    private bool _exploreOpened;
     private IReadOnlyList<SessionDto>? _sessions;
     private List<(DateOnly Day, List<SessionDto> Sessions)> _days = [];
-    private PatternStatsDto? _calendarFor;
-    private List<double> _calendarCells = [];
 
     protected override Task OnInitializedAsync() => LoadSessionsAsync();
-
-    protected override void OnParametersSet()
-    {
-        // Rebuilt only when a new answer arrives, not on every render of the page.
-        if (!ReferenceEquals(Patterns, _calendarFor))
-        {
-            _calendarFor = Patterns;
-            BuildCalendar();
-        }
-    }
 
     private async Task LoadSessionsAsync()
     {
@@ -128,39 +75,5 @@
         await LoadSessionsAsync();
     }
 
-    private void OnExploreToggle() => _exploreOpened = true;
-
-    private void Open(DateOnly? day)
-    {
-        if (day is { } d) Navigation.NavigateTo(StoryLinks.Day(d));
-    }
-
     private static string Time(DateTimeOffset at) => DisplayText.LocalTime(at);
-
-    private static DateOnly? DayFor(int index)
-    {
-        var day = CalendarStart.AddDays(((index % 53) * 7) + (index / 53));
-        return day > Today ? null : day;
-    }
-
-    private static int CellFor(DateOnly? day)
-    {
-        if (day is not { } d) return -1;
-        var offset = d.DayNumber - CalendarStart.DayNumber;
-        return offset < 0 || offset >= 53 * 7 ? -1 : ((int)d.DayOfWeek * 53) + (offset / 7);
-    }
-
-    private string CellLabel(int index, double value) => DayFor(index) is { } d
-        ? $"{d:ddd dd MMM} · {(value > 0 ? value.ToString("P0", CultureInfo.CurrentCulture) : "no data")}"
-        : string.Empty;
-
-    private void BuildCalendar()
-    {
-        var cells = new double[53 * 7];
-        foreach (var day in Patterns?.Calendar ?? [])
-        {
-            if (CellFor(day.Date) is var index and >= 0) cells[index] = Math.Max(day.Occupancy, 0.0001);
-        }
-        _calendarCells = [.. cells];
-    }
 }

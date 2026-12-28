@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Sas;
@@ -42,6 +43,20 @@ public sealed class AzureSnapshotStore(AzureStorageClients clients, IOptions<Azu
 
     public async Task<Uri?> CreateReadUrlAsync(string userId, string path, CancellationToken cancellationToken) =>
         IsOwnedBy(userId, path) ? await SignAsync(_container.GetBlobClient(path), BlobSasPermissions.Read, ReadWindow, cancellationToken) : null;
+
+    public async Task<byte[]?> ReadAsync(string userId, string path, CancellationToken cancellationToken)
+    {
+        if (!IsOwnedBy(userId, path)) return null;
+        try
+        {
+            var content = await _container.GetBlobClient(path).DownloadContentAsync(cancellationToken);
+            return content.Value.Content.ToArray();
+        }
+        catch (RequestFailedException ex) when (ex.Status == 404)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// A SAS link to one blob. With an account key (a connection string) the client signs it itself.

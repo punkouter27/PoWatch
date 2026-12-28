@@ -23,7 +23,6 @@ public sealed class StoryService(
     RecapService recaps,
     IStoryStore store,
     ISensingLog sensingLog,
-    IRegularStore regulars,
     IPersonProfileStore people,
     IUserMediaStore media,
     IEnumerable<IChatClient> chatClients,
@@ -36,15 +35,10 @@ public sealed class StoryService(
     private const int MaxImageBytes = 512 * 1024;
 
     /// <summary>The session's story so far, after writing any chapter (and, once it has ended, the story) that is due. Null when the session is not the user's.</summary>
-    /// <param name="retell">Write the story again even though one is stored: after the telling changed, or to try a different style/length.</param>
     public async Task<SessionStoryDto?> UpdateAsync(
         string userId,
         Guid sessionId,
-        CancellationToken cancellationToken,
-        bool retell = false,
-        string style = RecapStyles.Story,
-        string length = RecapLengths.Standard,
-        string? roomLabel = null)
+        CancellationToken cancellationToken)
     {
         if (await sessions.GetAsync(userId, sessionId, cancellationToken) is not { } session) return null;
 
@@ -62,9 +56,9 @@ public sealed class StoryService(
 
         var ordered = chapters.Values.OrderBy(c => c.Index).ToList();
         var story = await store.GetStoryAsync(userId, sessionId, cancellationToken);
-        if (!session.IsRunning && (story is null || retell))
+        if (!session.IsRunning && story is null)
         {
-            story = await CompileAsync(userId, session, ordered, style, length, roomLabel, cancellationToken);
+            story = await CompileAsync(userId, session, ordered, cancellationToken);
             await store.UpsertStoryAsync(userId, story, cancellationToken);
         }
 
@@ -78,12 +72,10 @@ public sealed class StoryService(
         };
     }
 
-    /// <summary>Spoken audio briefing for a session story, cached per text+style+length in user media storage.</summary>
+    /// <summary>Spoken audio briefing for a session story, cached per text in user media storage.</summary>
     public async Task<BriefingDto?> BriefingAsync(
         string userId,
         Guid sessionId,
-        string style,
-        string length,
         ISpeechSynthesizer speech,
         CancellationToken cancellationToken)
     {
@@ -91,12 +83,12 @@ public sealed class StoryService(
         var recap = await recaps.ForSessionAsync(userId, sessionId, cancellationToken);
         if (recap is null) return null;
         var story = await store.GetStoryAsync(userId, sessionId, cancellationToken);
-        var text = TemplateRecap.SpokenBriefing(recap, story?.Text, length);
+        var text = TemplateRecap.SpokenBriefing(recap, story?.Text);
         var day = LocalDay.Of(session.StartedUtc, session.TimeZone);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{RecapStyles.Normalize(style)}|{RecapLengths.Normalize(length)}|{text}")))[..16];
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
         var name = string.Create(CultureInfo.InvariantCulture, $"{day:yyyyMMdd}/session-{sessionId:N}-{hash}.mp3");
         var audio = await media.GetAsync(userId, name, cancellationToken);
-        if (audio is null && (audio = await speech.SpeakAsync(text, cancellationToken, style)) is not null)
+        if (audio is null && (audio = await speech.SpeakAsync(text, cancellationToken)) is not null)
             await media.SaveAsync(userId, name, audio, cancellationToken);
         return new BriefingDto(text, audio is null ? null : $"data:audio/mpeg;base64,{Convert.ToBase64String(audio)}");
     }
@@ -107,9 +99,7 @@ public sealed class StoryService(
         if (await sessions.GetAsync(userId, sessionId, cancellationToken) is not { } session) return null;
         var zone = session.TimeZone;
         var end = session.EndedUtc ?? time.GetUtcNow();
-        var names = NarrationWords.MergePersonNames(
-            await regulars.ListAsync(userId, cancellationToken),
-            await people.ListAsync(userId, cancellationToken));
+        var names = NarrationWords.MergePersonNames(await people.ListAsync(userId, cancellationToken));
         var lines = new List<HeardLineDto>();
         for (var day = LocalDay.Of(session.StartedUtc, zone); day <= LocalDay.Of(end, zone); day = day.AddDays(1))
         {
@@ -124,9 +114,6 @@ public sealed class StoryService(
         string userId,
         Session session,
         IReadOnlyList<StoryChapter> chapters,
-        string style,
-        string length,
-        string? roomLabel,
         CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
@@ -144,8 +131,8 @@ public sealed class StoryService(
         var (plan, imagePaths) = await PlanAndImagesAsync(userId, session, cancellationToken);
         var summary = SessionSummaryJson.Parse(session.SummaryJson);
         var facts = plan is { IsEmpty: false } ? RecapPrompt.StoryUser(StoryBeats.Lines(plan, summary)) : RecapPrompt.StoryUser(told);
-        var systemPrompt = RecapPrompt.StorySystemFor(style, length, roomLabel);
-        var maxTokens = RecapLengths.StoryMaxTokens(length);
+        const string systemPrompt = RecapPrompt.StorySystem;
+        const int maxTokens = 900;
         var images = await LoadGroundingImagesAsync(userId, imagePaths, cancellationToken);
         try
         {
@@ -215,9 +202,7 @@ public sealed class StoryService(
             ticks.AddRange((await sensingLog.GetTicksAsync(userId, day, cancellationToken)).Where(t => t.SessionId == session.Id));
         }
         if (events.Count == 0) return (null, []);
-        var names = NarrationWords.MergePersonNames(
-            await regulars.ListAsync(userId, cancellationToken),
-            await people.ListAsync(userId, cancellationToken));
+        var names = NarrationWords.MergePersonNames(await people.ListAsync(userId, cancellationToken));
         var images = events
             .Where(e => e.Kind == SceneEventKind.Notable && !string.IsNullOrWhiteSpace(e.ImagePath))
             .OrderByDescending(e => e.Score ?? 0)

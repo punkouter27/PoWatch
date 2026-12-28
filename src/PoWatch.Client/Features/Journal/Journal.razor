@@ -1,39 +1,28 @@
 @page "/journal"
 @page "/journal/{Day}"
 @page "/journal/s/{Id:guid}"
-@inject PoWatchApiClient Api
 @inject NavigationManager Navigation
 
 <PageTitle>Journal · PoWatch</PageTitle>
-@* The page's one h1, for screen readers; the lit section key in the header is its visible title. *@
 <h1 class="visually-hidden">Journal</h1>
 
-@* Everything that happened, in one place. On the left the index: the year, the week's and month's stories,
-   and every day with its sessions inside it, newest first. On the right the reader, the same for a day
-   and a session: the story at the top, then the replay with the timeline of everything seen, said and
-   heard under it (each line moves the playhead; the playhead lights its line). The choice is in the
-   address (/journal/2026-10-03, /journal/s/{id}, ?view=week), so reloads, links and Back/Forward keep it.
-   Both columns share the main scroll; on a phone the reader starts with a link to the index. *@
+@* Days and sessions in one place: days with their sessions on the left, the selected day or session reader on the right. *@
 <div class="journal">
     <div class="journal-reader">
         @if (Id is null)
         {
-            <JournalToolbar Day="@(View is null ? _day : PeriodDay ?? Today)" Kind="@View" />
+            <JournalToolbar Day="@_day" />
         }
         @if (Id is { } id)
         {
             <SessionReader Id="@id" />
-        }
-        else if (View is { } view)
-        {
-            <PeriodStory Kind="@view" Day="@PeriodDay" />
         }
         else
         {
             <DayReader Day="@_day" At="@At" />
         }
     </div>
-    <JournalIndex Patterns="@_patterns" Day="@(Id is null && View is null ? _day : null)" SessionId="@Id" View="@View" />
+    <JournalIndex Day="@(Id is null ? _day : null)" SessionId="@Id" />
 </div>
 
 @code {
@@ -41,35 +30,17 @@
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
-    /// <summary>The day in the address, yyyy-MM-dd; today when absent. An unreadable or future day goes to today.</summary>
     [Parameter] public string? Day { get; set; }
-
-    /// <summary>A session in the reader instead of a day.</summary>
     [Parameter] public Guid? Id { get; set; }
-
-    /// <summary>?view=week|month: that period's story in the reader.</summary>
-    [SupplyParameterFromQuery(Name = "view")] public string? ViewParameter { get; set; }
-
-    /// <summary>A day in the week or month shown (?date=yyyy-MM-dd); text, so a bad link cannot break the page.</summary>
-    [SupplyParameterFromQuery(Name = "date")] public string? DateParameter { get; set; }
 
     /// <summary>?at={unix ms}: a caption search result, opened on its minute in the day's replay.</summary>
     [SupplyParameterFromQuery(Name = "at")] public long? At { get; set; }
 
     private DateOnly _day = Today;
-    private PatternStatsDto? _patterns;
 
-    private string? View => ViewParameter is "week" or "month" ? ViewParameter : null;
-
-    private DateOnly? PeriodDay => ParseDay(DateParameter);
-
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        // The page first renders while the awaits below run, before OnParametersSet: without this a link to
-        // /journal/2025-01-01 loaded today's day and index first, then the asked-for day.
         if (ParseDay(Day) is { } asked) _day = asked;
-
-        _patterns = await Api.GetPatternsAsync(StatsQuery.For("today"));
     }
 
     protected override void OnParametersSet()
@@ -88,7 +59,6 @@
         }
     }
 
-    /// <summary>The day in the address, when it is a real day no later than today.</summary>
     private static DateOnly? ParseDay(string? value) =>
         DateOnly.TryParseExact(value, DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) && day <= Today ? day : null;
 }

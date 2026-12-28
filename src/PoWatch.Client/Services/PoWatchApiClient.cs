@@ -60,72 +60,38 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
         ReadAsync(ct => httpClient.PostAsync($"api/snapshots?day={Day(localDay)}", content: null, ct), Json.SnapshotUploadDto, cancellationToken);
 
     /// <param name="ai">False answers at once from the template; true may wait on the server's model.</param>
-    public Task<RecapDto?> GetDayRecapAsync(DateOnly day, string timeZoneId, bool ai, string style = "story", string length = "standard", string? room = null, CancellationToken cancellationToken = default)
-    {
-        var url = $"{DayRecapPath(day, timeZoneId, pdf: false)}&ai={(ai ? "true" : "false")}&style={Uri.EscapeDataString(style)}&length={Uri.EscapeDataString(length)}"
-            + (string.IsNullOrWhiteSpace(room) ? string.Empty : $"&room={Uri.EscapeDataString(room.Trim())}");
-        return ReadAsync(ct => httpClient.GetAsync(url, ct), Json.RecapDto, cancellationToken);
-    }
+    public Task<RecapDto?> GetDayRecapAsync(DateOnly day, string timeZoneId, bool ai, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/recaps/day/{Day(day)}?tz={Uri.EscapeDataString(timeZoneId)}&ai={(ai ? "true" : "false")}", ct), Json.RecapDto, cancellationToken);
 
-    /// <summary>An answer from "Ask PoWatch", or null when the server has no model or it did not answer.</summary>
     public Task<AiModelsDto?> GetAiModelsAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.GetAsync("api/ai/models", ct), Json.AiModelsDto, cancellationToken);
 
     public Task<AiModelsDto?> SelectAiModelAsync(string modelId, CancellationToken cancellationToken = default) =>
         ReadAsync(ct => httpClient.PutAsJsonAsync("api/ai/models", new SelectAiModelDto(modelId), Json.SelectAiModelDto, ct), Json.AiModelsDto, cancellationToken);
 
-    /// <summary>Relays a fired watch rule to every open tab; best effort (offline, the sensing tab already showed it).</summary>
-    public Task RaiseAlertAsync(string text, CancellationToken cancellationToken = default) =>
-        SendAsync(ct => httpClient.PostAsJsonAsync("api/alerts", new AlertDto { Text = text }, Json.AlertDto, ct), cancellationToken);
-
     /// <summary>Every stat family for the query in one JSON file.</summary>
     public static string AllStatsUrl(StatsQuery query) => StatsUrl("all", query);
+
+    public static string SnapshotFileUrl(string imagePath) => $"api/snapshots/file?path={Uri.EscapeDataString(imagePath)}";
 
     public static string ExportUrl(string timeZoneId) => $"api/export.csv?tz={Uri.EscapeDataString(timeZoneId)}";
 
     public Task<bool> DeleteMyDataAsync(CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.DeleteAsync("api/data", ct), cancellationToken);
 
-    /// <summary>Relative link to a day's recap PDF; the BFF cookie rides along on a plain download.</summary>
-    public static string DayRecapPdfUrl(DateOnly day, string timeZoneId) => DayRecapPath(day, timeZoneId, pdf: true);
-
-    public static string SessionRecapPdfUrl(Guid sessionId) => $"api/recaps/session/{sessionId}.pdf";
-
-    private static string DayRecapPath(DateOnly day, string timeZoneId, bool pdf) =>
-        $"api/recaps/day/{Day(day)}{(pdf ? ".pdf" : string.Empty)}?tz={Uri.EscapeDataString(timeZoneId)}";
-
     /// <summary>
     /// Writes the session's chapters that are due (and, once it has ended, its story) and returns them;
     /// null on failure. Can take a while when a model writes the story.
     /// </summary>
-    public Task<SessionStoryDto?> UpdateStoryAsync(Guid sessionId, bool retell = false, string style = "story", string length = "standard", string? room = null, CancellationToken cancellationToken = default)
-    {
-        var url = $"api/sessions/{sessionId}/story?retell={(retell ? "true" : "false")}&style={Uri.EscapeDataString(style)}&length={Uri.EscapeDataString(length)}"
-            + (string.IsNullOrWhiteSpace(room) ? string.Empty : $"&room={Uri.EscapeDataString(room.Trim())}");
-        return ReadAsync(ct => httpClient.PostAsync(url, content: null, ct), Json.SessionStoryDto, cancellationToken);
-    }
+    public Task<SessionStoryDto?> UpdateStoryAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.PostAsync($"api/sessions/{sessionId}/story", content: null, ct), Json.SessionStoryDto, cancellationToken);
 
     /// <summary>Spoken audio briefing for a session story.</summary>
-    public Task<BriefingDto?> GetSessionBriefingAsync(Guid sessionId, string style = "story", string length = "standard", CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/sessions/{sessionId}/briefing?style={Uri.EscapeDataString(style)}&length={Uri.EscapeDataString(length)}", ct), Json.BriefingDto, cancellationToken);
-
-    /// <summary>Spoken audio briefing for a week or month story.</summary>
-    public Task<BriefingDto?> GetPeriodBriefingAsync(bool month, DateOnly day, string timeZoneId, string style = "story", string length = "standard", CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/stories/{(month ? "month" : "week")}/briefing?date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}&style={Uri.EscapeDataString(style)}&length={Uri.EscapeDataString(length)}", ct), Json.BriefingDto, cancellationToken);
-
-    /// <summary>The story of the week (Monday to Sunday) or month holding <paramref name="day"/>; null on failure.</summary>
-    public Task<PeriodStoryDto?> GetPeriodStoryAsync(bool month, DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.GetAsync($"api/stories/{(month ? "month" : "week")}?date={Day(day)}&tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.PeriodStoryDto, cancellationToken);
+    public Task<BriefingDto?> GetSessionBriefingAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/sessions/{sessionId}/briefing", ct), Json.BriefingDto, cancellationToken);
 
     public async Task<IReadOnlyList<MomentDto>> GetMomentsAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
         await ReadAsync(ct => httpClient.GetAsync($"api/sessions/{sessionId}/moments", ct), Json.ListMomentDto, cancellationToken) ?? [];
-
-    /// <summary>Null when the list could not be read, so the page can tell "none yet" from "server away".</summary>
-    public async Task<IReadOnlyList<RegularDto>?> ListRegularsAsync(CancellationToken cancellationToken = default) =>
-        await ReadAsync(ct => httpClient.GetAsync("api/regulars", ct), Json.ListRegularDto, cancellationToken);
-
-    public Task<ObserveRegularResultDto?> ObserveRegularAsync(ObserveRegularRequestDto request, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.PostAsJsonAsync("api/regulars/observe", request, Json.ObserveRegularRequestDto, ct), Json.ObserveRegularResultDto, cancellationToken);
 
     /// <summary>Returns the saved people or a short reason (HTTP status / parse / network) when loading failed.</summary>
     public async Task<(IReadOnlyList<PersonProfileDto>? People, string? Error)> ListPeopleAsync(CancellationToken cancellationToken = default)
@@ -210,16 +176,8 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     public async Task<IReadOnlyList<AiUsageDto>> GetAiUsageAsync(CancellationToken cancellationToken = default) =>
         await ReadAsync(ct => httpClient.GetAsync("api/diag/ai-usage", ct), Json.ListAiUsageDto, cancellationToken) ?? [];
 
-    /// <summary>Watch rules for a sentence the on-device reader could not take; null when the server did not answer.</summary>
-    public Task<ParsedAlertDto?> ParseAlertAsync(string text, CancellationToken cancellationToken = default) =>
-        ReadAsync(ct => httpClient.PostAsJsonAsync("api/alerts/parse", new ParseAlertDto(text), Json.ParseAlertDto, ct), Json.ParsedAlertDto, cancellationToken);
-
-    public Task<BriefingDto?> GetBriefingAsync(DateOnly day, string timeZoneId, string style = "story", string length = "standard", string? room = null, CancellationToken cancellationToken = default)
-    {
-        var url = $"api/recaps/day/{Day(day)}/briefing?tz={Uri.EscapeDataString(timeZoneId)}&style={Uri.EscapeDataString(style)}&length={Uri.EscapeDataString(length)}"
-            + (string.IsNullOrWhiteSpace(room) ? string.Empty : $"&room={Uri.EscapeDataString(room.Trim())}");
-        return ReadAsync(ct => httpClient.GetAsync(url, ct), Json.BriefingDto, cancellationToken);
-    }
+    public Task<BriefingDto?> GetBriefingAsync(DateOnly day, string timeZoneId, CancellationToken cancellationToken = default) =>
+        ReadAsync(ct => httpClient.GetAsync($"api/recaps/day/{Day(day)}/briefing?tz={Uri.EscapeDataString(timeZoneId)}", ct), Json.BriefingDto, cancellationToken);
 
     public Task<bool> LogoutAsync(CancellationToken cancellationToken = default) =>
         SendAsync(ct => httpClient.PostAsync("auth/logout", content: null, ct), cancellationToken);

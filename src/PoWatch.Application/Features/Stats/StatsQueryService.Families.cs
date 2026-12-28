@@ -70,10 +70,12 @@ public sealed partial class StatsQueryService
         };
     }
 
-    public async Task<ObjectStatsDto> ObjectsAsync(string userId, StatsWindow window, CancellationToken cancellationToken) =>
-        await BuildObjectsAsync(userId, window, Total(await SeriesAsync(userId, window, cancellationToken)), cancellationToken);
+    public static ObjectStatsDto Objects(StatsWindow window, Rollup total) => BuildObjects(window, total);
 
-    private async Task<ObjectStatsDto> BuildObjectsAsync(string userId, StatsWindow window, Rollup total, CancellationToken cancellationToken)
+    public async Task<ObjectStatsDto> ObjectsAsync(string userId, StatsWindow window, CancellationToken cancellationToken) =>
+        BuildObjects(window, Total(await SeriesAsync(userId, window, cancellationToken)));
+
+    private static ObjectStatsDto BuildObjects(StatsWindow window, Rollup total)
     {
         var classes = total.Classes
             .Select(kv => new ClassStatDto
@@ -88,28 +90,11 @@ public sealed partial class StatsQueryService
             .ThenBy(c => c.Name, StringComparer.Ordinal)
             .ToList();
 
-        var known = total.Regulars.Count == 0
-            ? new Dictionary<string, Regular>()
-            : (await regulars.ListAsync(userId, cancellationToken)).ToDictionary(r => r.Id, StringComparer.Ordinal);
-
         return new ObjectStatsDto
         {
             Window = window.ToDto(),
             Classes = classes,
-            Rarest = classes.Count > 1 ? classes[^1].Name : null,
-            Regulars = total.Regulars
-                .Where(kv => known.ContainsKey(kv.Key))
-                .Select(kv => new RegularStatDto
-                {
-                    Id = kv.Key,
-                    DisplayName = known[kv.Key].DisplayName,
-                    Class = known[kv.Key].Class,
-                    Visits = kv.Value.Visits,
-                    DwellSeconds = kv.Value.DwellSeconds
-                })
-                .OrderByDescending(r => r.Visits)
-                .ThenByDescending(r => r.DwellSeconds)
-                .ToList()
+            Rarest = classes.Count > 1 ? classes[^1].Name : null
         };
     }
 
@@ -248,7 +233,7 @@ public sealed partial class StatsQueryService
         var series = await seriesTask;
         var total = Total(series);
         var raw = await rawTask;
-        var objects = await BuildObjectsAsync(userId, window, total, cancellationToken);
+        var objects = BuildObjects(window, total);
 
         return new AllStatsBundle(
             BuildPresence(window, series, total),
@@ -274,7 +259,7 @@ public sealed partial class StatsQueryService
         var series = await seriesTask;
         var total = Total(series);
         var raw = await rawTask;
-        var objects = await BuildObjectsAsync(userId, window, total, cancellationToken);
+        var objects = BuildObjects(window, total);
         return (BuildPresence(window, series, total), objects, BuildEnvironment(window, series, total, raw?.Events), await patternsTask, raw);
     }
 }

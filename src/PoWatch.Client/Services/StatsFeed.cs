@@ -19,9 +19,6 @@ public sealed class StatsFeed(NavigationManager navigation, AuthenticationStateP
 
     public event Action<StatsChangedDto>? Changed;
 
-    /// <summary>A watch rule fired in one of the user's tabs.</summary>
-    public event Action<AlertDto>? Alerted;
-
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
 
     /// <summary>Connects once when signed in; later calls are no-ops. Safe to call from every page that shows stats.</summary>
@@ -41,7 +38,6 @@ public sealed class StatsFeed(NavigationManager navigation, AuthenticationStateP
             .Build();
 
         _connection.On<StatsChangedDto>("statsChanged", change => Changed?.Invoke(change));
-        _connection.On<AlertDto>("alert", alert => Alerted?.Invoke(alert));
 
         try
         {

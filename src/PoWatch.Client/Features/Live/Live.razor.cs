@@ -21,9 +21,7 @@ public sealed partial class Live
     private bool _layoutChanged;
     private bool _privacyBlur;
     private bool _cameraExpanded;
-    private bool _opticalFocus;
     private string _narrationSearch = string.Empty;
-    private string? _selectedRegularId;
     private IReadOnlyList<double> _occupancyTrend = [];
     private DotNetObjectReference<Live>? _self;
     private bool _starting;
@@ -67,7 +65,6 @@ public sealed partial class Live
         Sensing.Changed += OnSensingChanged;
         Feed.Changed += OnStatsChanged;
         LiveHeader.Changed += OnLiveHeaderChanged;
-        Size.Changed += OnSizeChanged;
         SyncHeader();
         _ = Feed.EnsureConnectedAsync();
         _refresh = new CancellationTokenSource();
@@ -75,9 +72,6 @@ public sealed partial class Live
     }
 
     private void OnLiveHeaderChanged() => InvokeAsync(StateHasChanged);
-
-    /// <summary>The header's size button changed the panels: the grid's own class follows it.</summary>
-    private void OnSizeChanged() => InvokeAsync(StateHasChanged);
 
     private void SyncHeader() => LiveHeader.Update(WindowLabel);
 
@@ -131,34 +125,11 @@ public sealed partial class Live
     private async Task ToggleCameraExpandAsync()
     {
         _cameraExpanded = !_cameraExpanded;
-        if (_cameraExpanded) _opticalFocus = false;
-        _layoutChanged = true;
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task ToggleOpticalFocusAsync()
-    {
-        _opticalFocus = !_opticalFocus;
-        if (_opticalFocus) _cameraExpanded = false;
         _layoutChanged = true;
         await InvokeAsync(StateHasChanged);
     }
 
     private void OnNarrationSearchChanged(string query) => _narrationSearch = query;
-
-    private void SelectRegular(RegularDto? regular)
-    {
-        if (regular is null || _selectedRegularId == regular.Id)
-        {
-            _selectedRegularId = null;
-            _narrationSearch = string.Empty;
-        }
-        else
-        {
-            _selectedRegularId = regular.Id;
-            _narrationSearch = regular.DisplayName;
-        }
-    }
 
     private async Task StartAsync(bool demo)
     {
@@ -331,7 +302,6 @@ public sealed partial class Live
         Sensing.Changed -= OnSensingChanged;
         Feed.Changed -= OnStatsChanged;
         LiveHeader.Changed -= OnLiveHeaderChanged;
-        Size.Changed -= OnSizeChanged;
         LiveHeader.Clear();
         await JS.TryInvokeVoidAsync("powatchFeed.undock");
         await JS.TryInvokeVoidAsync("powatchFeed.unwatchReturn");

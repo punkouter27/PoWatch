@@ -9,20 +9,20 @@ public sealed class AiSelectorsE2ETests(PlaywrightFixture fixture)
     public async Task Model_choices_on_Live_persist_switch_during_a_session_and_fit_on_a_phone()
     {
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser, user: $"ai-selectors-{Guid.NewGuid():N}");
-        await page.OpenSettingsAsync("recording");
+        await page.OpenSettingsAsync();
         var captions = page.GetByTestId("ai-caption-model");
         var chat = page.GetByTestId("ai-chat-model");
         await Assertions.Expect(chat).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"rz-state-disabled"));
-        await captions.PickAsync("qwen2.5vl:7b");
+        await captions.PickAsync("gemma4:12b");
         await chat.PickAsync("Ollama");
         await Assertions.Expect(chat).Not.ToHaveClassAsync(new System.Text.RegularExpressions.Regex(@"rz-state-disabled"));
         await page.GetByTestId("ai-hearing").PickAsync("off");
         await page.ReloadAsync();
         await Assertions.Expect(page.GetByTestId("app-navbar")).ToBeVisibleAsync(new() { Timeout = 60_000 });
-        await page.OpenSettingsAsync("recording");
+        await page.OpenSettingsAsync();
         await page.GetByTestId("ai-hearing").ExpectPickedAsync("off", 60_000);
         await page.GetByTestId("ai-hearing").PickAsync("on");
-        await captions.ExpectPickedAsync("qwen2.5vl:7b", 60_000);
+        await captions.ExpectPickedAsync("gemma4:12b", 60_000);
         await chat.ExpectPickedAsync("Ollama");
 
         page.ThrowIfErrors();
@@ -73,11 +73,8 @@ public sealed class AiSelectorsE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("ai-hearing-status")).ToContainTextAsync("WORDS · SOUNDS · READY · CPU Q8");
         await page.EvaluateAsync("() => detectorOnCpu()");
         await Assertions.Expect(page.GetByTestId("model-cpu-notice")).ToContainTextAsync("object detector is running on the CPU, not the GPU, because this browser offers no WebGPU");
-        await page.WaitForFunctionAsync("() => captionCalls.includes('qwen2.5vl:7b')");
+        await page.WaitForFunctionAsync("() => captionCalls.includes('gemma4:12b')");
         await Assertions.Expect(page.GetByTestId("ai-caption-status")).ToContainTextAsync("OLLAMA");
-        await captions.PickAsync("minicpm-v");
-        await page.WaitForFunctionAsync("() => captionCalls.at(-1) === 'minicpm-v'");
-        await Assertions.Expect(page.GetByTestId("session-status")).ToContainTextAsync("OBSERVING");
         await captions.PickAsync("off");
         await Assertions.Expect(page.GetByTestId("ai-caption-status")).ToHaveTextAsync("OFF");
         await captions.PickAsync("qwen3-vl:8b-instruct");
@@ -85,7 +82,7 @@ public sealed class AiSelectorsE2ETests(PlaywrightFixture fixture)
         await page.GetByTestId("header-stop").ClickAsync();
 
         await page.GotoAsync($"{PlaywrightFixture.BaseUrl}/");
-        await page.OpenSettingsAsync("recording");
+        await page.OpenSettingsAsync();
         await captions.ExpectPickedAsync("qwen3-vl:8b-instruct", 60_000);
 
         await page.SetViewportSizeAsync(375, 812);

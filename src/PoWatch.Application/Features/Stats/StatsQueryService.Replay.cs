@@ -32,9 +32,11 @@ public sealed partial class StatsQueryService
     {
         var minutesRead = rollups.GetRangeAsync(userId, RollupGrain.Minute, window.FromUtc, window.ToUtc, cancellationToken);
         var eventsRead = EventsAsync(userId, window, cancellationToken);
-        var regularsRead = regulars.ListAsync(userId, cancellationToken);
-        await Task.WhenAll(minutesRead, eventsRead, regularsRead);
-        var names = (await regularsRead).ToDictionary(r => r.Id, r => r.DisplayName);
+        var peopleRead = people.ListAsync(userId, cancellationToken);
+        await Task.WhenAll(minutesRead, eventsRead, peopleRead);
+        var names = (await peopleRead)
+            .Where(p => !string.IsNullOrWhiteSpace(p.CustomName))
+            .ToDictionary(p => p.Id, p => p.CustomName!.Trim(), StringComparer.Ordinal);
 
         var minutes = (await minutesRead).Where(m => m.Ticks > 0).OrderBy(m => m.BucketStartUtc).ToList();
         var grids = new byte[minutes.Count * SpatialGrid.Cells];

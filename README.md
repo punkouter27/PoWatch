@@ -39,22 +39,11 @@ Never inferred, with the reason each one is off limits:
   stigmatizing, and strays into unregulated medical diagnosis.
 There is no Ask box: the app tells you what happened, it does not answer questions.
 
-## Briefing and camera effects
+## Briefing and 3D snapshots
 
-- **Alerts in plain words** (Settings → Recording → Alerts): "a dog between 6 and 8pm". Common sentences are
-  read on the device; only the rest go to a model (the chosen one, else Azure), once. Rules then run free in
-  the browser. A rule is a thing the detector knows plus hours of the day.
-- **Listen to a day** (Journal): an Azure voice (`AzureOpenAi:SpeechDeployment`), else the browser's own.
-
-## Camera effects, 3D and sound
-
-- **View menu** on the camera: motion smoke and glass lenses (enabled by default), ghost mode (a smoke silhouette instead
-  of you) and a draggable privacy curtain. They change the screen only; while ghost or curtain is on, highlight
-  moments are kept without a picture. Effects slow themselves down when detection needs the GPU.
-- **Journal**: replay a day in a 3D room, grow a terrarium from its numbers (saves `.glb`), view a snapshot in
-  3D (on-device depth model, downloaded once), and time-lapses have a synthesised **Sound of the day**.
-- Pets and wildlife get synthesised **animal voices** when they arrive or move (Settings → Preferences).
-- Pre-built `.glb` 3D assets live in `src/PoWatch.Client/wwwroot/models/`.
+- **Listen to a day or session** (Journal): an Azure voice (`AzureOpenAi:SpeechDeployment`), else the browser's own.
+- **View menu** on the camera: **Overlays** (boxes, face points, pose skeleton) and **Blur the picture** (privacy blur).
+- **3D snapshot hologram** (Journal Day and Session views): click **3D** on any highlight snapshot to estimate depth on-device (`sensing/depth-worker.js`, downloaded once) and orbit it in WebGL2 (`js/three/hologram.js`).
 
 **Full-body capture (motion capture for games).** Settings → Preferences → *Full-body capture* (needs
 Posture; off by default). While a session runs, the larger MediaPipe pose model follows one person at up
@@ -73,37 +62,6 @@ minute), preview it, and export:
 One webcam limits it: depth is the weakest axis, fingers are not tracked, and root height comes from the
 feet, so jumps flatten. The maths is `wwwroot/js/mocap-solve.js` and `mocap-glb.js`, tested by
 `node scripts/mocap.test.cjs`.
-
-### Phone sensor (`src/PoWatch.Mobile`)
-
-A native .NET MAUI app (Android/iOS; not in `PoWatch.slnx`, manual CI dispatch only) turns a phone — an old
-one on a shelf is the point — into the same sensor, posting the same ticks:
-
-- **Native camera + on-device ML.** Camera2 (Android) / AVCapture (iOS) frames go through a C# port
-  of the web pixel layer (16×9 grid, threshold 28, Rec.709 luma, 4-bit palette) and the same detector,
-  RF-DETR nano int8 (`onnx-community/rfdetr_nano-ONNX`, downloaded once, ~29 MB, resumable) on ONNX
-  Runtime (`Microsoft.ML.OnnxRuntime`) with NNAPI / Core ML when the phone has them; same 0.5
-  threshold, COCO labels and colour signature, then the shared `CentroidTracker`, `TickBatcher` and
-  `HighlightRules`. Highlights upload a snapshot like the web; regulars are observed the same way.
-  Posture (ViTPose) and captions (VLM) are not on the phone yet, so those tick fields stay empty.
-- **Sensor mode.** Android runs observing as a camera + microphone foreground service with a
-  partial wake lock (screen off; Stop is on the notification); iOS keeps the screen on, dimmed. A
-  near-black dim screen, keep-screen-on switch, and the detector slows on low battery (3 s) or heat
-  (5 s, paused when critical).
-- **Offline tick buffer.** Every closed batch is written to the phone first (one file per batch,
-  oldest first, capped at two days) and posted from there; the server's `batchKey` ledger makes
-  resends safe. Offline stops are retried.
-- **Phone sensors.** Ticks carry three optional fields, null/0 from browsers: `AmbientLux` (light
-  sensor, Android), `PressureHpa` (barometer) and `DeviceMovedSeconds` (accelerometer: the camera was
-  bumped). They are validated (`Tick.Validate`), stored on the tick row only when present, and the
-  scene narrator mentions them (light-meter range, a pressure swing ≥ 2 hPa, the camera moving).
-
-Pages: Live (preview, readings, outbox counters, sensor mode), Journal (week digest, days and
-sessions → day recap with moments and snapshots, presence, objects, light; session story), Settings
-(profile, regulars list, watch rules per phone, share links, AI model, CSV export, delete
-data, server), System status. Sign-in: Microsoft (Entra PKCE → bearer, needs redirect
-`powatch://auth`) or, in Debug, the dev guest. Dev loop: run the API with
-`--urls http://localhost:5560`, then `pwsh scripts/mobile-dev.ps1 -ApiPort 5560 -Run`.
 
 The project targets .NET 10 from `global.json` and uses central package management. The client and shared DTO assembly are trim-analyzer clean, using source-generated JSON metadata instead of reflection-heavy serialization. Authentication is BFF-style: Microsoft Entra ID or dev/test guest sign-in creates an encrypted HttpOnly cookie, while the WASM client only asks `/auth/me` for state.
 
@@ -130,9 +88,9 @@ dotnet run --project src/PoWatch.Api/PoWatch.Api.csproj
 ```
 
 Test suites have maximums of 100 unit, 50 integration, 25 API E2E, and 25 UI E2E cases.
-After building, run `./scripts/check-test-caps.ps1` and `./scripts/check-hygiene.ps1`.
+After building, run `./scripts/ci-checks.ps1 -HygieneOnly` (or full `./scripts/ci-checks.ps1`).
 For UI verification, install Chromium using the suite's generated `playwright.ps1` and run
-`pwsh scripts/run-browser-tests.ps1 -Repeat 3`: it publishes the trimmed Release build (what deploys), starts the
+`pwsh scripts/ci-checks.ps1 -BrowserOnly -Repeat 3`: it publishes the trimmed Release build (what deploys), starts the
 published app with in-memory Test storage, and runs the browser tier against it three times in a row. `dotnet test
 tests/PoWatch.E2EUI -c Release` is the quicker untrimmed run (the app hosted in-process, or `E2E_BASE_URL`);
 without Chromium it skips with the reason.
@@ -148,15 +106,12 @@ environment) that works signed out, fed by the anonymous `GET /api/diag`, which 
 server runtime, inference engine and pipeline. `GET /api/diag/boot` is the boot-readiness
 probe. On a phone, the sections are a bottom tab bar (`BottomNav`).
 
-Session and day recaps (and their PDFs) are written by a template by default. Set
+Session and day recaps are written by a template by default. Set
 `AiProvider:Provider` to `AzureOpenAi` to let a model rewrite the
 paragraph; the numbers always come from the stats, and the template takes over on any timeout, error
 or invented number. `Auto` uses a local Ollama when it answers, then Azure OpenAI, then Google Gemini.
 Model answers are saved for 30 days (`PoWatchAi` table), so the same facts are never paid for twice, and
-`/diag` shows calls, tokens and saved answers per model. With no server model, **WRITES → This browser** (AI menu) rewords the day recap and the
-Live summary on the device instead (`js/local-ai.js`): the browser's built-in model (Prompt API) when it
-has one, else Qwen2.5-0.5B-Instruct in `js/writer-worker.js` (~0.5 GB once, WebGPU or CPU). The choice
-is remembered per browser; Template keeps plain template text.
+`/diag` shows calls, tokens and saved answers per model.
 Once a session ends, its ten-minute chapters are joined into one story. With a model configured that
 story is told from the session's own beats — a timeline of who came and went, what was said, captions
 de-duplicated and capped per ten minutes, the cast longest-stay first, and one note on the room for the

@@ -12,8 +12,6 @@ public sealed record RecapDto
     public string Title { get; init; } = string.Empty;
     public string Subtitle { get; init; } = string.Empty;
     public string Headline { get; init; } = string.Empty;
-    public string Style { get; init; } = "story";
-    public string? Length { get; init; }
     public string? VsUsual { get; init; }
     public List<string> Vibes { get; init; } = [];
     public List<string> PullQuotes { get; init; } = [];

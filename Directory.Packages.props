@@ -34,10 +34,6 @@
     <PackageVersion Include="Radzen.Blazor" Version="12.2.0" />
     <!-- Live stats push; pinned to the same 10.0.x line as the other ASP.NET Core packages. -->
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
-    <!-- Native MAUI mobile companion -->
-    <PackageVersion Include="Microsoft.Maui.Controls" Version="10.0.110" />
-    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.31.1" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
   </ItemGroup>
   <!-- Azure Storage -->
   <ItemGroup>
@@ -70,10 +66,6 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
-  </ItemGroup>
-  <!-- Reporting -->
-  <ItemGroup>
-    <PackageVersion Include="QuestPDF" Version="2025.12.4" />
   </ItemGroup>
   <!-- Testing -->
   <ItemGroup>

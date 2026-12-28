@@ -15,7 +15,7 @@
         <ol class="moment-list moment-list--snaps">
             @foreach (var moment in _moments.Take(9))
             {
-                <MomentLine Entry="@TimelineEntry.From(moment)" OnView3D="@(moment.ImageUrl is { } url ? EventCallback.Factory.Create(this, () => OpenHologramAsync(url)) : default)" />
+                <MomentLine Entry="@TimelineEntry.From(moment)" OnView3D="@(moment.ImageUrl is { } url ? EventCallback.Factory.Create(this, () => OpenHologramAsync(moment.ImagePath is { Length: > 0 } p ? PoWatchApiClient.SnapshotFileUrl(p) : url)) : default)" />
             }
         </ol>
     }

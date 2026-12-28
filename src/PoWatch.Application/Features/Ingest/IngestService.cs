@@ -1,7 +1,6 @@
 using PoWatch.Application.Contracts;
 using PoWatch.Domain.Models;
 using PoWatch.Domain.Services;
-using PoWatch.Application.Features.Regulars;
 using PoWatch.Application.Features.Sessions;
 
 namespace PoWatch.Application.Features.Ingest;
@@ -18,7 +17,6 @@ public sealed class IngestService(
     ISensingLog sensingLog,
     IIngestLedger ledger,
     IRollupStore rollups,
-    RegularsService regulars,
     TimeProvider time)
 {
     private static readonly RollupGrain[] BucketedGrains = [RollupGrain.Minute, RollupGrain.Hour, RollupGrain.Day];
@@ -92,10 +90,6 @@ public sealed class IngestService(
             merges.Add((RollupGrain.AllTime, DateTimeOffset.UnixEpoch, deltas.Select(d => d.Rollup).Aggregate(Rollup.Merge)));
         foreach (var chunk in merges.Chunk(MaxConcurrentMerges))
             await Task.WhenAll(chunk.Select(m => rollups.MergeAsync(userId, m.Grain, m.StartUtc, m.Delta, cancellationToken)));
-
-        // Regulars' totals move with the rollups: only the first time a batch is claimed.
-        foreach (var exit in events.Where(e => e.Kind == SceneEventKind.TrackExit && e.RegularId is not null))
-            await regulars.RecordVisitAsync(userId, exit.RegularId!, exit.DwellSeconds ?? 0, exit.AtUtc, cancellationToken);
 
         return new IngestOutcome(true, true, false, []);
     }

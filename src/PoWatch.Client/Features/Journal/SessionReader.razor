@@ -1,5 +1,7 @@
 @using PoWatch.Shared.Services
 @inject PoWatchApiClient Api
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 @* Desktop bento layout for one session, one window high with each column scrolling on its own: top toolbar + slim story/numbers header,
    then a 2-column grid with Captured Images + Replay/Timeline on the left and full Stored Analysis on the right. *@
@@ -24,7 +26,6 @@ else
                     <a class="term-link" href="@($"?session={_session.Id}")" title="This session on Live">Live view →</a>
                     <a class="term-link" href="@StoryLinks.DayOf(_session)" title="That day's recap, replay and timeline">Day →</a>
                     <ExportMenu Test="session-export">
-                        <a class="term-menu-item" href="@PoWatchApiClient.SessionRecapPdfUrl(_session.Id)" download="PoWatch-session-@(tag[1..]).pdf" data-fetch-save data-test="session-pdf"><span>Recap <i>the session, as a PDF</i></span><b>PDF</b></a>
                         <a class="term-menu-item" href="@PoWatchApiClient.AllStatsUrl(StatsQuery.For("session", _session.Id))" download="PoWatch-session-@(tag[1..]).json" data-test="session-json"><span>Everything stored <i>every tick, event and stat of the session</i></span><b>JSON</b></a>
                     </ExportMenu>
                 </div>
@@ -68,10 +69,25 @@ else
                                         <figcaption>
                                             <time class="num">@moment.AtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)</time>
                                             <span>@moment.Text</span>
+                                            @if (moment.ImageUrl is { } imgUrl)
+                                            {
+                                                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button moment-3d"
+                                                              Click="() => OpenHologramAsync(moment.ImagePath is { Length: > 0 } p ? PoWatchApiClient.SnapshotFileUrl(p) : imgUrl)" title="See this snapshot in 3D" data-test="session-moment-3d">3D</RadzenButton>
+                                            }
                                         </figcaption>
                                     </figure>
                                 }
                             </div>
+                            @if (_hologramUrl is not null)
+                            {
+                                <div data-test="session-hologram">
+                                    <canvas @ref="_hologram" class="world-canvas" aria-label="The snapshot in 3D; drag to orbit"></canvas>
+                                    <div class="extras-row">
+                                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="CloseHologramAsync">Close 3D</RadzenButton>
+                                        <span class="term-stat-hint" role="status">@_hologramStatus</span>
+                                    </div>
+                                </div>
+                            }
                         </ChildContent>
                     </TerminalPanel>
                 }
@@ -261,10 +277,15 @@ else
     private SpaceStatsDto? _space;
     private EnvironmentStatsDto? _environment;
     private IReadOnlyList<MomentDto> _moments = [];
+    private ElementReference _hologram;
+    private string? _hologramUrl;
+    private string? _hologramPending;
+    private string? _hologramStatus;
 
     protected override async Task OnParametersSetAsync()
     {
         if (Id == _shown) return;
+        await CloseHologramAsync();
         (_shown, _loaded, _session, _presence, _objects, _space, _environment, _moments) = (Id, false, null, null, null, null, null, []);
         var id = Id;
         var session = await Api.GetSessionAsync(id);
@@ -303,5 +324,36 @@ else
         var start = session.StartedUtc.ToLocalTime();
         var end = (session.EndedUtc ?? DateTimeOffset.Now).ToLocalTime();
         return $"{start.ToString("ddd d MMM · HH:mm", CultureInfo.CurrentCulture)}–{end.ToString("HH:mm", CultureInfo.CurrentCulture)}";
+    }
+
+    private async Task OpenHologramAsync(string url)
+    {
+        await CloseHologramAsync();
+        (_hologramUrl, _hologramPending, _hologramStatus) = (url, url, "Reading depth on this device… (the model downloads once)");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_hologramPending is not { } url) return;
+        _hologramPending = null;
+        var result = await JS.TryInvokeAsync<HologramResult>("powatchHologram.open", _hologram, url);
+        if (_hologramUrl != url) return;
+        _hologramStatus = result is { Ok: true } ? "Drag to orbit." : result?.Reason ?? "3D view is not available in this browser.";
+        StateHasChanged();
+    }
+
+    private async Task CloseHologramAsync()
+    {
+        if (_hologramUrl is null) return;
+        await JS.TryInvokeVoidAsync("powatchHologram.release", _hologram);
+        (_hologramUrl, _hologramPending) = (null, null);
+    }
+
+    public async ValueTask DisposeAsync() => await CloseHologramAsync();
+
+    private sealed class HologramResult
+    {
+        public bool Ok { get; set; }
+        public string? Reason { get; set; }
     }
 }

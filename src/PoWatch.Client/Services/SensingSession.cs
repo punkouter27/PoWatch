@@ -29,10 +29,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
     private VlmScheduler _vlm = new(time);
     private HighlightRules _highlights = new(time);
     private bool _capturing;
-    private readonly HashSet<string> _observing = new(StringComparer.Ordinal);
-
-    /// <summary>A track must be this old before we ask who it is, so the look has settled.</summary>
-    private static readonly TimeSpan RecogniseAfter = TimeSpan.FromSeconds(3);
 
     private SyntheticScene? _scene;
     private DotNetObjectReference<SensingSession>? _self;
@@ -212,13 +208,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         }
     } = CaptionModels.Default;
 
-    /// <summary>Watch rules checked against everything that enters the frame (see <see cref="WatchRules"/>).</summary>
-    public List<WatchRule> Rules { get; set; } = [];
-
-    /// <summary>A rule may fire again only after this long, so someone pacing in and out is one alert.</summary>
-    private static readonly TimeSpan AlertCooldown = TimeSpan.FromMinutes(1);
-    private readonly Dictionary<WatchRule, DateTimeOffset> _lastAlert = [];
-
     /// <summary>The recap card to show (AwayCard): set when a session stops or the tab comes back; null once dismissed.</summary>
     public SessionRecap? Recap
     {
@@ -263,7 +252,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         _vlm = new VlmScheduler(time);
         _highlights = new HighlightRules(time);
         _sitting = new SittingStreak(TimeSpan.FromMinutes(SitNudgeMinutes));
-        _observing.Clear();
         _depthByTrack.Clear();
         _apparelByTrack.Clear();
         Conversation = new ConversationTracker();
@@ -277,8 +265,6 @@ public sealed partial class SensingSession(PoWatchApiClient api, IJSRuntime js, 
         // A new recording makes the last one's recap card stale.
         Recap = null;
         await js.TryInvokeVoidAsync("powatchOutbox.guard", session.Id.ToString());
-        Rules = await WatchRules.LoadAsync(js);
-        _lastAlert.Clear();
         Cue("start");
 
         if (!demo)

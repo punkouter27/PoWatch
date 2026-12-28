@@ -1,56 +1,170 @@
-@* Settings in two tabs: Recording (presets, sensors, AI models) and Advanced (browser reset, retention, export, sign out, delete everything). *@
-<div class="settings-stack" data-test="settings-page">
-    <nav class="term-tabbar settings-tabs" aria-label="Settings sections">
-        @foreach (var (key, label) in Sections)
-        {
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_section == key ? "pw-plain term-tab term-tab--on" : "pw-plain term-tab")" aria-pressed="@(_section == key ? "true" : "false")"
-                    Click="() => _section = key" data-test="@($"settings-tab-{key}")">@label</RadzenButton>
-        }
-    </nav>
+@* Single-page Settings: observation mode, AI models, preferences (including full-body capture), and data & reset. *@
+@using PoWatch.Shared.Services
+@implements IDisposable
+@inject SensingSession Sensing
+@inject PoWatchApiClient Api
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject DialogService Dialogs
 
-    <ErrorBoundary @ref="_boundary" @key="_section">
+<div class="settings-stack" data-test="settings-page">
+    <TerminalPanel Title="Observation mode" Test="settings-presets" Flush="true">
+        <Aside>@ActivePresetLabel</Aside>
         <ChildContent>
-            @switch (_section)
+            <div class="preset-grid" role="group" aria-label="Observation mode presets" data-test="preset-grid">
+                @foreach (var preset in ObservationPresets.All)
+                {
+                    var active = Sensing.ActivePreset == preset.Id;
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                                  class="@($"pw-plain preset-card {(active ? "preset-card--on" : null)}")"
+                                  Click="() => Sensing.ApplyPresetAsync(preset.Id)"
+                                  aria-pressed="@(active ? "true" : "false")"
+                                  data-test="@($"preset-{preset.Id}")">
+                        <b>@preset.Name</b>
+                        <span>@preset.Summary</span>
+                    </RadzenButton>
+                }
+            </div>
+        </ChildContent>
+    </TerminalPanel>
+
+    <TerminalPanel Title="AI models" Test="settings-ai" Flush="true">
+        <ChildContent>
+            <div class="settings-list">
+                <AiSelectors />
+            </div>
+        </ChildContent>
+    </TerminalPanel>
+
+    <TerminalPanel Title="Preferences" Test="settings-recording" Flush="true">
+        <Aside>REMEMBERED IN THIS BROWSER</Aside>
+        <ChildContent>
+            <div class="settings-list">
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="CycleSoundAsync" data-test="sound-toggle">
+                    <span>Sound cues <i>off · low · mid · high</i></span><b>@_sound.ToUpperInvariant()</b>
+                </RadzenButton>
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch"
+                              aria-checked="@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "true" : "false")"
+                              Disabled="@(!Sensing.ReadPosture)"
+                              Click="() => Sensing.SetFullBodyCaptureAsync(!Sensing.FullBodyCapture)"
+                              title="@(Sensing.ReadPosture ? "Track full body pose in IndexedDB (7 days, never uploaded) for BVH/GLB export" : "Requires a preset with Posture on")"
+                              data-test="mocap-toggle">
+                    <span>Full-body capture <i>@(Sensing.ReadPosture ? "local motion capture (BVH / GLB) kept 7 days in this browser" : "requires a preset with Posture on")</i></span><b>@(Sensing.FullBodyCapture && Sensing.ReadPosture ? "ON" : "OFF")</b>
+                </RadzenButton>
+                <div class="settings-camera">
+                    <label for="camera-choice">Camera <i>opened when a session starts, remembered in this browser</i></label>
+                    <RadzenDropDown TValue="string" Data="@CameraKeys" Value="@(_camera.Length == 0 ? DefaultCamera : _camera)"
+                                    Change="@(v => SelectCameraAsync(v as string))" Name="camera-choice" data-test="camera-select"
+                                    InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "Camera opened when a session starts" })">
+                        <Template Context="id">@PickOption.Render((object)id, CameraLabel)</Template>
+                        <ValueTemplate Context="id">@PickOption.Text((object)id, CameraLabel)</ValueTemplate>
+                    </RadzenDropDown>
+                </div>
+            </div>
+        </ChildContent>
+    </TerminalPanel>
+
+    <TerminalPanel Title="Data &amp; Reset" Test="your-data" Flush="true">
+        <Aside>@_email</Aside>
+        <ChildContent>
+            <div class="settings-list">
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="ResetBrowserDefaultsAsync" data-test="settings-reset">
+                    <span>Reset browser defaults <i>low sound, full observation mode, default caption model</i></span><b>↺</b>
+                </RadzenButton>
+                <a class="term-menu-item" href="@PoWatchApiClient.ExportUrl(TimeZoneInfo.Local.Id)" download="PoWatch-days.csv" data-test="export-csv"><span>Export days <i>one row per observed day</i></span><b>CSV ↓</b></a>
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item term-menu-item--danger" Click="DeleteAllAsync" Disabled="@_deleting" data-test="delete-data">
+                    <span>Delete everything <i>sessions, stats, people, voices, snapshots</i></span><b>@(_deleting ? "DELETING…" : "DELETE…")</b>
+                </RadzenButton>
+            </div>
+            @if (_dataMessage is not null)
             {
-                case "recording":
-                    <RecordingSettings />
-                    break;
-                default:
-                    <AdvancedSettings />
-                    break;
+                <p class="term-stat-hint settings-note" role="status">@_dataMessage</p>
             }
         </ChildContent>
-        <ErrorContent>
-            <div class="panel-error" role="alert" data-test="settings-error">
-                <span>This settings panel hit an error.</span>
-                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="() => _boundary?.Recover()">Retry</RadzenButton>
-            </div>
-        </ErrorContent>
-    </ErrorBoundary>
+    </TerminalPanel>
 </div>
 
 @code {
-    private static readonly (string Key, string Label)[] Sections =
-    [
-        ("recording", "Recording"), ("advanced", "Advanced"),
-    ];
+    private const string DefaultCamera = "default";
 
-    private static readonly Dictionary<string, string> Moved = new(StringComparer.OrdinalIgnoreCase)
+    private string _sound = "low";
+    private string _camera = string.Empty;
+    private (string Id, string Label)[] _cameras = [];
+    private string? _email;
+    private bool _deleting;
+    private string? _dataMessage;
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    protected override async Task OnInitializedAsync()
     {
-        ["sharing"] = "advanced", ["account"] = "advanced", ["look"] = "advanced", ["people"] = "recording", ["alerts"] = "recording",
-    };
+        Sensing.Changed += OnChanged;
+        if (AuthState is not null) _email = PoHeader.EmailOf((await AuthState).User);
+        _sound = await JS.TryInvokeAsync<string>("powatchCues.level") ?? _sound;
+        _camera = await JS.TryInvokeAsync<string>("powatchCamera.selected") ?? string.Empty;
+        _cameras = Parse(await JS.TryInvokeAsync<string>("powatchCamera.list"));
+    }
 
-    [Parameter] public string? Section { get; set; }
+    private void OnChanged() => InvokeAsync(StateHasChanged);
 
-    private string _section = "recording";
-    private string? _applied;
-    private ErrorBoundary? _boundary;
+    public void Dispose() => Sensing.Changed -= OnChanged;
 
-    protected override void OnParametersSet()
+    private static (string Id, string Label)[] Parse(string? raw) =>
+        (raw ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('\t'))
+            .Where(parts => parts.Length == 2)
+            .Select(parts => (Id: parts[0], Label: parts[1]))
+            .ToArray();
+
+    private string[] CameraKeys => [DefaultCamera, .. _cameras.Select(c => c.Id)];
+
+    private string CameraLabel(string id) => id == DefaultCamera ? "Front camera (default)" : _cameras.FirstOrDefault(c => c.Id == id).Label ?? id;
+
+    private async Task SelectCameraAsync(string? id) =>
+        _camera = await JS.TryInvokeAsync<string>("powatchCamera.select", id is null or DefaultCamera ? string.Empty : id) ?? string.Empty;
+
+    private string ActivePresetLabel => ObservationPresets.Find(Sensing.ActivePreset)?.Name.ToUpperInvariant() ?? "CUSTOM";
+
+    private async Task CycleSoundAsync() => _sound = await JS.TryInvokeAsync<string>("powatchCues.cycle") ?? _sound;
+
+    private async Task DeleteAllAsync()
     {
-        if (Section == _applied) return;
-        _applied = Section;
-        if (Section is { } section && Sections.Any(t => t.Key == section)) _section = section;
-        else if (Section is { } old && Moved.TryGetValue(old, out var moved)) _section = moved;
+        var sure = await Dialogs.Confirm("Sessions, stats, people, and snapshots go for good.", "Delete everything?",
+            new ConfirmOptions { OkButtonText = "Yes, delete it all", CancelButtonText = "Keep it" });
+        if (sure != true) return;
+
+        _deleting = true;
+        try
+        {
+            if (Sensing.IsRunning) await Sensing.StopAsync();
+            if (await Api.DeleteMyDataAsync())
+            {
+                _dataMessage = "Everything was deleted. Starting afresh…";
+                await JS.TryInvokeVoidAsync("localStorage.removeItem", SensingSession.VoicesKey);
+                await JS.TryInvokeAsync<bool>("powatchMocap.clear");
+                StateHasChanged();
+                await Task.Delay(1200);
+                Navigation.NavigateTo("/", forceLoad: true);
+            }
+            else
+            {
+                _dataMessage = "Sensing stopped, but the server could not delete your data. Try again.";
+            }
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private async Task ResetBrowserDefaultsAsync()
+    {
+        for (var i = 0; i < 4 && await JS.TryInvokeAsync<string>("powatchCues.level") is { } level && level != "low"; i++)
+            await JS.TryInvokeAsync<string>("powatchCues.cycle");
+        await JS.TryInvokeAsync<string>("powatchCamera.select", string.Empty);
+        await Sensing.ApplyPresetAsync(ObservationPresets.FullId);
+        await Sensing.SetFullBodyCaptureAsync(false);
+        await Sensing.SetCaptionModelAsync(CaptionModels.Default);
+        _dataMessage = "Browser defaults restored.";
     }
 }

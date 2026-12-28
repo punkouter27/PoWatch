@@ -7,12 +7,10 @@ namespace PoWatch.E2EAPI;
 public sealed class RecapE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE2EFactory>
 {
     [Fact]
-    public async Task Days_get_a_readable_recap_and_sessions_a_pdf_without_any_ai_configured()
+    public async Task Days_get_a_readable_recap_without_any_ai_configured()
     {
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Fake-User", $"recap-{Guid.NewGuid():N}");
-        using var stranger = factory.CreateClient();
-        stranger.DefaultRequestHeaders.Add("X-Fake-User", $"nosy-{Guid.NewGuid():N}");
 
         var session = (await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequestDto { TimeZoneId = "UTC" }, cancellationToken: TestContext.Current.CancellationToken))
             .Content.ReadFromJsonAsync<SessionDto>(cancellationToken: TestContext.Current.CancellationToken))!;
@@ -37,24 +35,6 @@ public sealed class RecapE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE2EF
         Assert.Equal("First cat of the session", Assert.Single(daily.Moments).Text);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/recaps/day/yesterday", TestContext.Current.CancellationToken)).StatusCode);
-
-        await AssertPdfAsync(await client.GetAsync($"/api/recaps/session/{session.Id}.pdf", TestContext.Current.CancellationToken));
-        await AssertPdfAsync(await client.GetAsync($"/api/recaps/day/{day:yyyy-MM-dd}.pdf?tz=UTC", TestContext.Current.CancellationToken));
-        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/recaps/session/{session.Id}.pdf", TestContext.Current.CancellationToken)).StatusCode);
-    }
-
-    private static async Task AssertPdfAsync(HttpResponseMessage response)
-    {
-        if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
-        {
-            // QuestPDF ships no win-arm64 native binary; on such a host the failure must still be explained.
-            Assert.Contains("PDF engine", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
-            return;
-        }
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
-        var bytes = await response.Content.ReadAsByteArrayAsync();
-        Assert.Equal("%PDF"u8.ToArray(), bytes.Take(4).ToArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/recaps/session/{session.Id}.pdf", TestContext.Current.CancellationToken)).StatusCode);
     }
 }

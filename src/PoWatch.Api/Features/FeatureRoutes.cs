@@ -1,11 +1,9 @@
 using PoWatch.Api.Features.Ai;
-using PoWatch.Api.Features.Alerts;
 using PoWatch.Api.Features.Auth;
 using PoWatch.Api.Features.Data;
 using PoWatch.Api.Features.Dev;
 using PoWatch.Api.Features.Diagnostics;
 using PoWatch.Api.Features.Ingest;
-using PoWatch.Api.Features.Profile;
 using PoWatch.Api.Features.Recaps;
 using PoWatch.Api.Features.Regulars;
 using PoWatch.Api.Features.Sessions;
@@ -29,10 +27,8 @@ internal static class FeatureRoutes
         app.MapRecapsFeature();
         app.MapStoriesFeature();
         app.MapStatsFeature();
-        app.MapAlertsFeature();
         app.MapAiModelsFeature();
         app.MapDataFeature();
-        app.MapProfileFeature();
         app.MapHub<StatsHub>(StatsHub.Path).RequireAuthorization();
         app.MapDevSeedFeature(app.Environment);
         return app;

@@ -5,7 +5,7 @@
 
 <div class="session-story" data-test="session-story">
     <AudioBriefing Label="▶ Listen"
-                   LoadBriefing="@(() => Api.GetSessionBriefingAsync(SessionId, RecapStyles.Story, RecapLengths.Standard))"
+                   LoadBriefing="@(() => Api.GetSessionBriefingAsync(SessionId))"
                    FallbackText="@_story?.Story"
                    ParagraphCount="@ParagraphCount"
                    Disabled="@_loading"
@@ -82,7 +82,7 @@
         if (SessionId == _loaded) return;
         (_loaded, _loading, _story, _readingIndex) = (SessionId, true, null, -1);
         var id = SessionId;
-        var story = await Api.UpdateStoryAsync(id, retell: false, style: RecapStyles.Story, length: RecapLengths.Standard);
+        var story = await Api.UpdateStoryAsync(id);
         if (id != SessionId) return;
         (_story, _loading) = (story, false);
     }

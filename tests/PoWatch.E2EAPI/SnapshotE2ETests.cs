@@ -49,8 +49,17 @@ public sealed class SnapshotE2ETests(ApiE2EFactory factory) : IClassFixture<ApiE
         var moments = (await client.GetFromJsonAsync<List<MomentDto>>($"/api/sessions/{session.Id}/moments", cancellationToken: TestContext.Current.CancellationToken))!;
         Assert.Equal(["First cat of the session", "Motion spike"], moments.Select(m => m.Text));
         Assert.NotNull(moments[0].ImageUrl);
+        Assert.NotNull(moments[0].ImagePath);
         Assert.Null(moments[1].ImageUrl);
+        Assert.Null(moments[1].ImagePath);
         Assert.Equal(HttpStatusCode.OK, (await storage.GetAsync(moments[0].ImageUrl!, TestContext.Current.CancellationToken)).StatusCode);
+
+        // Same-origin proxy serves the owner's JPEG bytes and blocks strangers.
+        var filePath = Uri.EscapeDataString(moments[0].ImagePath!);
+        var proxied = await client.GetAsync($"/api/snapshots/file?path={filePath}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, proxied.StatusCode);
+        Assert.Equal("image/jpeg", proxied.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/snapshots/file?path={filePath}", TestContext.Current.CancellationToken)).StatusCode);
 
         // Someone else's session is simply not found, and naming someone else's snapshot path in one's
         // own moment yields no image link.

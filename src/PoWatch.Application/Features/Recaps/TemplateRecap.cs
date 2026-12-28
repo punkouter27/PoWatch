@@ -24,10 +24,7 @@ public sealed record RecapFacts(
     SpaceStatsDto? Space = null,
     SessionSummaryDto? DaySummary = null,
     IReadOnlyList<string>? NamedPeople = null,
-    string Style = RecapStyles.Story,
-    IReadOnlyList<string>? ContinuityNotes = null,
-    string? RoomLabel = null,
-    string Length = RecapLengths.Standard);
+    IReadOnlyList<string>? ContinuityNotes = null);
 
 /// <summary>
 /// The deterministic recap: always available, needs no AI, and is what an AI rewrite falls back to.
@@ -58,14 +55,11 @@ public static partial class TemplateRecap
         var hourly = BuildHourlyOccupancy(facts);
         var headline = BuildHeadline(facts, names, vsUsual);
 
-        var normalizedLength = RecapLengths.Normalize(facts.Length);
         return new RecapDto
         {
             Title = facts.Title,
             Subtitle = facts.Subtitle,
             Headline = headline,
-            Style = RecapStyles.Normalize(facts.Style),
-            Length = normalizedLength == RecapLengths.Standard ? null : normalizedLength,
             VsUsual = vsUsual,
             Vibes = vibes,
             PullQuotes = BuildPullQuotes(facts.Events),
@@ -91,22 +85,12 @@ public static partial class TemplateRecap
         };
     }
 
-    /// <summary>An ear-first spoken script for "Listen", sized to the requested length budget.</summary>
-    public static string SpokenBriefing(RecapDto recap, string? storyText = null, string length = RecapLengths.Standard)
+    /// <summary>An ear-first spoken script for "Listen".</summary>
+    public static string SpokenBriefing(RecapDto recap, string? storyText = null)
     {
         ArgumentNullException.ThrowIfNull(recap);
-        var budget = RecapLengths.Normalize(length) switch
-        {
-            RecapLengths.Quick => 500,
-            RecapLengths.Full => 2400,
-            _ => 1400,
-        };
-        var sentenceCap = RecapLengths.Normalize(length) switch
-        {
-            RecapLengths.Quick => 2,
-            RecapLengths.Full => 8,
-            _ => 4,
-        };
+        const int budget = 1400;
+        const int sentenceCap = 4;
 
         var parts = new List<string> { $"Here is {recap.Title}." };
         if (!string.IsNullOrWhiteSpace(recap.Headline))
@@ -120,7 +104,7 @@ public static partial class TemplateRecap
             parts.Add(EnsurePeriod(ForSpeech(string.Join(' ', sentences))));
         }
 
-        if (recap.PullQuotes.Count > 0 && RecapLengths.Normalize(length) != RecapLengths.Quick)
+        if (recap.PullQuotes.Count > 0)
             parts.Add($"One line overheard: \"{ForSpeech(recap.PullQuotes[0])}\".");
 
         if (!string.IsNullOrWhiteSpace(recap.VsUsual))
@@ -160,19 +144,10 @@ public static partial class TemplateRecap
         return string.Join(' ', cleaned.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
     }
 
-    /// <summary>Maps regular IDs to display names; collapses unnamed "Person N" labels to the sole named person when unambiguous.</summary>
+    /// <summary>Maps face profile names when unambiguous.</summary>
     private static Dictionary<string, string> ResolveNames(RecapFacts facts)
     {
-        var names = facts.Objects.Regulars.DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.DisplayName);
-        if (facts.NamedPeople is { Count: 1 } named && !string.IsNullOrWhiteSpace(named[0]))
-        {
-            var realName = named[0].Trim();
-            foreach (var key in names.Keys.ToList())
-            {
-                if (AnonymousPerson().IsMatch(names[key]))
-                    names[key] = realName;
-            }
-        }
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
         return names;
     }
 
@@ -316,12 +291,6 @@ public static partial class TemplateRecap
             1 => "There was one visit.",
             _ => string.Create(CultureInfo.InvariantCulture, $"There were {p.Visits} visits, about {p.VisitsPerHour:0.#} an hour, with up to {p.PeakConcurrency} at once.")
         });
-
-        if (facts.Objects.Regulars.FirstOrDefault() is { } top)
-        {
-            var topName = names.TryGetValue(top.Id, out var resolved) ? resolved : top.DisplayName;
-            parts.Add($"{topName} dropped by most ({Quantity(top.Visits, "visit")}, {Duration(TimeSpan.FromSeconds(top.DwellSeconds))} in frame).");
-        }
 
         if (p.BusiestStartUtc is { } busiest)
             parts.Add($"The busiest minute was {Local(busiest, facts.Zone)}.");

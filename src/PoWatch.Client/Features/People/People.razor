@@ -6,19 +6,6 @@
 <h1 class="visually-hidden">People</h1>
 
 <div class="people-stack">
-<div class="people-filter-bar">
-    <RadzenSelectBar TValue="string" @bind-Value="_view" Size="ButtonSize.Small" aria-label="Show people lists" data-test="people-view-filter">
-        <Items>
-            <RadzenSelectBarItem Text="All" Value="@("all")" />
-            <RadzenSelectBarItem Text="Face profiles" Value="@("faces")" />
-            <RadzenSelectBarItem Text="Visitors &amp; pets" Value="@("regulars")" />
-        </Items>
-    </RadzenSelectBar>
-    <span class="term-stat-hint">Face profiles match people by face; Visitors &amp; pets track recurring people and animals by appearance.</span>
-</div>
-
-@if (_view is "all" or "faces")
-{
 <TerminalPanel Title="Face profiles" Class="people-page" Test="people-page">
     <Aside>@(_loadError is not null ? "UNAVAILABLE" : $"{_people.Count} IDENTIFIED")</Aside>
     <ChildContent>
@@ -198,12 +185,6 @@
         }
     </ChildContent>
 </TerminalPanel>
-}
-
-@if (_view is "all" or "regulars")
-{
-<KnownRegulars />
-}
 </div>
 
 @code {
@@ -212,7 +193,6 @@
     private string? _actionError;
     private bool _busy;
     private string? _notice;
-    private string _view = "all";
     private List<PersonProfileDto> _people = [];
     private IReadOnlyList<PersonMergeSuggestionDto> _suggestions = [];
     private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);

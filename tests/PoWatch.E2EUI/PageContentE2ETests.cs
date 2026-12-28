@@ -40,7 +40,6 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.GetByTestId("away-open")).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex("journal/s/"));
         await Assertions.Expect(page.GetByTestId("away-visits")).Not.ToContainTextAsync("0", new() { Timeout = 15_000 });
         await Assertions.Expect(page.GetByTestId("away-card")).ToContainTextAsync("of the session");
-        await Assertions.Expect(page.GetByTestId("away-pdf")).ToHaveAttributeAsync("href", new System.Text.RegularExpressions.Regex(@"^api/recaps/session/.+\.pdf$"));
         await page.GetByTestId("away-close").ClickAsync();
         await Assertions.Expect(page.GetByTestId("away-card")).Not.ToBeVisibleAsync();
         await page.AssertNoBlazorErrorAsync();
@@ -77,8 +76,6 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
         await page.GetByTestId("header-stop").ClickAsync();
         // Leaving Live leaves the "session saved" line behind: nothing covers the Journal's controls.
         await page.GetByTestId("nav-journal").ClickAsync();
-        await page.GetByTestId("journal-explore").Locator("summary").ClickAsync();
-        await Assertions.Expect(page.Locator("[data-test=stats-patterns] .rz-chart svg").First).ToBeVisibleAsync(new() { Timeout = 30_000 });
         await Assertions.Expect(page.GetByTestId("away-card")).ToHaveCountAsync(0);
         await page.GetByTestId("history-prev").ClickAsync(new() { Timeout = 5_000 });
         await page.GoToSystemAsync();
@@ -88,26 +85,14 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
     }
 
     [E2EFact]
-    public async Task New_people_are_recognised_anonymously_and_nobody_is_asked_to_name_them()
+    public async Task People_page_renders_face_profiles_without_regulars_filter()
     {
-        // A fresh user: storage persists across requests in the fixture, so a reused guest already knows the walker and the cat.
         await using var page = await PoWatchPage.SignedInAsync(fixture.Browser, user: $"anon-{Guid.NewGuid():N}");
 
-        await page.StartDemoAsync();
-
-        // The demo walker is recognised as "Person 1" in frame; the bell never offers to name anyone.
-        await Assertions.Expect(page.GetByTestId("live-tracks")).ToContainTextAsync("Person 1", new() { Timeout = 25_000 });
-        await page.GetByTestId("tray-toggle").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("tray-panel")).ToBeVisibleAsync();
-        await Assertions.Expect(page.Locator("[data-test=tray-panel] input")).ToHaveCountAsync(0);
-        await page.Keyboard.PressAsync("Escape");
-        await page.GetByTestId("header-stop").ClickAsync();
-
-        // People's "Known people" board is a read-only list: labels, counts, no name boxes or merge.
         await page.GetByTestId("nav-people").ClickAsync();
-        var board = page.GetByTestId("regulars-board");
-        await Assertions.Expect(page.GetByTestId("regulars-table")).ToContainTextAsync("Person 1");
-        await Assertions.Expect(board.Locator(".regular-card input")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("people-page")).ToBeVisibleAsync(new() { Timeout = 30_000 });
+        await Assertions.Expect(page.GetByTestId("people-view-filter")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("regulars-board")).ToHaveCountAsync(0);
         await page.AssertNoBlazorErrorAsync();
     }
 
@@ -149,17 +134,11 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
 
         // The day opens in the same reader.
         await page.GetByTestId("journal-day").First.ClickAsync();
-        await Assertions.Expect(page.GetByTestId("history-calendar")).ToBeHiddenAsync();
-        await page.GetByTestId("journal-explore").Locator("summary").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("history-calendar")).ToBeVisibleAsync();
         await Assertions.Expect(page.GetByTestId("history-occupancy")).ToContainTextAsync("%", new() { Timeout = 30_000 });
 
-        // The day's recap reads as a sentence and downloads as a real PDF.
+        // The day's recap reads as a sentence.
         await Assertions.Expect(page.GetByTestId("history-recap")).ToContainTextAsync("WRITTEN BY TEMPLATE");
-        var pdfHref = await page.GetByTestId("history-recap-pdf").GetAttributeAsync("href");
-        var pdf = await page.APIRequest.GetAsync($"{PlaywrightFixture.BaseUrl}/{pdfHref}", new() { Headers = PoWatchPage.As(user) });
-        Assert.True(pdf.Ok || pdf.Status == 503, $"recap PDF returned {pdf.Status}");
-        if (pdf.Ok) Assert.Equal("%PDF"u8.ToArray(), (await pdf.BodyAsync()).Take(4).ToArray());
+        await Assertions.Expect(page.GetByTestId("history-recap-pdf")).ToHaveCountAsync(0);
 
         // The day replays minute by minute over its timeline, with its moments and time-lapse under it.
         await Assertions.Expect(page.GetByTestId("replay-scrub")).ToBeVisibleAsync(new() { Timeout = 30_000 });
@@ -183,13 +162,7 @@ public sealed class PageContentE2ETests(PlaywrightFixture fixture)
         await Assertions.Expect(page.Locator(".journal-browse-link")).ToBeVisibleAsync();
         await page.Locator(".journal-browse-link").ClickAsync();
         await Assertions.Expect(page.GetByTestId("journal-days")).ToBeInViewportAsync();
-        await page.GetByTestId("journal-period").GetByText("Week", new() { Exact = true }).ClickAsync();
-        await Assertions.Expect(page.GetByTestId("period-story")).ToBeVisibleAsync();
-        Assert.Contains("view=week", page.Url, StringComparison.Ordinal);
-        await page.GetByTestId("period-prev").ClickAsync();
-        Assert.Contains("date=", page.Url, StringComparison.Ordinal);
-        await page.GoBackAsync();
-        await Assertions.Expect(page.GetByTestId("history-day")).ToHaveTextAsync(today!);
+        await Assertions.Expect(page.GetByTestId("journal-period")).ToHaveCountAsync(0);
         await page.AssertNoBlazorErrorAsync();
     }
 

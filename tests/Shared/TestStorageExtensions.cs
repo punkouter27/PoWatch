@@ -33,11 +33,9 @@ internal static class TestStorageExtensions
         services.Replace(ServiceDescriptor.Singleton<IIngestLedger, InMemoryIngestLedger>());
         services.Replace(ServiceDescriptor.Singleton<IRollupStore, InMemoryRollupStore>());
         services.Replace(ServiceDescriptor.Singleton<ISnapshotStore, InMemorySnapshotStore>());
-        services.Replace(ServiceDescriptor.Singleton<IRegularStore, InMemoryRegularStore>());
         services.Replace(ServiceDescriptor.Singleton<IPersonProfileStore, InMemoryPersonProfileStore>());
         services.Replace(ServiceDescriptor.Singleton<IPersonDayStore, InMemoryPersonDayStore>());
         services.Replace(ServiceDescriptor.Singleton<IUserDataStore, InMemoryUserDataStore>());
-        services.Replace(ServiceDescriptor.Singleton<IProfileStore, InMemoryProfileStore>());
         services.Replace(ServiceDescriptor.Singleton<IStoryStore, InMemoryStoryStore>());
         services.Replace(ServiceDescriptor.Singleton<IUserMediaStore, InMemoryUserMediaStore>());
         services.AddSingleton<InMemoryAiStore>();

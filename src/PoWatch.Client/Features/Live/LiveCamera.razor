@@ -6,21 +6,10 @@
     <Aside>
         @if (Sensing.IsRunning)
         {
-            @* What is drawn over the picture, in one menu: the camera's title bar keeps only Pause and Expand. *@
             <details class="export-menu cam-view-menu" data-test="cam-view-menu">
                 <summary class="pw-plain cam-ctrl" title="What to show over the camera">View ▾</summary>
                 <div class="export-menu-items cam-view-items" role="group" aria-label="Camera overlays">
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showBoxes ? "true" : "false")" Click="() => _showBoxes = !_showBoxes" title="Toggle object boxes" data-test="cam-toggle-boxes"><span>Boxes</span><b>@OnOff(_showBoxes)</b></RadzenButton>
-                    @if (!L.Demo)
-                    {
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showFaces ? "true" : "false")" Click="ToggleFaceOverlayAsync" title="Toggle face points and labels" data-test="cam-toggle-faces"><span>Faces</span><b>@OnOff(_showFaces)</b></RadzenButton>
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showPose ? "true" : "false")" Click="TogglePoseOverlayAsync" title="Toggle pose skeleton" data-test="cam-toggle-pose"><span>Pose</span><b>@OnOff(_showPose)</b></RadzenButton>
-                        @if (OpticalFocus)
-                        {
-                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showHud ? "true" : "false")" Click="ToggleHudOverlayAsync" title="Toggle tactical face reticule, FOREHEAD/SKIN ROI boxes and ΔG callout" data-test="cam-toggle-hud"><span>ROI HUD</span><b>@OnOff(_showHud)</b></RadzenButton>
-                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_pulseGlow ? "true" : "false")" Click="TogglePulseGlowAsync" title="Temporally amplify green skin reflectance glow in sync with the pulse wave" data-test="cam-toggle-pulse-glow"><span>Pulse glow</span><b>@OnOff(_pulseGlow)</b></RadzenButton>
-                        }
-                    }
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showOverlays ? "true" : "false")" Click="ToggleOverlaysAsync" title="Toggle detection boxes, face points, and pose skeleton" data-test="cam-toggle-overlays"><span>Overlays</span><b>@OnOff(_showOverlays)</b></RadzenButton>
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
                 </div>
             </details>
@@ -32,9 +21,6 @@
         {
             <span>STANDBY</span>
         }
-        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(OpticalFocus ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")" Click="OnToggleOpticalFocus" title="@(OpticalFocus ? "Exit split-screen Optical Pulse HUD" : "Focus Camera + Optical Pulse split-screen HUD")" data-test="cam-optical-focus">
-            Pulse HUD
-        </RadzenButton>
         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain cam-ctrl" Click="OnToggleExpand" title="@(Expanded ? "Exit expanded view" : "Expand camera")" data-test="cam-expand">
             @(Expanded ? "⤡" : "⤢")
         </RadzenButton>
@@ -43,25 +29,22 @@
         @* The camera element itself lives in the layout and is docked over this slot. *@
         <div class="live-stage">
             <div class="live-feed @(PrivacyBlur ? "live-feed--blur" : null)" @ref="Slot">
-                @if (Sensing.IsRunning && !Sensing.Paused && _showBoxes)
+                @if (Sensing.IsRunning && !Sensing.Paused && _showOverlays)
                 {
                     @foreach (var track in L.Tracks)
                     {
-                        var reg = L.RegularFor(track.TrackId);
-                        var selected = SelectedRegularId is not null && reg?.Id == SelectedRegularId;
                         var dwell = DisplayText.Duration((DateTimeOffset.UtcNow - track.FirstSeenUtc).TotalSeconds);
                         var distM = Math.Clamp(0.85 / Math.Max(0.15, track.Box.Y1 - track.Box.Y0), 0.4, 6.0);
-                        <div @key="track.TrackId" class="live-box @(track.Label == "person" ? "live-box--person" : string.Empty) @(selected ? "live-box--selected" : string.Empty)"
+                        <div @key="track.TrackId" class="live-box @(track.Label == "person" ? "live-box--person" : string.Empty)"
                              data-uncertain="@(track.Box.Score < 0.6 ? "true" : "false")"
                              style="left: @Pct(track.Box.X0 * 100)%; top: @Pct(track.Box.Y0 * 100)%; width: @Pct((track.Box.X1 - track.Box.X0) * 100)%; height: @Pct((track.Box.Y1 - track.Box.Y0) * 100)%;">
-                            <span title="@($"Confidence {track.Box.Score:P0} · ~{distM:0.0}m · Track {track.TrackId}")">@(reg?.DisplayName ?? track.Label) · @dwell · ~@(distM.ToString("0.0", CultureInfo.InvariantCulture))m</span>
+                            <span title="@($"Confidence {track.Box.Score:P0} · ~{distM:0.0}m · Track {track.TrackId}")">@(L.PersonNameForTrack(track.TrackId) ?? track.Label) · @dwell · ~@(distM.ToString("0.0", CultureInfo.InvariantCulture))m</span>
                         </div>
                     }
                 }
 
                 @if (!Sensing.IsRunning)
                 {
-                    @* First run, in three steps; the demo is the one other way in (Journal no longer repeats it). *@
                     <div class="live-standby" data-test="live-standby">
                         <ol class="live-steps">
                             <li><b>Start camera</b> to begin watching on this device</li>
@@ -90,7 +73,6 @@
                 }
                 @if (Sensing.IsRunning)
                 {
-                    @* A broadcast-style corner readout: on air, the clock, who is in view, how long it has run. *@
                     <div class="live-hud" aria-hidden="true" data-test="live-hud">
                         <span class="@(Sensing.Paused ? "live-hud-paused" : "live-hud-rec")">●</span> @DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
                         · @(Sensing.Paused ? "PAUSED" : $"{L.PeopleNow} IN VIEW")
@@ -112,21 +94,14 @@
 @code {
     [Parameter] public bool Expanded { get; set; }
     [Parameter] public EventCallback OnToggleExpand { get; set; }
-    [Parameter] public bool OpticalFocus { get; set; }
-    [Parameter] public EventCallback OnToggleOpticalFocus { get; set; }
     [Parameter] public bool Starting { get; set; }
     [Parameter] public EventCallback OnStartCamera { get; set; }
-    [Parameter] public string? SelectedRegularId { get; set; }
     [Parameter] public bool PrivacyBlur { get; set; }
     [Parameter] public EventCallback<bool> PrivacyBlurChanged { get; set; }
 
     public ElementReference Slot { get; private set; }
 
-    private bool _showBoxes = true;
-    private bool _showFaces = true;
-    private bool _showHud = true;
-    private bool _pulseGlow;
-    private bool _showPose = true;
+    private bool _showOverlays = true;
 
     private LiveSensingState L => Sensing.Live;
 
@@ -137,27 +112,10 @@
 
     private Task TogglePrivacyBlurAsync() => PrivacyBlurChanged.InvokeAsync(!PrivacyBlur);
 
-    private async Task ToggleFaceOverlayAsync()
+    private async Task ToggleOverlaysAsync()
     {
-        _showFaces = !_showFaces;
-        await JS.TryInvokeVoidAsync("powatchFaces.setVisible", _showFaces);
-    }
-
-    private async Task ToggleHudOverlayAsync()
-    {
-        _showHud = !_showHud;
-        await JS.TryInvokeVoidAsync("powatchFaces.setHudMode", _showHud);
-    }
-
-    private async Task TogglePulseGlowAsync()
-    {
-        _pulseGlow = !_pulseGlow;
-        await JS.TryInvokeVoidAsync("powatchFaces.setPulseGlow", _pulseGlow);
-    }
-
-    private async Task TogglePoseOverlayAsync()
-    {
-        _showPose = !_showPose;
-        await JS.TryInvokeVoidAsync("powatchBodies.setVisible", _showPose);
+        _showOverlays = !_showOverlays;
+        await JS.TryInvokeVoidAsync("powatchFaces.setVisible", _showOverlays);
+        await JS.TryInvokeVoidAsync("powatchBodies.setVisible", _showOverlays);
     }
 }
