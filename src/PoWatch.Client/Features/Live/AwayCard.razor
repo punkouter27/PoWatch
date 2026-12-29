@@ -15,10 +15,17 @@
         <span class="term-stat-hint">@tag · @DisplayText.Duration(recap.Session.DurationSeconds)</span>
         @if (_presence is { } p)
         {
+            var summary = recap.Session.Summary;
+            var focusPct = summary?.Desk is { PresentSeconds: > 10 } d ? (double?)(d.FocusSeconds / d.PresentSeconds) : null;
+            var upright = summary?.Bodies?.PostureScore;
+            var energy = summary is null ? null : PoWatch.Shared.Services.DeskWellness.ComputeAlertnessScore(
+                null, 0, summary.Faces?.BlinkRate?.Mean, summary.Bodies?.MeanNeckAngleDeg, upright, summary.Bodies?.MeanFidgetIndex, summary.Faces?.HeartRate?.Mean);
             <span class="away-facts">
-                <span data-test="away-visits"><b>@p.Visits.ToString(CultureInfo.InvariantCulture)</b> visits</span>
-                <span><b>@p.Occupancy.ToString("0%", CultureInfo.InvariantCulture)</b> of the session in frame</span>
-                <span>peak <b>@p.PeakConcurrency.ToString(CultureInfo.InvariantCulture)</b></span>
+                <span data-test="away-visits"><b>@p.Occupancy.ToString("0%", CultureInfo.InvariantCulture)</b> active</span>
+                @if (focusPct is { } fp) { <span><b>@fp.ToString("0%", CultureInfo.InvariantCulture)</b> focused</span> }
+                @if (upright is { } up) { <span><b>@up.ToString("0", CultureInfo.InvariantCulture)%</b> upright</span> }
+                @if (energy is { } en) { <span>energy <b>@en/100</b></span> }
+                <span><b>@p.Visits.ToString(CultureInfo.InvariantCulture)</b> visits</span>
             </span>
         }
         else

@@ -1,4 +1,6 @@
+@* Journal toolbar with Previous/Next ACTIVE day navigation (#4) and mobile Days drawer toggle (#12). *@
 @inject NavigationManager Navigation
+@inject PoWatchApiClient Api
 
 <div class="journal-toolbar">
     <RadzenBreadCrumb>
@@ -15,26 +17,56 @@
     </RadzenBreadCrumb>
     <div class="journal-controls" data-test="history-toolbar">
         <span class="history-nav">
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="() => Move(-1)"
-                    aria-label="Previous day" data-test="history-prev">◀</RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="GoPrevActive"
+                          Disabled="@(_activeDays.Count > 0 && PrevActiveDay is null)"
+                          title="@(PrevActiveDay is { } pd ? $"Previous active day ({pd:d MMM})" : "Previous day")"
+                          aria-label="Previous active day" data-test="history-prev">◀</RadzenButton>
             <span class="history-day" data-test="history-day">@Day.ToString("d MMM yyyy", CultureInfo.CurrentCulture)</span>
             <RadzenDatePicker TValue="DateOnly" Value="@Day" ValueChanged="@Go" ShowInput="false"
                               Max="@Today.ToDateTime(TimeOnly.MinValue)" class="history-pick" aria-label="Pick a date" />
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="() => Move(1)" Disabled="@(Day >= Today)"
-                    aria-label="Next day" data-test="history-next">▶</RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="GoNextActive"
+                          Disabled="@(Day >= Today || (_activeDays.Count > 0 && NextActiveDay is null))"
+                          title="@(NextActiveDay is { } nd ? $"Next active day ({nd:d MMM})" : "Next day")"
+                          aria-label="Next active day" data-test="history-next">▶</RadzenButton>
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="() => Go(Today)" Disabled="@(Day == Today && Session is null)" aria-label="Go to today">Today</RadzenButton>
         </span>
-        <a href="@($"{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#journal-browse")"
-           class="term-button journal-browse-link">Choose day or session ↓</a>
+        @if (OnToggleDaysDrawer.HasDelegate)
+        {
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button journal-browse-link"
+                          Click="OnToggleDaysDrawer" data-test="journal-days-drawer-btn">Days &amp; sessions</RadzenButton>
+        }
     </div>
 </div>
 
 @code {
     [Parameter] public DateOnly Day { get; set; }
     [Parameter] public SessionDto? Session { get; set; }
+    [Parameter] public EventCallback OnToggleDaysDrawer { get; set; }
+
+    private List<DateOnly> _activeDays = [];
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 
+    protected override async Task OnInitializedAsync()
+    {
+        var sessions = await Api.ListSessionsAsync(100);
+        _activeDays = [.. sessions
+            .Where(s => s.IsRunning || s.DurationSeconds >= 10)
+            .Select(s => DateOnly.FromDateTime(s.StartedUtc.ToLocalTime().DateTime))
+            .Distinct()
+            .Order()];
+    }
+
+    private DateOnly? PrevActiveDay => _activeDays.Where(d => d < Day).Cast<DateOnly?>().LastOrDefault();
+    private DateOnly? NextActiveDay => _activeDays.Where(d => d > Day).Cast<DateOnly?>().FirstOrDefault();
+
     private void Go(DateOnly day) => Navigation.NavigateTo(StoryLinks.Day(day));
-    private void Move(int step) => Go(Day.AddDays(step) > Today ? Today : Day.AddDays(step));
+
+    private void GoPrevActive() => Go(PrevActiveDay ?? Day.AddDays(-1));
+
+    private void GoNextActive()
+    {
+        var target = NextActiveDay ?? Day.AddDays(1);
+        Go(target > Today ? Today : target);
+    }
 }

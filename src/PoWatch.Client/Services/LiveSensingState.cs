@@ -150,8 +150,11 @@ public sealed class LiveSensingState
     public string? LastSound { get; private set; }
     public DateTimeOffset? LastSoundUtc { get; private set; }
 
-    /// <summary>Latest microphone loudness level in [0, 1].</summary>
+    /// <summary>Latest microphone loudness level in [0, 1] and 5s calibrated ambient noise floor (#18).</summary>
     public double SoundLevel { get; private set; }
+    public double? AmbientNoiseFloor { get; private set; }
+    private double _noiseFloorSum;
+    private int _noiseFloorCount;
 
     /// <summary>When the latest highlight snapshot was captured, for HUD feedback.</summary>
     public DateTimeOffset? LastSnapshotUtc { get; private set; }
@@ -267,6 +270,13 @@ public sealed class LiveSensingState
     public void RecordSoundLevel(double mean)
     {
         SoundLevel = Math.Clamp(mean, 0, 1);
+        // Auto-calibrate baseline room noise floor over the first 5 quiet samples (#18).
+        if (_noiseFloorCount < 5 && SoundLevel < 0.35)
+        {
+            _noiseFloorSum += SoundLevel;
+            _noiseFloorCount++;
+            AmbientNoiseFloor = _noiseFloorSum / _noiseFloorCount;
+        }
         SoundMinutes.Add(SoundLevel, DateTimeOffset.UtcNow);
     }
 

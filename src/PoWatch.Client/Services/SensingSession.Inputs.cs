@@ -334,10 +334,20 @@ public sealed partial class SensingSession
         var now = time.GetUtcNow();
         var withCaption = _vlm.IsDue;
         var frame = _scene!.Next(now, withCaption);
+        Live.RecordLighting(4800);
         AddPixel(frame.Pixels);
         // The demo room is heard too, so the transcript and the story's sounds work without a microphone.
         var sound = _scene.Hear(now);
         _batcher.AddSound(now, sound.Level, sound.Level);
+        Live.RecordSoundLevel(sound.Level);
+        Desk.OnSound(DeskSeconds, sound.Speech is not null ? 0.7 : 0.05);
+        // Deterministic synthetic desk habits & alertness (#19) so every Live widget runs cleanly in Demo mode.
+        var hasPerson = frame.Detections.Any(d => d.Label == "person");
+        if (hasPerson)
+        {
+            Desk.OnFace(DeskSeconds, new DeskFrame(LookingAtScreen: true, TooClose: false, PitchDeg: 10, EyesClosed: false, MouthOpen: sound.Speech is not null ? 0.09 : 0.01));
+            Live.RecordAlertness(DeskWellness.ComputeAlertnessScore(0.03, 0, 15, 11, 88, 18, 68), now);
+        }
         if (sound.Speech is { } said) AddHeard(now, said);
         if (sound.Sound is { } label)
         {
@@ -356,6 +366,8 @@ public sealed partial class SensingSession
 
     private async Task VlmTickAsync(CancellationToken ct)
     {
+        // #17 Adaptive latency guard: pause background caption inference when detector latency exceeds 250ms.
+        if (Live.DetectorLatencyMs > 250) return;
         // The grounded prompt doubles as the scene key: same objects, same counts, same prompt.
         var prompt = CaptionParser.Prompt(_inFrame ?? []);
         var scene = _inFrame is null ? null : prompt;

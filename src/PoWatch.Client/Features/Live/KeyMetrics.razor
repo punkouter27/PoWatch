@@ -72,7 +72,7 @@
         {
             var d = Sensing.Desk;
             var conv = Sensing.Conversation.Summary();
-            var noise = DeskWellness.NoiseLevel(L.SoundLevel);
+            var noise = DeskWellness.NoiseLevel(L.SoundLevel, L.AmbientNoiseFloor);
             var paceText = L.LatestProsody?.WordsPerMin is { } wpm
                 ? $"{wpm:0} wpm"
                 : L.MeanWordsPerMin is { } mwpm ? $"{mwpm:0} wpm avg" : "—";

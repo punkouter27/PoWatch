@@ -29,10 +29,19 @@
 
         @if (Sensing.Live.PendingBatches > 0)
         {
-            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-outbox" Click="FlushOutboxAsync" data-test="outbox-chip"
-                    title="10-second batches waiting in this browser's outbox. They resend automatically; press to send now.">
-                @Sensing.Live.PendingBatches queued
-            </RadzenButton>
+            <details class="export-menu outbox-menu" data-test="outbox-chip">
+                <summary class="pw-plain term-outbox" title="Batches waiting to sync; click for retry or discard">
+                    @Sensing.Live.PendingBatches queued ▾
+                </summary>
+                <div class="export-menu-items" role="group" aria-label="Queued batches recovery">
+                    <span class="term-stat-hint outbox-note">
+                        @Sensing.Live.PendingBatches batch@(Sensing.Live.PendingBatches == 1 ? string.Empty : "es") waiting to sync.
+                        @(Sensing.Live.LastError is { Length: > 0 } err ? $" ({err})" : " Resends automatically.")
+                    </span>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" Click="FlushOutboxAsync" data-test="outbox-retry"><span>Retry sync now</span><b>↻</b></RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item term-menu-item--danger" Click="DiscardOutboxAsync" data-test="outbox-discard"><span>Discard stale batches</span><b>×</b></RadzenButton>
+                </div>
+            </details>
         }
         @if (Sensing.Live.LostTicks > 0)
         {
@@ -87,6 +96,7 @@
         user.FindFirst(ClaimTypes.Email)?.Value ?? user.FindFirst("preferred_username")?.Value ?? user.Identity?.Name ?? "Signed in";
 
     private Task FlushOutboxAsync() => Sensing.SendOutboxAsync();
+    private Task DiscardOutboxAsync() => Sensing.ClearOutboxAsync();
 
     private bool _signingOut;
 

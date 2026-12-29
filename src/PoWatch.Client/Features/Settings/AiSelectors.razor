@@ -41,6 +41,21 @@
             }
         </div>
         <div class="ai-model">
+            <span class="ai-model-label" title="Estimates age, presentation, mood, and returning person IDs on-device.">FACES</span>
+            @if (Sensing.ReadFaces && Sensing.IsRunning && !Sensing.Live.Demo)
+            {
+                <ModelLoad Status="@Load("faces")" Prefix="AGE · ID · MOOD" CpuByDesign="true" Test="ai-faces-status" />
+                @if (Load("faces")?.Phase == "failed")
+                {
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain ai-model-pull" Click="RetryFacesAsync" data-test="ai-faces-retry">RETRY</RadzenButton>
+                }
+            }
+            else
+            {
+                <span class="ai-model-status" data-test="ai-faces-status">@(!Sensing.ReadFaces ? "OFF" : Sensing.Live.Demo && Sensing.IsRunning ? "DEMO · SYNTHETIC" : "STARTS WITH THE CAMERA")</span>
+            }
+        </div>
+        <div class="ai-model">
             <label for="ai-hearing" title="Words (Whisper), sounds (AST) and voices (WavLM), all heard on this machine; never the audio itself.">HEARS</label>
             <RadzenDropDown TValue="string" Data="@HearingKeys" Value="@(Sensing.Listening ? "on" : "off")" Change="@(v => SelectHearingAsync(v as string))"
                             Name="ai-hearing" data-test="ai-hearing" data-value="@(Sensing.Listening ? "on" : "off")"
@@ -168,6 +183,8 @@
     private string? PullCommand => _inference?.OllamaMissing is { Length: > 0 } missing ? $"ollama pull {missing}" : null;
 
     /// <summary>Copies the pull command. There is nothing to install from here, so the clipboard is the handover.</summary>
+    private Task RetryFacesAsync() => JS.TryInvokeVoidAsync("powatchFaces.retryModels");
+
     private async Task CopyPullAsync()
     {
         if (PullCommand is not { } command) return;

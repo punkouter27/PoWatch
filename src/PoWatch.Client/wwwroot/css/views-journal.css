@@ -95,8 +95,9 @@
 
 @media (min-width: 960px) {
     .journal { grid-template-columns: minmax(260px, 1fr) minmax(0, 2.6fr); align-items: start; }
-    .journal-index { order: -1; }
+    .journal-sidebar { order: -1; }
 }
+.journal-drawer-bar { display: none; }
 .journal-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 12px; background: var(--term-surface); border: 1px solid var(--term-line); border-radius: var(--term-radius); }
 .journal-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .journal-browse-link { display: none !important; }
@@ -105,6 +106,19 @@
     .journal-browse-link { display: inline-flex !important; }
     .journal-controls .history-nav { flex-wrap: wrap; }
     .journal-toolbar .rz-breadcrumb { flex-wrap: wrap; overflow-wrap: anywhere; }
+    /* #12: Collapsible Days & Sessions drawer on narrow screens (no endless scrolling below reader). */
+    .journal-sidebar { display: none; }
+    .journal-sidebar--open {
+        display: grid;
+        gap: 8px;
+        position: fixed;
+        inset: var(--po-header-h) 0 var(--term-bottom-bar) 0;
+        z-index: 40;
+        padding: 10px;
+        background: var(--term-bg);
+        overflow-y: auto;
+    }
+    .journal-drawer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 2px; }
 }
 
 

@@ -820,6 +820,19 @@
     .face-kpi-row--vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dash-grid .metric-cards--focus { grid-template-columns: minmax(0, 1fr); }
     .live-hud { font-size: 10px; max-width: calc(100% - 16px); flex-wrap: wrap; }
+    .header-demo-btn { display: none !important; }
+}
+
+/* Outbox recovery popover (#1) & dark-mode high contrast (#10) */
+.outbox-menu > summary { list-style: none; }
+.outbox-menu > summary::-webkit-details-marker { display: none; }
+.outbox-note { display: block; padding: 6px 10px; line-height: 1.4; }
+.header-demo-btn { margin-left: 4px; }
+
+@media (prefers-color-scheme: dark) {
+    .comfort-pill--good, .desk-coach--good { color: #ecfdf5; }
+    .comfort-pill--warn, .desk-coach--warn { color: #fef3c7; }
+    .comfort-pill--live { color: #e0e7ff; }
 }
 
 

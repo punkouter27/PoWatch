@@ -4,7 +4,7 @@
 @implements IDisposable
 @inject SensingSession Sensing
 
-@if (Sensing.IsRunning && !Sensing.Live.Demo)
+@if (Sensing.IsRunning)
 {
     var cue = Sensing.Paused
         ? new CoachCue("paused", "Privacy shutter on — sensing paused.", "info", false)

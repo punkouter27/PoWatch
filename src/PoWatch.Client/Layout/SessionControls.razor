@@ -21,8 +21,11 @@
     else
     {
         <RadzenButton Text="@(_starting ? "Starting..." : "Start camera")" Icon="videocam" Size="ButtonSize.Small"
-                      class="header-start-btn" Disabled="@_starting" Click="StartCameraAsync"
+                      class="header-start-btn" Disabled="@_starting" Click="() => StartModeAsync(demo: false)"
                       title="Start camera" aria-label="Start camera" data-test="start-camera" />
+        <RadzenButton Text="Demo" ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button header-demo-btn"
+                      Disabled="@_starting" Click="() => StartModeAsync(demo: true)"
+                      title="Run deterministic synthetic demo without a webcam" aria-label="Try demo mode" data-test="header-demo" />
     }
 </span>
 
@@ -41,14 +44,14 @@
         _clock = new Timer(_ => { if (Sensing.IsRunning) InvokeAsync(StateHasChanged); }, null, 1000, 1000);
     }
 
-    private async Task StartCameraAsync()
+    private async Task StartModeAsync(bool demo)
     {
         if (_starting) return;
         _starting = true;
         LiveHeader.SetStartError(null);
         try
         {
-            LiveHeader.SetStartError(await Sensing.StartAsync(demo: false));
+            LiveHeader.SetStartError(await Sensing.StartAsync(demo));
         }
         finally
         {

@@ -190,6 +190,18 @@
     return [(points[a][0] + points[b][0]) / 2, ((points[a][1] + points[b][1]) / 2) * _aspect];
   }
 
+  // #16: Lightweight EMA smoothing on 33 pose keypoints so Neck°/Trunk°/slouch never jitter near 18°.
+  const SMOOTH_ALPHA = 0.35;
+
+  function smoothArr(prev, curr) {
+    if (!prev || prev.length !== curr.length) return curr;
+    return curr.map((pt, i) => [
+      prev[i][0] + (SMOOTH_ALPHA * (pt[0] - prev[i][0])),
+      prev[i][1] + (SMOOTH_ALPHA * (pt[1] - prev[i][1])),
+      pt[2],
+    ]);
+  }
+
   function follow(bodies) {
     const free = [..._slots];
     _slots = bodies.map((body) => {
@@ -200,7 +212,10 @@
         if (d < bestDistance) { best = i; bestDistance = d; }
       });
       const known = best >= 0 ? free.splice(best, 1)[0] : null;
-      return { slot: known?.slot ?? _nextSlot++, cx, cy, body };
+      const smoothed = known
+        ? { points: smoothArr(known.body.points, body.points), world: smoothArr(known.body.world, body.world) }
+        : body;
+      return { slot: known?.slot ?? _nextSlot++, cx, cy, body: smoothed };
     });
   }
 

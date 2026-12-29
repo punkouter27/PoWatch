@@ -26,7 +26,16 @@
 
         @if (!_loaded)
         {
-            <Skeleton Heights="@([120, 120])" />
+            <div class="people-grid" aria-busy="true" aria-label="Loading people">
+                @for (var i = 0; i < 4; i++)
+                {
+                    <div class="person-card person-card--skel">
+                        <RadzenSkeleton Variant="SkeletonVariant.Circular" Width="56px" Height="56px" Animation="SkeletonAnimation.Wave" />
+                        <RadzenSkeleton Variant="SkeletonVariant.Text" Animation="SkeletonAnimation.Wave" />
+                        <RadzenSkeleton Variant="SkeletonVariant.Rectangular" Height="72px" Animation="SkeletonAnimation.Wave" />
+                    </div>
+                }
+            </div>
         }
         else if (_loadError is not null)
         {

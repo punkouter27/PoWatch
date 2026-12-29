@@ -199,13 +199,18 @@ public static class DeskWellness
         _ => "Low energy",
     };
 
-    /// <summary>Ambient microphone loudness in plain English (Quiet / Normal / Loud).</summary>
-    public static (string Label, string Tone) NoiseLevel(double soundLevel) => soundLevel switch
+    /// <summary>Ambient microphone loudness in plain English (Quiet / Normal / Loud), calibrated against room floor when available (#18).</summary>
+    public static (string Label, string Tone) NoiseLevel(double soundLevel, double? noiseFloor = null)
     {
-        < 0.14 => ("Quiet", "good"),
-        < 0.38 => ("Normal", "neutral"),
-        _ => ("Loud", "warn"),
-    };
+        var floor = noiseFloor ?? 0.04;
+        var relative = Math.Max(0, soundLevel - (floor * 0.7));
+        return relative switch
+        {
+            < 0.12 => ("Quiet", "good"),
+            < 0.34 => ("Normal", "neutral"),
+            _ => ("Loud", "warn"),
+        };
+    }
 
     /// <summary>
     /// Deduplicates Journal keyframes so near-identical timestamps (e.g. two 10:32 snapshots) and

@@ -54,5 +54,7 @@
   const guard = (sessionId) => { running = sessionId; };
   const unguard = () => { running = null; };
 
-  window.powatchOutbox = { put, remove, waiting, guard, unguard };
+  const clear = () => store(() => run('readwrite', (s) => s.clear()), (m) => { m.clear(); });
+
+  window.powatchOutbox = { put, remove, waiting, clear, guard, unguard };
 })();

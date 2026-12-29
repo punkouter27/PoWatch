@@ -443,8 +443,15 @@
     return [x / points.length, (y / points.length) * _aspect];
   }
 
-  /** Gives each face the slot of the nearest face last frame, or a new one; slots not matched have left. */
+  // Sticky grace cache (#14): remember recently lost face slots for 2.5s so brief occlusions / head turns
+  // don't drop the person's name back to "…" and force a fresh identity read.
+  const STICKY_GRACE_MS = 2500;
+  let _recentGone = [];
+
+  /** Gives each face the slot of the nearest face last frame (or recently lost), or a new one. */
   function follow(faces) {
+    const nowMs = performance.now();
+    _recentGone = _recentGone.filter((g) => nowMs - g.atMs <= STICKY_GRACE_MS);
     const free = [..._slots];
     _slots = faces.map((points) => {
       const [cx, cy] = centre(points);
@@ -453,7 +460,15 @@
         const d = Math.hypot(s.cx - cx, s.cy - cy);
         if (d < bestDistance) { best = i; bestDistance = d; }
       });
-      const known = best >= 0 ? free.splice(best, 1)[0] : null;
+      let known = best >= 0 ? free.splice(best, 1)[0] : null;
+      if (!known && _recentGone.length > 0) {
+        let gBest = -1, gDist = FOLLOW_DISTANCE * 1.6;
+        _recentGone.forEach((g, i) => {
+          const d = Math.hypot(g.cx - cx, g.cy - cy);
+          if (d < gDist) { gBest = i; gDist = d; }
+        });
+        if (gBest >= 0) known = _recentGone.splice(gBest, 1)[0].face;
+      }
       return {
         slot: known?.slot ?? _nextSlot++,
         reads: known?.reads ?? 0,
@@ -469,6 +484,9 @@
         cx, cy, points,
       };
     });
+    for (const left of free) {
+      _recentGone.push({ cx: left.cx, cy: left.cy, atMs: nowMs, face: left });
+    }
   }
 
   /** Counts a blink on each face whose eyes closed this frame after being open the last. */
@@ -972,6 +990,7 @@
     _busy = false;
     _video = null;
     _slots = [];
+    _recentGone = [];
     _lockedSlot = null;
     _activeSlot = null;
     _sampleFps = 0;

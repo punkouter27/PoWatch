@@ -75,6 +75,13 @@ public sealed partial class SensingSession
             Store(SitNudgeKey, SitNudgeMinutes.ToString(CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>Sets the sit-break nudge interval in minutes (0 = off) and remembers it in this browser.</summary>
+    public Task SetSitNudgeMinutesAsync(int minutes)
+    {
+        SitNudgeMinutes = minutes;
+        return Store(SitNudgeKey, SitNudgeMinutes.ToString(CultureInfo.InvariantCulture));
+    }
+
     /// <summary>Chooses the caption model for this browser.</summary>
     public Task SetCaptionModelAsync(string model)
     {

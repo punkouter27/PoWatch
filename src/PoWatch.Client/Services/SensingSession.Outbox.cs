@@ -35,6 +35,15 @@ public sealed partial class SensingSession
     public Task SendOutboxAsync(CancellationToken ct = default) =>
         _sending.IsCompleted ? _sending = SendWaitingAsync(ct) : _sending;
 
+    /// <summary>Discards queued batches from this browser's outbox when the user chooses to clear a stalled backlog.</summary>
+    public async Task ClearOutboxAsync()
+    {
+        await js.TryInvokeVoidAsync("powatchOutbox.clear");
+        Live.PendingBatches = 0;
+        if (Live.LastError?.StartsWith("Offline", StringComparison.Ordinal) == true) Live.LastError = null;
+        Notify();
+    }
+
     private async Task SendWaitingAsync(CancellationToken ct)
     {
         List<OutboxEntryPayload> waiting;

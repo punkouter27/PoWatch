@@ -107,5 +107,12 @@
     }
   }
 
-  window.powatchFeed = { dock, undock, watchReturn, unwatchReturn, still, frame };
+  let _fitMode = false;
+
+  function setFitMode(fit) {
+    _fitMode = Boolean(fit);
+    if (_video) _video.style.objectFit = _fitMode ? 'contain' : 'cover';
+  }
+
+  window.powatchFeed = { dock, undock, watchReturn, unwatchReturn, still, frame, setFitMode };
 })();

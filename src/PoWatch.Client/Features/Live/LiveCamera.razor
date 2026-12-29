@@ -10,6 +10,7 @@
                 <summary class="pw-plain cam-ctrl" title="What to show over the camera">View ▾</summary>
                 <div class="export-menu-items cam-view-items" role="group" aria-label="Camera overlays">
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showHud ? "true" : "false")" Click="ToggleHudAsync" title="Toggle vitals HUD pill over the camera" data-test="cam-toggle-hud"><span>Vitals HUD</span><b>@OnOff(_showHud)</b></RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_fitFrame ? "true" : "false")" Click="ToggleFitFrameAsync" title="Fit whole frame without cropping vs fill tile" data-test="cam-toggle-fit"><span>Fit whole frame</span><b>@(_fitFrame ? "FIT" : "FILL")</b></RadzenButton>
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showOverlays ? "true" : "false")" Click="ToggleOverlaysAsync" title="Toggle detection boxes, face brackets, and pose skeleton" data-test="cam-toggle-overlays"><span>Overlays</span><b>@OnOff(_showOverlays)</b></RadzenButton>
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_debugRoi ? "true" : "false")" Click="ToggleDebugRoiAsync" title="Show forehead/cheek optical pulse ROI debug boxes and ΔG signal" data-test="cam-toggle-debug-roi"><span>Debug ROI</span><b>@OnOff(_debugRoi)</b></RadzenButton>
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
@@ -132,6 +133,7 @@
     public ElementReference Slot { get; private set; }
 
     private bool _showHud = true;
+    private bool _fitFrame;
     private bool _showOverlays = true;
     private bool _debugRoi;
 
@@ -146,6 +148,12 @@
     {
         _showHud = !_showHud;
         return Task.CompletedTask;
+    }
+
+    private async Task ToggleFitFrameAsync()
+    {
+        _fitFrame = !_fitFrame;
+        await JS.TryInvokeVoidAsync("powatchFeed.setFitMode", _fitFrame);
     }
 
     private Task TogglePrivacyBlurAsync() => PrivacyBlurChanged.InvokeAsync(!PrivacyBlur);

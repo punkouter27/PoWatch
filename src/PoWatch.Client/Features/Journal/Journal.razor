@@ -12,7 +12,7 @@
         @if (Id is null)
         {
             <WeeklyInsights />
-            <JournalToolbar Day="@_day" />
+            <JournalToolbar Day="@_day" OnToggleDaysDrawer="() => _daysDrawerOpen = !_daysDrawerOpen" />
         }
         @if (Id is { } id)
         {
@@ -23,7 +23,16 @@
             <DayReader Day="@_day" At="@At" />
         }
     </div>
-    <JournalIndex Day="@(Id is null ? _day : null)" SessionId="@Id" />
+    <div class="journal-sidebar @(_daysDrawerOpen ? "journal-sidebar--open" : null)">
+        @if (_daysDrawerOpen)
+        {
+            <div class="journal-drawer-bar">
+                <b>Days &amp; sessions</b>
+                <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="() => _daysDrawerOpen = false">Close</RadzenButton>
+            </div>
+        }
+        <JournalIndex Day="@(Id is null ? _day : null)" SessionId="@Id" />
+    </div>
 </div>
 
 @code {
@@ -38,6 +47,7 @@
     [SupplyParameterFromQuery(Name = "at")] public long? At { get; set; }
 
     private DateOnly _day = Today;
+    private bool _daysDrawerOpen;
 
     protected override void OnInitialized()
     {

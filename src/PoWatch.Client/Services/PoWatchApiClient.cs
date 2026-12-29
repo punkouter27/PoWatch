@@ -48,11 +48,14 @@ public sealed class PoWatchApiClient(HttpClient httpClient)
     /// </summary>
     public async Task<IngestBatchResultDto?> PostBatchAsync(Guid sessionId, IngestBatchDto batch, CancellationToken cancellationToken = default)
     {
-        using var response = await httpClient.PostAsJsonAsync($"api/sessions/{sessionId}/batches", batch, Json.IngestBatchDto, cancellationToken);
+        // #20: Cap ingest writes at 10s so a slow Azure Table call never stalls Journal/People HTTP/1.1 connections.
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+        using var response = await httpClient.PostAsJsonAsync($"api/sessions/{sessionId}/batches", batch, Json.IngestBatchDto, timeoutCts.Token);
         var retryable = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
         if (!retryable && (int)response.StatusCode is >= 400 and < 500) return null;
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync(Json.IngestBatchResultDto, cancellationToken);
+        return await response.Content.ReadFromJsonAsync(Json.IngestBatchResultDto, timeoutCts.Token);
     }
 
     /// <summary>A write link for one highlight snapshot; null when there is no image storage, today's cap is reached, or the server is away.</summary>

@@ -56,12 +56,26 @@
                                 }
                                 <div class="visitor-info">
                                     <div class="visitor-name-row">
-                                        <b>@v.Name</b>
+                                        @if (v.Profile is { } profLink)
+                                        {
+                                            <a class="term-link" href="@($"people/{Uri.EscapeDataString(profLink.Id)}")"><b>@v.Name</b></a>
+                                        }
+                                        else
+                                        {
+                                            <b>@v.Name</b>
+                                        }
                                         @if (v.HereNow)
                                         {
                                             <span class="comfort-pill comfort-pill--good">Here now</span>
                                         }
-                                        <span class="visitor-time">@v.WindowLabel</span>
+                                        @if (SessionId != Guid.Empty)
+                                        {
+                                            <a class="visitor-time term-link" href="@StoryLinks.Session(SessionId)" title="Open session replay in Journal">@v.WindowLabel</a>
+                                        }
+                                        else
+                                        {
+                                            <span class="visitor-time">@v.WindowLabel</span>
+                                        }
                                     </div>
                                     <div class="visitor-meta">
                                         <span>@DisplayText.Duration(v.DurationSeconds) together</span>

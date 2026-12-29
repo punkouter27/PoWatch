@@ -33,6 +33,7 @@
         else
         {
             var bpmNow = PrimaryDouble(f => f.HeartRateBpm) ?? T.HeartRate.Mean;
+            var pulseWarmup = Sensing.Desk.PresentSeconds < 8 || bpmNow is not (> 35 and < 200);
             var blinkNow = PrimaryDouble(f => f.BlinkRatePerMin) ?? T.BlinkRate.Mean;
             var blinkZone = DeskWellness.BlinkZone(blinkNow);
             <div class="face-kpi-row face-kpi-row--vitals" data-test="face-trends">
@@ -40,9 +41,9 @@
                 <StatCell Label="Mood" Value="@Now(f => f.Mood, "0")" Hint="@(T.Mood.Mean is { } mm ? $"Session {mm:0}" : Waiting)" Test="face-mood-trend" />
                 <StatCell Label="Age" Value="@Now(f => f.AgeYears, "0")" Unit="yrs" Hint="@Span(T.SessionAge, T.AgeRange, "0")" Test="face-age-trend" />
                 <div class="vital-kpi" data-test="face-hr-kpi">
-                    <StatCell Label="Heart rate" Value="@(bpmNow is { } hr ? hr.ToString("0", CultureInfo.InvariantCulture) : "—")" Unit="BPM"
-                              Hint="@(T.HeartRate.Mean is { } hm ? $"Avg {hm:0} BPM · optical" : "Reading skin pulse…")" Test="face-hr-trend" />
-                    @if (T.HeartRate.History.Count > 1)
+                    <StatCell Label="Heart rate" Value="@(!pulseWarmup && bpmNow is { } hr ? hr.ToString("0", CultureInfo.InvariantCulture) : "—")" Unit="@(!pulseWarmup ? "BPM" : null)"
+                              Hint="@(pulseWarmup ? $"Calibrating pulse ({Math.Max(1, (int)Math.Ceiling(8 - Sensing.Desk.PresentSeconds))}s)…" : T.HeartRate.Mean is { } hm ? $"Avg {hm:0} BPM · optical" : "Optical pulse")" Test="face-hr-trend" />
+                    @if (!pulseWarmup && T.HeartRate.History.Count > 1)
                     {
                         <TrendChart Values="@T.HeartRate.History" Mini="true" Title="Heart rate" Format="{0:0} BPM" Class="vital-spark" Label="Heart rate over session" />
                     }
