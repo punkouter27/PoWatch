@@ -68,8 +68,9 @@ export function modelStatus() {
       let last = 0;
       post({ phase: 'downloading', model, device, dtype, loaded: 0, total: 0 });
       return (event) => {
-        if (event.status === 'progress' && event.total) files.set(event.file, { loaded: event.loaded, total: event.total });
-        else if (event.status === 'done' && files.has(event.file)) files.get(event.file).loaded = files.get(event.file).total;
+        const key = `${event.name ?? model}:${event.file ?? ''}`;
+        if (event.status === 'progress' && event.total) files.set(key, { loaded: event.loaded, total: event.total });
+        else if (event.status === 'done' && files.has(key)) files.get(key).loaded = files.get(key).total;
         else return;
         const now = performance.now();
         if (now - last < 250 && event.status !== 'done') return;

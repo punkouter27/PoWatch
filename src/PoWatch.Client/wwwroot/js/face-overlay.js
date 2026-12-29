@@ -94,6 +94,9 @@
    * feed slot by feed-dock.js, so a canvas inside the slot would be painted under it; this one copies
    * the video's box and clip instead, and hides with it when Live is not on screen.
    */
+  let _lastCanvasStyle = '';
+  let _lastTagsStyle = '';
+
   function ensureCanvas() {
     if (!_canvas?.isConnected) {
       _canvas = document.querySelector('canvas.live-face-mesh');
@@ -103,10 +106,16 @@
         _canvas.setAttribute('aria-hidden', 'true');
         document.body.appendChild(_canvas);
       }
+      _lastCanvasStyle = '';
     }
     const { left, top, width, height, clipPath, visibility } = _video.style;
     const shown = _visible && visibility === 'visible';
-    Object.assign(_canvas.style, { left, top, width, height, clipPath, visibility: shown ? 'visible' : 'hidden' });
+    const vis = shown ? 'visible' : 'hidden';
+    const key = `${left}|${top}|${width}|${height}|${clipPath}|${vis}`;
+    if (key !== _lastCanvasStyle) {
+      _lastCanvasStyle = key;
+      Object.assign(_canvas.style, { left, top, width, height, clipPath, visibility: vis });
+    }
     return shown ? _canvas : null;
   }
 
@@ -140,10 +149,16 @@
         _tags.setAttribute('aria-hidden', 'true');
         document.body.appendChild(_tags);
       }
+      _lastTagsStyle = '';
     }
     const { left, top, width, height, clipPath, visibility } = _video.style;
     const shown = _visible && visibility === 'visible';
-    Object.assign(_tags.style, { left, top, width, height, clipPath, visibility: shown ? 'visible' : 'hidden' });
+    const vis = shown ? 'visible' : 'hidden';
+    const key = `${left}|${top}|${width}|${height}|${clipPath}|${vis}`;
+    if (key !== _lastTagsStyle) {
+      _lastTagsStyle = key;
+      Object.assign(_tags.style, { left, top, width, height, clipPath, visibility: vis });
+    }
     return shown ? _tags : null;
   }
 
@@ -1020,10 +1035,17 @@
     }
   }
 
+  function retryModels() {
+    _readPausedUntil = 0;
+    _reading = false;
+    _reader?.restart?.();
+    if (_video && _slots.length) readOne();
+  }
+
   function getFps() { return Math.round(_sampleFps); }
 
   window.powatchFaces = {
     start, stop, labels, setVisible, highlight,
-    setHudMode, setDebugRoi, setPulseGlow, setLockedSlot, setPulseVisuals, getFps,
+    setHudMode, setDebugRoi, setPulseGlow, setLockedSlot, setPulseVisuals, getFps, retryModels,
   };
 })();

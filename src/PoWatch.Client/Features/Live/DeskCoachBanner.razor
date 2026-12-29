@@ -4,16 +4,22 @@
 @implements IDisposable
 @inject SensingSession Sensing
 
-@if (Sensing.IsRunning && !Sensing.Paused && !Sensing.Live.Demo && CurrentCue() is { } cue && cue.Key != _dismissedKey)
+@if (Sensing.IsRunning && !Sensing.Live.Demo)
 {
-    <div class="desk-coach desk-coach--@cue.Tone" role="status" data-test="desk-coach">
+    var cue = Sensing.Paused
+        ? new CoachCue("paused", "Privacy shutter on — sensing paused.", "info", false)
+        : CurrentCue();
+    var shown = cue is not null && cue.Key != _dismissedKey
+        ? cue
+        : new CoachCue("watching", "Watching workspace — vitals & ergonomics update automatically.", "good", false);
+    <div class="desk-coach desk-coach--@shown.Tone" role="status" data-test="desk-coach">
         <span class="desk-coach-dot" aria-hidden="true"></span>
         <span class="desk-coach-tag">DESK COACH</span>
-        <span class="desk-coach-msg">@cue.Message</span>
-        @if (cue.Dismissible)
+        <span class="desk-coach-msg" title="@shown.Message">@shown.Message</span>
+        @if (shown.Dismissible)
         {
             <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain desk-coach-dismiss"
-                          Click="@(() => Dismiss(cue.Key))" title="Snooze this cue for 15 minutes" data-test="desk-coach-dismiss">
+                          Click="@(() => Dismiss(shown.Key))" title="Snooze this cue for 15 minutes" data-test="desk-coach-dismiss">
                 Snooze 15m
             </RadzenButton>
         }

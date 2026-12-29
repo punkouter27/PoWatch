@@ -96,9 +96,39 @@
 
             @if (!Sensing.FacesRead && Sensing.Faces.Count > 0)
             {
+                var load = _faceModel;
+                var failed = load?.Phase == "failed";
+                var pct = load is { Phase: "downloading", Total: > 0 } ? Math.Clamp((int)Math.Floor(100.0 * load.Loaded / load.Total), 0, 100)
+                    : load?.Phase == "warming" ? 96
+                    : load?.Phase == "ready" ? 100
+                    : (int?)null;
+                var label = load switch
+                {
+                    { Phase: "failed" } => $"Face model load failed: {load.Error ?? "network error"}",
+                    { Phase: "warming" } => "Initializing face models on CPU…",
+                    { Phase: "downloading", Total: > 0 } => $"{load.Model ?? "Downloading face models"} · {pct}% ({Mb(load.Loaded)} / {Mb(load.Total)} MB)",
+                    { Phase: "downloading" } => $"{load.Model ?? "Downloading face models"} (connecting…)",
+                    _ => "Starting face models (~190 MB first time, cached afterward)…",
+                };
                 <div class="model-progress" data-test="faces-loading" role="status">
-                    <span class="term-stat-hint">Loading face models (~190 MB first time)…</span>
-                    <RadzenSkeleton Variant="SkeletonVariant.Text" Animation="SkeletonAnimation.Wave" class="model-skeleton" />
+                    <div class="model-progress-head">
+                        <span class="term-stat-hint @(failed ? "live-error" : null)">@label</span>
+                        @if (failed)
+                        {
+                            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain cam-ctrl" Click="RetryFaceModelsAsync" data-test="faces-retry">Retry</RadzenButton>
+                        }
+                        else if (pct is { } p)
+                        {
+                            <span class="meter-val">@p%</span>
+                        }
+                    </div>
+                    @if (!failed)
+                    {
+                        <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@(pct ?? 0)" aria-label="Face model download progress">
+                            <span class="meter-fill @(pct is null ? "meter-fill--indeterminate" : "meter-fill--good")"
+                                  style="@(pct is { } pv ? $"transform: scaleX({(Math.Max(4, pv) / 100.0).ToString("0.###", CultureInfo.InvariantCulture)})" : null)"></span>
+                        </div>
+                    }
                 </div>
             }
 
@@ -166,6 +196,8 @@
     private DateTimeOffset _snoozedUntil;
     private DateTimeOffset _slouchSnoozedUntil;
     private DateTimeOffset _lastRender;
+    private DateTimeOffset _lastModelPoll;
+    private ModelLoadPayload? _faceModel;
     private bool _wasRunning;
     private int _lastFaceCount;
 
@@ -190,8 +222,33 @@
         _wasRunning = Sensing.IsRunning;
         _lastFaceCount = Sensing.Faces.Count;
         _lastRender = now;
+        if (Sensing.IsRunning && !Sensing.FacesRead && now - _lastModelPoll >= TimeSpan.FromMilliseconds(500))
+        {
+            _lastModelPoll = now;
+            _ = PollFaceModelAsync();
+        }
         _ = InvokeAsync(StateHasChanged);
     }
+
+    private async Task PollFaceModelAsync()
+    {
+        var list = await JS.TryInvokeAsync<List<ModelLoadPayload>>("powatchModels.snapshot");
+        var faces = list?.FirstOrDefault(m => string.Equals(m.Name, "faces", StringComparison.OrdinalIgnoreCase));
+        if (faces is not null)
+        {
+            _faceModel = faces;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RetryFaceModelsAsync()
+    {
+        _faceModel = new ModelLoadPayload("faces", "downloading", "Retrying face models…");
+        await JS.TryInvokeVoidAsync("powatchFaces.retryModels");
+        StateHasChanged();
+    }
+
+    private static string Mb(double bytes) => (bytes / 1_048_576).ToString("0", CultureInfo.InvariantCulture);
 
     private void SnoozeBreak() => _snoozedUntil = DateTimeOffset.UtcNow.AddMinutes(15);
     private void SnoozeSlouch() => _slouchSnoozedUntil = DateTimeOffset.UtcNow.AddMinutes(10);

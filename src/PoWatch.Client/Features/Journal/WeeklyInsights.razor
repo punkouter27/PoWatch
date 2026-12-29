@@ -81,9 +81,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Yield briefly so DayReader and JournalIndex get HTTP/1.1 connection priority first.
+        await Task.Delay(350);
         var now = DateTimeOffset.Now;
         var weekStart = new DateTimeOffset(DateOnly.FromDateTime(now.Date).AddDays(-6).ToDateTime(TimeOnly.MinValue));
-        var patternsTask = Api.GetPatternsAsync(StatsQuery.For("30d"));
+        var patternsTask = Api.GetPatternsAsync(StatsQuery.For("today"));
         var sessionsTask = Api.ListSessionsBetweenAsync(weekStart, now.AddHours(1));
         var peopleTask = Api.ListPeopleAsync();
         await Task.WhenAll(patternsTask, sessionsTask, peopleTask);

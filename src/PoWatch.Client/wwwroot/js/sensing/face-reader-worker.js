@@ -5,10 +5,8 @@
 //   presentation  onnx-community/gender-classification-ONNX probabilities over female, male
 //   descriptor    Xenova/dinov2-small                     384 numbers for the session's "Person N" labels
 //   emotion       Xenova/facial_emotions_image_detection  probabilities over 7 emotions (EMOTIONS order)
-// The emotion model (~87 MB) loads on its own once the others are ready, so a slow or failed download
-// never holds up age, presentation or labels; until it is ready a reading's emotion is empty.
-// The answers go back to the page and on to SensingSession; nothing here keeps a crop or a reading.
-// Speaks worker-rpc.js: replies echo the `id`, and a failure is a type 'ERROR' reply.
+// Loads the three core models sequentially so WASM memory stays bounded and download progress is smooth
+// and monotonic (0% -> 100%). The emotion model loads lazily in the background afterward.
 import { bitmapToRawImage, loadTransformers, modelStatus } from '../transformers-env.js';
 
 const MODELS = {
@@ -17,7 +15,6 @@ const MODELS = {
   descriptor: 'Xenova/dinov2-small',
   emotion: 'Xenova/facial_emotions_image_detection',
 };
-// The order FaceReadings.Emotions expects; the model's own label order is mapped onto it.
 const EMOTIONS = ['happy', 'neutral', 'surprise', 'sad', 'angry', 'fear', 'disgust'];
 const EMOTION_RETRY_MS = 60000;
 const DEVICE = 'wasm';
@@ -38,35 +35,82 @@ function softmax(logits) {
   return exps.map((v) => v / sum);
 }
 
+/** Tracks cumulative download bytes across sequential model loads (1/3, 2/3, 3/3). */
+function createAggregateProgress() {
+  const files = new Map();
+  let lastPost = 0;
+  let stepLabel = 'Face models (1/3 Age)';
+
+  const emit = (force = false) => {
+    const now = performance.now();
+    if (!force && now - lastPost < 200) return;
+    lastPost = now;
+    let loaded = 0;
+    let total = 0;
+    for (const f of files.values()) {
+      loaded += f.loaded;
+      total += f.total;
+    }
+    status.report({ phase: 'downloading', model: stepLabel, device: DEVICE, dtype: DTYPE, loaded, total });
+  };
+
+  return {
+    setStep(label) {
+      stepLabel = label;
+      emit(true);
+    },
+    callback(modelKey) {
+      return (event) => {
+        const key = `${modelKey}:${event.file ?? ''}`;
+        if (event.status === 'progress' && event.total) {
+          files.set(key, { loaded: event.loaded, total: event.total });
+          emit(false);
+        } else if (event.status === 'done' && files.has(key)) {
+          files.get(key).loaded = files.get(key).total;
+          emit(true);
+        }
+      };
+    },
+  };
+}
+
 function load() {
   _loading ??= (async () => {
     const started = performance.now();
+    const prog = createAggregateProgress();
+    prog.setStep('Face models · 1/3 Age');
     const t = await loadTransformers();
-    const options = { device: DEVICE, dtype: DTYPE, progress_callback: status.progress('face models', DEVICE, DTYPE) };
-    const [ageProcessor, age, presentationProcessor, presentation, descriptorProcessor, descriptor] = await Promise.all([
-      t.AutoProcessor.from_pretrained(MODELS.age),
-      t.AutoModelForImageClassification.from_pretrained(MODELS.age, options),
-      t.AutoProcessor.from_pretrained(MODELS.presentation),
-      t.AutoModelForImageClassification.from_pretrained(MODELS.presentation, options),
-      t.AutoProcessor.from_pretrained(MODELS.descriptor),
-      t.AutoModel.from_pretrained(MODELS.descriptor, options),
-    ]);
-    _readyStatus = { phase: 'ready', model: 'face models', device: DEVICE, dtype: DTYPE, loadMs: Math.round(performance.now() - started) };
+
+    const ageProcessor = await t.AutoProcessor.from_pretrained(MODELS.age);
+    const age = await t.AutoModelForImageClassification.from_pretrained(MODELS.age, {
+      device: DEVICE, dtype: DTYPE, progress_callback: prog.callback('age'),
+    });
+
+    prog.setStep('Face models · 2/3 Presentation');
+    const presentationProcessor = await t.AutoProcessor.from_pretrained(MODELS.presentation);
+    const presentation = await t.AutoModelForImageClassification.from_pretrained(MODELS.presentation, {
+      device: DEVICE, dtype: DTYPE, progress_callback: prog.callback('presentation'),
+    });
+
+    prog.setStep('Face models · 3/3 Face ID');
+    const descriptorProcessor = await t.AutoProcessor.from_pretrained(MODELS.descriptor);
+    const descriptor = await t.AutoModel.from_pretrained(MODELS.descriptor, {
+      device: DEVICE, dtype: DTYPE, progress_callback: prog.callback('descriptor'),
+    });
+
+    status.report({ phase: 'warming', model: 'Face models', device: DEVICE, dtype: DTYPE });
+    _readyStatus = { phase: 'ready', model: 'Face models', device: DEVICE, dtype: DTYPE, loadMs: Math.round(performance.now() - started) };
     status.report(_readyStatus);
     return { RawImage: t.RawImage, ageProcessor, age, presentationProcessor, presentation, descriptorProcessor, descriptor };
   })().catch((err) => {
-    // A failed download is not remembered: the next reading tries again.
+    // A failed download is not remembered: the next reading or Retry button tries again.
     _loading = null;
-    status.report({ phase: 'failed', model: 'face models', device: DEVICE, dtype: DTYPE, error: String(err?.message ?? err) });
+    status.report({ phase: 'failed', model: 'Face models', device: DEVICE, dtype: DTYPE, error: String(err?.message ?? err) });
     throw err;
   });
   return _loading;
 }
 
-/**
- * Starts the emotion model's load once, in the background. It reports its own download on this worker's
- * status line; a failure puts the face models' ready status back (emotion is optional) and is retried later.
- */
 function loadEmotion(t) {
   if (_emotion || _emotionLoading || performance.now() < _emotionRetryAt) return;
   _emotionLoading = (async () => {
@@ -77,7 +121,6 @@ function loadEmotion(t) {
       t.AutoModelForImageClassification.from_pretrained(MODELS.emotion, options),
     ]);
     const labels = model.config?.id2label ?? {};
-    // order[i] is the model's output index for EMOTIONS[i].
     const order = EMOTIONS.map((name) => Number(Object.keys(labels).find((k) => String(labels[k]).toLowerCase() === name) ?? -1));
     if (order.some((i) => i < 0)) throw new Error('Emotion model labels did not match');
     _emotion = { processor, model, order };
@@ -102,7 +145,6 @@ async function read(bitmap) {
   const age = softmax((await m.age(await m.ageProcessor(image))).logits.data);
   const presentation = softmax((await m.presentation(await m.presentationProcessor(image))).logits.data);
   const out = await m.descriptor(await m.descriptorProcessor(image));
-  // DINOv2's pooled output is its class token after the last norm; the first 384 values either way.
   const descriptor = Array.from((out.pooler_output ?? out.last_hidden_state).data.slice(0, 384));
   const emotion = await readEmotion(image);
   if (!_emotion && !_emotionLoading) {

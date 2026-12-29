@@ -1,54 +1,75 @@
 // Keeps the camera <video> alive across pages. The element lives in the layout (so navigating away
 // from Live never removes it — Chrome pauses a video the moment it leaves the document) and is
-// positioned over whichever "slot" the Live page offers. With no slot it is hidden but still playing,
-// so the sensing session keeps sampling while you look at Stats.
+// positioned over whichever "slot" the Live page offers. Updates are rAF-coalesced and memoized by
+// whole-pixel rect so Chrome's hardware video compositor layer never invalidates or flickers.
 (function () {
   'use strict';
 
   let _video = null;
   let _slot = null;
   let _observer = null;
+  let _raf = 0;
+  let _lastKey = '';
 
-  function place() {
+  function applyPlace() {
+    _raf = 0;
     if (!_video || !_slot || !_slot.isConnected) return;
-    // The slot takes the camera's real shape, so the box matches the picture instead of cropping it.
-    if (_video.videoWidth && _video.videoHeight) {
-      const ar = (_video.videoWidth / _video.videoHeight).toFixed(4);
-      if (_slot.style.getPropertyValue('--cam-ar') !== ar) _slot.style.setProperty('--cam-ar', ar);
-    }
     const r = _slot.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
     const main = document.getElementById('main-content');
     const m = main ? main.getBoundingClientRect() : { top: 0, left: 0, right: innerWidth, bottom: innerHeight };
+
+    const left = Math.round(r.left);
+    const top = Math.round(r.top);
+    const width = Math.round(r.width);
+    const height = Math.round(r.height);
+    const ct = Math.max(0, Math.round(m.top - r.top));
+    const cr = Math.max(0, Math.round(r.right - m.right));
+    const cb = Math.max(0, Math.round(r.bottom - m.bottom));
+    const cl = Math.max(0, Math.round(m.left - r.left));
+    const clip = (ct === 0 && cr === 0 && cb === 0 && cl === 0) ? 'none' : `inset(${ct}px ${cr}px ${cb}px ${cl}px)`;
+
+    const key = `${left}|${top}|${width}|${height}|${clip}`;
+    if (key === _lastKey && _video.style.visibility === 'visible') return;
+    _lastKey = key;
+
     Object.assign(_video.style, {
-      left: `${r.left}px`,
-      top: `${r.top}px`,
-      width: `${r.width}px`,
-      height: `${r.height}px`,
-      // Clip to the scrolling content area so the feed never slides over the header or the tape.
-      clipPath: `inset(${Math.max(0, m.top - r.top)}px ${Math.max(0, r.right - m.right)}px ${Math.max(0, r.bottom - m.bottom)}px ${Math.max(0, m.left - r.left)}px)`,
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+      clipPath: clip,
       visibility: 'visible',
     });
   }
 
-  // Page resize and scroll only move the feed while it is docked, so the listeners live that long.
+  function place() {
+    if (_raf) return;
+    _raf = requestAnimationFrame(applyPlace);
+  }
+
   function dock(video, slot) {
     _video?.removeEventListener('resize', place);
     _video?.removeEventListener('loadedmetadata', place);
     _video = video;
-    // A video's 'resize' fires when the camera's resolution becomes known or changes.
+    _lastKey = '';
     video.addEventListener('resize', place);
     video.addEventListener('loadedmetadata', place);
     _slot = slot;
     _observer?.disconnect();
     _observer = new ResizeObserver(place);
     _observer.observe(slot);
+    const dash = slot.closest('.dash');
+    if (dash) _observer.observe(dash);
     addEventListener('resize', place);
     addEventListener('scroll', place, true);
-    place();
+    applyPlace();
   }
 
   function undock() {
+    if (_raf) { cancelAnimationFrame(_raf); _raf = 0; }
     _slot = null;
+    _lastKey = '';
     _observer?.disconnect();
     _observer = null;
     removeEventListener('resize', place);
@@ -56,7 +77,6 @@
     if (_video) _video.style.visibility = 'hidden';
   }
 
-  // "While you were away": tell .NET when the tab comes back after being hidden for a while.
   let _hiddenAt = null;
   let _returnRef = null;
   let _returnAfterSeconds = 300;
@@ -75,13 +95,10 @@
 
   function unwatchReturn() { _returnRef = null; }
 
-  // A scene that has stopped changing dims a little, so the words beside it stay easy to read.
   function still(on) {
     if (_video) _video.classList.toggle('is-still', !!on);
   }
 
-  // A small, dim still of the camera for the Space heatmap to sit on, so a hot zone reads as a place
-  // in the room rather than a grid code. Stays in the page: never uploaded or stored.
   function frame(width) {
     try {
       return window.powatchFrame.canvas(_video, Math.max(64, Math.min(640, width || 320)))?.toDataURL('image/jpeg', 0.6) ?? null;

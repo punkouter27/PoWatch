@@ -100,17 +100,25 @@
     {
         var day = Day;
         _loaded = false;
+        _recap = null;
+        _environment = null;
         var start = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue));
         var query = StatsQuery.ForDay(day);
-        var presence = Api.GetPresenceAsync(query);
-        var environment = Api.GetEnvironmentAsync(query);
-        var sessions = Api.ListSessionsBetweenAsync(start, start.AddDays(1));
-        var recap = Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: false);
-        await Task.WhenAll(presence, environment, sessions, recap);
-        if (day != Day) return;
 
-        (_presence, _environment, _recap, _sessions) = (presence.Result, environment.Result, recap.Result, sessions.Result);
-        _loaded = true;
+        // Render the day immediately once fast presence + sessions return (~0.8s) instead of blocking on the 6s recap.
+        var presenceTask = Api.GetPresenceAsync(query);
+        var sessionsTask = Api.ListSessionsBetweenAsync(start, start.AddDays(1));
+        var environmentTask = Api.GetEnvironmentAsync(query);
+        var recapTask = Api.GetDayRecapAsync(day, TimeZoneInfo.Local.Id, ai: false);
+
+        await Task.WhenAll(presenceTask, sessionsTask);
+        if (day != Day) return;
+        (_presence, _sessions, _loaded) = (presenceTask.Result, sessionsTask.Result, true);
+        StateHasChanged();
+
+        await Task.WhenAll(environmentTask, recapTask);
+        if (day != Day) return;
+        (_environment, _recap) = (environmentTask.Result, recapTask.Result);
         StateHasChanged();
 
         await RewordRecapAsync(day);

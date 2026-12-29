@@ -8,7 +8,7 @@
 @using System.Text.RegularExpressions
 @using PoWatch.Shared.Services
 
-@if (Recap is null || Presence is not { SecondsObserved: > 0 })
+@if (Presence is not { SecondsObserved: > 0 })
 {
     @if (Loaded)
     {
@@ -18,6 +18,13 @@
     {
         <Skeleton Heights="@([90, 220])" Span="term-span-4" />
     }
+}
+else if (Recap is null)
+{
+    <div class="model-progress" data-test="recap-loading" role="status">
+        <span class="term-stat-hint">Building daily summary…</span>
+        <div class="meter-track"><span class="meter-fill meter-fill--indeterminate"></span></div>
+    </div>
 }
 else
 {

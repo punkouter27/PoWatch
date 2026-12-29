@@ -68,6 +68,8 @@
     return _exports;
   }
 
+  let _lastCanvasStyle = '';
+
   function ensureCanvas() {
     if (!_canvas?.isConnected) {
       _canvas = document.querySelector('canvas.live-body-skeleton');
@@ -77,10 +79,16 @@
         _canvas.setAttribute('aria-hidden', 'true');
         document.body.appendChild(_canvas);
       }
+      _lastCanvasStyle = '';
     }
     const { left, top, width, height, clipPath, visibility } = _video.style;
     const shown = _visible && visibility === 'visible';
-    Object.assign(_canvas.style, { left, top, width, height, clipPath, visibility: shown ? 'visible' : 'hidden' });
+    const vis = shown ? 'visible' : 'hidden';
+    const key = `${left}|${top}|${width}|${height}|${clipPath}|${vis}`;
+    if (key !== _lastCanvasStyle) {
+      _lastCanvasStyle = key;
+      Object.assign(_canvas.style, { left, top, width, height, clipPath, visibility: vis });
+    }
     return shown ? _canvas : null;
   }
 
