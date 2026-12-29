@@ -43,7 +43,16 @@
 .live-slot { display: grid; min-width: 0; min-height: 280px; }
 .live-slot:not([data-panel="camera"]) { container: cell / inline-size; }
 .live-slot > .term-panel > .term-panel-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; }
-.live-slot[data-panel="camera"] { min-height: 280px; }
+.live-slot[data-panel="camera"] { min-height: 280px; transition: none; }
+.live-camera--streaming,
+.live-camera--streaming > .term-panel-body,
+.live-camera--streaming .live-stage,
+.live-camera--streaming .live-feed {
+    background: transparent !important;
+    animation: none !important;
+    transition: none !important;
+}
+.live-camera--streaming > .term-panel-head { background: var(--term-panel); }
 .live-slot[data-panel="narration"] .cell-narration { display: flex; flex-direction: column; height: 100%; }
 .live-slot[data-panel="narration"] .live-lines { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .live-slot[data-panel="narration"] .live-lines .moment-list { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; scrollbar-width: thin; overflow-anchor: none; position: relative; }
@@ -436,10 +445,8 @@
     position: absolute;
     z-index: 3;
     border: 1.5px solid var(--term-cyan);
-    transition: transform 180ms var(--spring-soft), opacity 160ms ease-out;
-    animation: fx-pop 160ms ease-out;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--term-accent) 18%, transparent);
-    will-change: transform, opacity;
+    pointer-events: none;
 }
 .live-box[data-uncertain="true"] { border-style: dashed; box-shadow: none; opacity: 0.72; }
 

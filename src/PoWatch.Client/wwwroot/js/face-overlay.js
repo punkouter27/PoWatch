@@ -33,12 +33,13 @@
   const DOT_COLOR = 'rgba(94, 234, 212, 0.25)';
   // MediaPipe's eyeBlink weight above this is a closed eye; a closed-after-open frame is one blink.
   const BLINK_CLOSED = 0.45;
-  // Skin colour samples for the optical pulse: frame-locked up to ~30 fps, from three independent patches per face.
-  const PULSE_MIN_MS = 30;
+  // Skin colour samples for the optical pulse: ~15 fps via a single 160×90 readback per frame
+  // (4.5× Nyquist for human HR up to 200 BPM while avoiding 30 fps D3D11 video-overlay flicker).
+  const PULSE_MIN_MS = 67;
   const PULSE_SEND_MS = 300;
   const PULSE_STRIDE = 15;
-  const PULSE_PATCH = 10;
-  const PULSE_MIN_PX = 4;
+  const PULSE_FRAME_W = 160;
+  const PULSE_FRAME_H = 90;
   // Forehead (between landmarks 108/337 across, 10 down to 9) and cheek centres (50, 280).
   const FOREHEAD_L = 108, FOREHEAD_R = 337, FOREHEAD_TOP = 10, FOREHEAD_BOTTOM = 9;
   const CHEEK_L = 50, CHEEK_R = 280, FACE_L = 234, FACE_R = 454, NOSE_TIP = 1;
@@ -500,29 +501,30 @@
     });
   }
 
-  function readRoiRgbGlare(sx, sy, sw, sh, slotIdx) {
-    const vw = _video.videoWidth, vh = _video.videoHeight;
-    if (sw < PULSE_MIN_PX || sh < PULSE_MIN_PX || sx < 0 || sy < 0 || sx + sw > vw || sy + sh > vh) {
-      return [0, 0, 0, 1];
-    }
-    _pulseCtx.drawImage(_video, sx, sy, sw, sh, slotIdx * PULSE_PATCH, 0, PULSE_PATCH, PULSE_PATCH);
-    const data = _pulseCtx.getImageData(slotIdx * PULSE_PATCH, 0, PULSE_PATCH, PULSE_PATCH).data;
+  function readRoiFromFrame(rgba, fw, fh, box) {
+    const x0 = Math.max(0, Math.min(fw - 1, Math.floor(box[0] * fw)));
+    const y0 = Math.max(0, Math.min(fh - 1, Math.floor(box[1] * fh)));
+    const x1 = Math.max(x0 + 1, Math.min(fw, Math.ceil(box[2] * fw)));
+    const y1 = Math.max(y0 + 1, Math.min(fh, Math.ceil(box[3] * fh)));
     let r = 0, g = 0, b = 0, glare = 0, n = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const pr = data[i], pg = data[i + 1], pb = data[i + 2];
-      r += pr; g += pg; b += pb;
-      const y = (0.2126 * pr) + (0.7152 * pg) + (0.0722 * pb);
-      const mx = Math.max(pr, pg, pb), mn = Math.min(pr, pg, pb);
-      const sat = mx > 0 ? (mx - mn) / mx : 0;
-      if (y > 232 && sat < 0.16) glare++;
-      n++;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = ((y * fw) + x) * 4;
+        const pr = rgba[i], pg = rgba[i + 1], pb = rgba[i + 2];
+        r += pr; g += pg; b += pb;
+        const lum = (0.2126 * pr) + (0.7152 * pg) + (0.0722 * pb);
+        const mx = Math.max(pr, pg, pb), mn = Math.min(pr, pg, pb);
+        const sat = mx > 0 ? (mx - mn) / mx : 0;
+        if (lum > 232 && sat < 0.16) glare++;
+        n++;
+      }
     }
     return n > 0 ? [r / n, g / n, b / n, glare / n] : [0, 0, 0, 1];
   }
 
   /**
-   * Adds one 15-value multi-ROI sample per face (forehead + left cheek + right cheek RGB & glare,
-   * head motion, and approximate yaw) at camera frame cadence (up to ~30 fps).
+   * Adds one 15-value multi-ROI sample per face using a single 160×90 downscaled drawImage per tick
+   * so Chrome's hardware video overlay stays rock-steady with zero flicker.
    */
   function samplePulse(atSec) {
     if (!_video || !_slots.length || _video.readyState < 2 || !_video.videoWidth) return;
@@ -534,18 +536,19 @@
     }
     _lastPulseAt = nowMs;
 
-    const vw = _video.videoWidth, vh = _video.videoHeight;
     if (!_pulseCtx) {
-      const canvas = new OffscreenCanvas(PULSE_PATCH * 3, PULSE_PATCH);
+      const canvas = new OffscreenCanvas(PULSE_FRAME_W, PULSE_FRAME_H);
       _pulseCtx = canvas.getContext('2d', { willReadFrequently: true });
     }
+    _pulseCtx.drawImage(_video, 0, 0, PULSE_FRAME_W, PULSE_FRAME_H);
+    const rgba = _pulseCtx.getImageData(0, 0, PULSE_FRAME_W, PULSE_FRAME_H).data;
 
     for (const face of _slots) {
       const rois = faceRois(face.points);
       if (!rois) continue;
-      const fh = readRoiRgbGlare(rois.fh[0] * vw, rois.fh[1] * vh, (rois.fh[2] - rois.fh[0]) * vw, (rois.fh[3] - rois.fh[1]) * vh, 0);
-      const lc = readRoiRgbGlare(rois.lc[0] * vw, rois.lc[1] * vh, (rois.lc[2] - rois.lc[0]) * vw, (rois.lc[3] - rois.lc[1]) * vh, 1);
-      const rc = readRoiRgbGlare(rois.rc[0] * vw, rois.rc[1] * vh, (rois.rc[2] - rois.rc[0]) * vw, (rois.rc[3] - rois.rc[1]) * vh, 2);
+      const fh = readRoiFromFrame(rgba, PULSE_FRAME_W, PULSE_FRAME_H, rois.fh);
+      const lc = readRoiFromFrame(rgba, PULSE_FRAME_W, PULSE_FRAME_H, rois.lc);
+      const rc = readRoiFromFrame(rgba, PULSE_FRAME_W, PULSE_FRAME_H, rois.rc);
       if (fh[1] <= 1 && lc[1] <= 1 && rc[1] <= 1) continue;
 
       const motion = Math.min(1, Math.hypot(face.cx - face.prevCx, face.cy - face.prevCy) * 28);

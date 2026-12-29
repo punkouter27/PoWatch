@@ -2,7 +2,7 @@
 @inject IJSRuntime JS
 @using PoWatch.Shared.Services
 
-<TerminalPanel Title="@LivePanels.Title(LivePanels.Camera)" Class="live-camera" Test="live-camera" Flush="true">
+<TerminalPanel Title="@LivePanels.Title(LivePanels.Camera)" Class="@(Sensing.IsRunning && !Sensing.Paused && !Sensing.Live.Demo ? "live-camera live-camera--streaming" : "live-camera")" Test="live-camera" Flush="true">
     <Aside>
         @if (Sensing.IsRunning)
         {

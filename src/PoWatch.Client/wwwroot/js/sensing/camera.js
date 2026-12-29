@@ -69,6 +69,10 @@
   /** Plays the open stream in `videoElement`, which becomes the preview. */
   async function attach(videoElement) {
     if (!videoElement || !_stream) return;
+    if (videoElement.srcObject === _stream && !videoElement.paused && videoElement.readyState >= 2) {
+      _preview = videoElement;
+      return;
+    }
     if (videoElement.srcObject !== _stream) videoElement.srcObject = _stream;
     videoElement.muted = true;
     videoElement.playsInline = true;
