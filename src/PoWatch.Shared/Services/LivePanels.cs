@@ -1,18 +1,16 @@
 namespace PoWatch.Shared.Services;
 
-/// <summary>The Live 3×2 dashboard panels.</summary>
+/// <summary>The Live 2×2 dashboard panels.</summary>
 public static class LivePanels
 {
     public const string Camera = "camera";
 
     public static readonly IReadOnlyList<(string Id, string Title)> All =
     [
-        ("narration", "What happened"),
-        ("metrics", "Session & activity"),
         (Camera, "Camera"),
-        ("faces", "Faces & posture"),
-        ("inframe", "In frame"),
-        ("space", "Movement map"),
+        ("metrics", "Focus & voice"),
+        ("faces", "Vitals, posture & faces"),
+        ("narration", "Events & workspace"),
     ];
 
     public static IReadOnlyList<string> DefaultOrder { get; } = [.. All.Select(p => p.Id)];

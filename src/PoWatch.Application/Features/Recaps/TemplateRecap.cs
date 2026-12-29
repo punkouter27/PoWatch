@@ -53,6 +53,7 @@ public static partial class TemplateRecap
         var vsUsual = BuildVsUsual(facts);
         var vibes = BuildVibes(facts, vsUsual);
         var hourly = BuildHourlyOccupancy(facts);
+        var hourlyStates = BuildHourlyStates(facts, hourly);
         var headline = BuildHeadline(facts, names, vsUsual);
 
         return new RecapDto
@@ -64,6 +65,7 @@ public static partial class TemplateRecap
             Vibes = vibes,
             PullQuotes = BuildPullQuotes(facts.Events),
             HourlyOccupancy = hourly,
+            HourlyStates = hourlyStates,
             FromUtc = facts.FromUtc,
             ToUtc = facts.ToUtc,
             Summary = Summary(facts, names),
@@ -80,7 +82,7 @@ public static partial class TemplateRecap
                 new() { Label = "Captions", Value = facts.Environment.CaptionCount.ToString(CultureInfo.InvariantCulture) },
                 .. PostureNumbers(p),
             ],
-            Moments = [.. facts.Moments.Take(6)],
+            Moments = DeskWellness.DeduplicateMoments(facts.Moments, maxCount: 6, minGapMinutes: 3),
             Source = "template"
         };
     }
@@ -258,6 +260,53 @@ public static partial class TemplateRecap
         return [.. Enumerable.Range(0, 24).Select(h => counts[h] > 0 ? Math.Round(buckets[h] / counts[h], 3) : 0.0)];
     }
 
+    /// <summary>Classifies each of the 24 local hours into "focus", "talk", "slouch", or "away" for the colour-coded Journal strip.</summary>
+    private static List<string> BuildHourlyStates(RecapFacts facts, List<double> hourlyOccupancy)
+    {
+        if (hourlyOccupancy.Count != 24) return [];
+        var speechByHour = new int[24];
+        if (facts.Events is { Count: > 0 } events)
+        {
+            foreach (var e in events)
+            {
+                if (e.Kind == SceneEventKind.Speech && !NarrationWords.IsFillerSpeech(e.Text))
+                    speechByHour[TimeZoneInfo.ConvertTime(e.AtUtc, facts.Zone).Hour]++;
+            }
+        }
+        var soundSum = new double[24];
+        var soundCount = new int[24];
+        if (facts.Ticks is { Count: > 0 } ticks)
+        {
+            foreach (var t in ticks)
+            {
+                var h = TimeZoneInfo.ConvertTime(t.StartUtc, facts.Zone).Hour;
+                if (t.SoundMean > 0) { soundSum[h] += t.SoundMean; soundCount[h]++; }
+            }
+        }
+        var lowPostureDay = facts.DaySummary?.Bodies?.PostureScore is < 65;
+        var states = new List<string>(24);
+        for (var h = 0; h < 24; h++)
+        {
+            if (hourlyOccupancy[h] <= 0.02)
+            {
+                states.Add("away");
+            }
+            else if (speechByHour[h] >= 2 || (soundCount[h] > 0 && soundSum[h] / soundCount[h] >= 0.32))
+            {
+                states.Add("talk");
+            }
+            else if (lowPostureDay)
+            {
+                states.Add("slouch");
+            }
+            else
+            {
+                states.Add("focus");
+            }
+        }
+        return states;
+    }
+
     private static IEnumerable<RecapNumberDto> PostureNumbers(PresenceStatsDto p)
     {
         if (p.SittingSeconds + p.StandingSeconds + p.LyingSeconds < 1) yield break;
@@ -332,12 +381,15 @@ public static partial class TemplateRecap
                 if (scene.MeanPitchHz is { } hz) parts.Add($"{hz:0} Hz");
                 highlights.Add($"Conversation: {string.Join(" · ", parts)}.");
             }
-            if (scene.ConcurrentSounds.Count > 0) highlights.Add($"Sounds heard: {string.Join(", ", scene.ConcurrentSounds.Take(5))}.");
+            var meaningfulSounds = scene.ConcurrentSounds.Where(s => !DeskWellness.IsBackgroundNoise(s)).Take(5).ToList();
+            if (meaningfulSounds.Count > 0) highlights.Add($"Sounds heard: {string.Join(", ", meaningfulSounds)}.");
             var envParts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(scene.LightingTone) && scene.MeanColorTempKelvin is { } k) envParts.Add($"lighting {scene.LightingTone.ToLowerInvariant()} ({k}K)");
+            if (DeskWellness.LightingComfort(scene.MeanColorTempKelvin, null, 12) is { } comfort)
+                envParts.Add($"lighting: {comfort.Pill} · {comfort.Advice}");
+            else if (!string.IsNullOrWhiteSpace(scene.LightingTone) && scene.MeanColorTempKelvin is { } k)
+                envParts.Add($"lighting {scene.LightingTone.ToLowerInvariant()} ({k}K)");
             if (scene.ApparelColors.Count > 0) envParts.Add($"apparel: {string.Join(", ", scene.ApparelColors.Take(4))}");
-            if (scene.SpatialRelations.Count > 0) envParts.Add($"layout: {string.Join(", ", scene.SpatialRelations.Take(3))}");
-            if (envParts.Count > 0) highlights.Add($"Scene context: {string.Join(" · ", envParts)}.");
+            if (envParts.Count > 0) highlights.Add($"Workspace: {string.Join(" · ", envParts)}.");
         }
         if (facts.DaySummary?.Faces is { } faceSum)
         {
@@ -349,7 +401,8 @@ public static partial class TemplateRecap
             }
             if (faceSum.LongestFocusStreakSec is >= 5) gazeParts.Add($"longest focus {ShortDuration(faceSum.LongestFocusStreakSec.Value)}");
             if (faceSum.MutualGazeShare is >= 0.01) gazeParts.Add($"mutual gaze {faceSum.MutualGazeShare.Value:P0}");
-            if (faceSum.TopActionUnits.Count > 0) gazeParts.Add($"expressions: {string.Join(", ", faceSum.TopActionUnits.Take(4))}");
+            var plainExpr = DeskWellness.HumanizeActionUnits(faceSum.TopActionUnits, 4);
+            if (plainExpr.Count > 0) gazeParts.Add($"expressions: {string.Join(", ", plainExpr)}");
             if (gazeParts.Count > 0) highlights.Add($"Gaze & expressions: {string.Join(" · ", gazeParts)}.");
         }
         if (facts.DaySummary?.Bodies is { } bodySum)
@@ -359,21 +412,7 @@ public static partial class TemplateRecap
             if (bodySum.MeanTrunkAngleDeg is { } ta) kinParts.Add($"{ta:0}° trunk lean");
             if (bodySum.MeanFidgetIndex is { } fi) kinParts.Add($"fidget {fi:0}");
             if (bodySum.InterpersonalDistanceMeters is { } dist) kinParts.Add($"spacing {dist:0.0} m");
-            if (kinParts.Count > 0) highlights.Add($"Kinematics: {string.Join(", ", kinParts)}.");
-        }
-        if (facts.Space is { HottestCell: >= 0 } space)
-            highlights.Add($"Most active zone: {ColorNamer.ZoneName(space.HottestCell)}.");
-
-        var classes = facts.Objects.Classes;
-        if (classes.Count > 0)
-            highlights.Add($"Seen: {string.Join(", ", classes.Take(5).Select(c => c.Name))}{(classes.Count > 5 ? $" and {classes.Count - 5} more" : string.Empty)}.");
-
-        // Only surface rarest sighting when it appeared in >= 2 ticks (or in synthetic inputs with no tick counts).
-        var noCounts = classes.All(c => c.TicksPresent == 0);
-        if (facts.Objects.Rarest is { } rarest
-            && (noCounts || classes.FirstOrDefault(c => c.Name.Equals(rarest, StringComparison.OrdinalIgnoreCase))?.TicksPresent >= 2))
-        {
-            highlights.Add($"Rarest sighting: {rarest}.");
+            if (kinParts.Count > 0) highlights.Add($"Ergonomics: {string.Join(", ", kinParts)}.");
         }
 
         if (facts.Environment.Switches.Count > 0)
@@ -381,7 +420,7 @@ public static partial class TemplateRecap
 
         var keywords = facts.Environment.Words
             .Select(w => w.Word)
-            .Where(w => w.Length >= 3 && !NoisyKeywords.Contains(w))
+            .Where(w => w.Length >= 3 && !NoisyKeywords.Contains(w) && !DeskWellness.IsTrivialObject(w))
             .Take(4)
             .ToList();
         if (keywords.Count > 0)

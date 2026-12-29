@@ -74,6 +74,7 @@
   let _aspect = 9 / 16;
   let _visible = true;
   let _hudOverlay = true;
+  let _debugRoi = false;
   let _pulseGlow = false;
   let _lockedSlot = null;
   let _activeSlot = null;
@@ -315,7 +316,7 @@
       drawPulseGlow(ctx, place, rois, phase);
     }
 
-    if (!isTarget) return;
+    if (!isTarget || !_debugRoi) return;
 
     const roiStroke = 'rgba(74, 222, 160, 0.92)';
     const roiFill = 'rgba(74, 222, 160, 0.12)';
@@ -982,6 +983,11 @@
     if (_video && _visible) draw();
   }
 
+  function setDebugRoi(enabled) {
+    _debugRoi = Boolean(enabled);
+    if (_video && _visible) draw();
+  }
+
   function setPulseGlow(enabled) {
     _pulseGlow = Boolean(enabled);
     if (_video && _visible) draw();
@@ -1018,6 +1024,6 @@
 
   window.powatchFaces = {
     start, stop, labels, setVisible, highlight,
-    setHudMode, setPulseGlow, setLockedSlot, setPulseVisuals, getFps,
+    setHudMode, setDebugRoi, setPulseGlow, setLockedSlot, setPulseVisuals, getFps,
   };
 })();

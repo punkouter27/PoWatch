@@ -1,0 +1,147 @@
+@* Weekly Patterns & Personal Records strip (#18) at the top of the Journal:
+   Best focus hour, Weekly desk hours, Longest focus streak, Mon–Sun posture/activity trend,
+   and Most frequent visitors with avatars. *@
+@using PoWatch.Shared.Services
+@inject PoWatchApiClient Api
+
+@if (_loaded && _hasAnyData)
+{
+    <section class="weekly-strip" aria-label="Weekly patterns and personal records" data-test="weekly-insights">
+        <div class="weekly-head">
+            <span class="live-heat-label">WEEKLY PATTERNS &amp; PERSONAL RECORDS</span>
+            <span class="term-stat-hint">Last 7 days</span>
+        </div>
+        <div class="weekly-grid">
+            <div class="weekly-kpi" data-test="weekly-best-hour">
+                <span class="weekly-kpi-label">Best focus hour</span>
+                <b class="weekly-kpi-val">@(_bestHour is { } h ? FormatHour(h) : "—")</b>
+                <small>@(_bestHourShare is { } s ? $"{s:P0} typical activity" : "Building history")</small>
+            </div>
+            <div class="weekly-kpi" data-test="weekly-desk-hours">
+                <span class="weekly-kpi-label">Weekly desk time</span>
+                <b class="weekly-kpi-val">@DisplayText.Duration(_weeklyObservedSeconds)</b>
+                <small>@_weeklySessions session@(_weeklySessions == 1 ? string.Empty : "s") logged</small>
+            </div>
+            <div class="weekly-kpi" data-test="weekly-focus-record">
+                <span class="weekly-kpi-label">Longest focus streak</span>
+                <b class="weekly-kpi-val">@(_longestFocusSeconds >= 60 ? DisplayText.Duration(_longestFocusSeconds) : "—")</b>
+                <small>@(_weeklyFocusSeconds >= 60 ? $"{DisplayText.Duration(_weeklyFocusSeconds)} focused total" : "Keep observing to set record")</small>
+            </div>
+            <div class="weekly-kpi weekly-kpi--posture" data-test="weekly-posture-trend">
+                <span class="weekly-kpi-label">Posture trend (7d)</span>
+                <div class="weekly-bars" role="img" aria-label="Daily upright posture percentage over the past 7 days">
+                    @foreach (var day in _days)
+                    {
+                        var pct = day.PosturePct;
+                        var height = pct is { } p ? Math.Max(14, (int)Math.Round(p)) : 8;
+                        var tone = pct is null ? "empty" : pct >= 80 ? "good" : pct >= 60 ? "warn" : "low";
+                        <div class="weekly-bar-col" title="@($"{day.Label}: {(pct is { } pv ? $"{pv:0}% upright" : "no posture data")}")">
+                            <span class="weekly-bar weekly-bar--@tone" style="height: @(height)%"></span>
+                            <span class="weekly-bar-day">@day.ShortDay</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="weekly-kpi weekly-kpi--visitors" data-test="weekly-top-visitors">
+                <span class="weekly-kpi-label">Most frequent people</span>
+                @if (_topPeople.Count == 0)
+                {
+                    <small>No identified people yet</small>
+                }
+                else
+                {
+                    <div class="weekly-people">
+                        @foreach (var person in _topPeople)
+                        {
+                            <a class="weekly-person-chip" href="/people/@Uri.EscapeDataString(person.Id)" title="@($"{person.DisplayName} · {person.SessionsSeen} sessions")">
+                                <PersonAvatar Person="@person" Small="true" />
+                                <span>@person.DisplayName <i>@person.SessionsSeen</i></span>
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    private sealed record DayPosture(string ShortDay, string Label, double? PosturePct);
+
+    private bool _loaded;
+    private bool _hasAnyData;
+    private int? _bestHour;
+    private double? _bestHourShare;
+    private double _weeklyObservedSeconds;
+    private int _weeklySessions;
+    private double _weeklyFocusSeconds;
+    private double _longestFocusSeconds;
+    private List<DayPosture> _days = [];
+    private List<PersonProfileDto> _topPeople = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var now = DateTimeOffset.Now;
+        var weekStart = new DateTimeOffset(DateOnly.FromDateTime(now.Date).AddDays(-6).ToDateTime(TimeOnly.MinValue));
+        var patternsTask = Api.GetPatternsAsync(StatsQuery.For("30d"));
+        var sessionsTask = Api.ListSessionsBetweenAsync(weekStart, now.AddHours(1));
+        var peopleTask = Api.ListPeopleAsync();
+        await Task.WhenAll(patternsTask, sessionsTask, peopleTask);
+
+        var patterns = patternsTask.Result;
+        var sessions = sessionsTask.Result;
+        var people = peopleTask.Result.People ?? [];
+
+        if (patterns is { UsualProfile.Count: 24 } && patterns.UsualProfile.Any(v => v > 0))
+        {
+            var best = patterns.UsualProfile.Select((v, h) => (v, h)).MaxBy(x => x.v);
+            if (best.v > 0)
+            {
+                _bestHour = best.h;
+                _bestHourShare = best.v;
+            }
+        }
+
+        _weeklySessions = sessions.Count;
+        _weeklyObservedSeconds = sessions.Sum(s => s.DurationSeconds);
+        _weeklyFocusSeconds = sessions.Sum(s => s.Summary?.Desk?.FocusSeconds ?? 0);
+        _longestFocusSeconds = sessions.Select(s => s.Summary?.Desk?.LongestFocusSeconds ?? 0).DefaultIfEmpty().Max();
+
+        // Build 7-day posture strip (oldest -> today).
+        var today = DateOnly.FromDateTime(now.Date);
+        var byDay = sessions
+            .GroupBy(s => DateOnly.FromDateTime(s.StartedUtc.ToLocalTime().DateTime))
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        _days = new List<DayPosture>(7);
+        for (var i = 6; i >= 0; i--)
+        {
+            var d = today.AddDays(-i);
+            double? posture = null;
+            if (byDay.TryGetValue(d, out var daySessions))
+            {
+                var scores = daySessions.Select(s => s.Summary?.Bodies?.PostureScore).OfType<double>().ToList();
+                if (scores.Count > 0) posture = scores.Average();
+            }
+            _days.Add(new(d.ToString("ddd", CultureInfo.InvariantCulture)[..2], d.ToString("ddd d MMM", CultureInfo.InvariantCulture), posture));
+        }
+
+        _topPeople = people
+            .Where(p => !string.IsNullOrWhiteSpace(p.CustomName) || p.SessionsSeen >= 2)
+            .OrderByDescending(p => p.SessionsSeen)
+            .ThenByDescending(p => p.LastSeenUtc)
+            .Take(3)
+            .ToList();
+
+        _hasAnyData = _weeklySessions > 0 || _bestHour.HasValue || _topPeople.Count > 0;
+        _loaded = true;
+    }
+
+    private static string FormatHour(int hour)
+    {
+        var period = hour >= 12 ? "PM" : "AM";
+        var h12 = hour % 12;
+        if (h12 == 0) h12 = 12;
+        return $"{h12}:00 {period}";
+    }
+}

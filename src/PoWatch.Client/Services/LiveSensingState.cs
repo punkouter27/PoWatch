@@ -79,6 +79,17 @@ public sealed class LiveSensingState
     public MinuteSeries SoundMinutes { get; } = new();
     public MinuteSeries PeopleMinutes { get; } = new();
 
+    /// <summary>1-minute alertness/energy readiness score (0–100) for the Live energy curve.</summary>
+    public MinuteSeries AlertnessMinutes { get; } = new();
+    public int? LatestAlertnessScore { get; private set; }
+
+    public void RecordAlertness(int? score, DateTimeOffset nowUtc)
+    {
+        if (score is not { } s) return;
+        LatestAlertnessScore = s;
+        AlertnessMinutes.Add(s, nowUtc);
+    }
+
     /// <summary>The room's mean brightness in [0, 1] from the latest pixel sample (null before the first).</summary>
     public double? Light { get; private set; }
 

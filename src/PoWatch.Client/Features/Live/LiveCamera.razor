@@ -9,7 +9,9 @@
             <details class="export-menu cam-view-menu" data-test="cam-view-menu">
                 <summary class="pw-plain cam-ctrl" title="What to show over the camera">View ▾</summary>
                 <div class="export-menu-items cam-view-items" role="group" aria-label="Camera overlays">
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showOverlays ? "true" : "false")" Click="ToggleOverlaysAsync" title="Toggle detection boxes, face points, and pose skeleton" data-test="cam-toggle-overlays"><span>Overlays</span><b>@OnOff(_showOverlays)</b></RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showHud ? "true" : "false")" Click="ToggleHudAsync" title="Toggle vitals HUD pill over the camera" data-test="cam-toggle-hud"><span>Vitals HUD</span><b>@OnOff(_showHud)</b></RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_showOverlays ? "true" : "false")" Click="ToggleOverlaysAsync" title="Toggle detection boxes, face brackets, and pose skeleton" data-test="cam-toggle-overlays"><span>Overlays</span><b>@OnOff(_showOverlays)</b></RadzenButton>
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(_debugRoi ? "true" : "false")" Click="ToggleDebugRoiAsync" title="Show forehead/cheek optical pulse ROI debug boxes and ΔG signal" data-test="cam-toggle-debug-roi"><span>Debug ROI</span><b>@OnOff(_debugRoi)</b></RadzenButton>
                     <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-menu-item" role="switch" aria-checked="@(PrivacyBlur ? "true" : "false")" Click="TogglePrivacyBlurAsync" title="Blur video preview while keeping stats live" data-test="cam-toggle-blur"><span>Blur the picture</span><b>@OnOff(PrivacyBlur)</b></RadzenButton>
                 </div>
             </details>
@@ -71,14 +73,42 @@
                 {
                     <div class="live-demo-note" aria-hidden="true">DEMO SCENE · SYNTHETIC</div>
                 }
-                @if (Sensing.IsRunning)
+                @if (Sensing.IsRunning && _showHud)
                 {
+                    var face = Sensing.Faces.FirstOrDefault();
+                    var who = face is not null ? (Sensing.PersonProfileFor(face.Slot)?.DisplayName ?? face.Label) : null;
+                    var bpm = face?.HeartRateBpm ?? Sensing.FaceTrends.HeartRate.Mean;
+                    var posture = Sensing.Bodies.PostureScore;
+                    var postureTone = posture is null ? null : posture >= 80 ? "good" : posture >= 60 ? "warn" : "low";
+                    var postureText = posture is null ? null : posture >= 80 ? "Upright" : posture >= 60 ? "Fair" : "Slouch";
                     <div class="live-hud" aria-hidden="true" data-test="live-hud">
-                        <span class="@(Sensing.Paused ? "live-hud-paused" : "live-hud-rec")">●</span> @DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
-                        · @(Sensing.Paused ? "PAUSED" : $"{L.PeopleNow} IN VIEW")
+                        <span class="@(Sensing.Paused ? "live-hud-paused" : "live-hud-rec")">●</span>
+                        @if (Sensing.Paused)
+                        {
+                            <span>PAUSED</span>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(who))
+                        {
+                            <span class="live-hud-who">@who</span>
+                        }
+                        else
+                        {
+                            <span>@Math.Max(L.PeopleNow, Sensing.Faces.Count) IN VIEW</span>
+                        }
+                        @if (!Sensing.Paused && bpm is > 35 and < 200)
+                        {
+                            <span class="live-hud-sep">·</span>
+                            <span class="live-hud-bpm">@Math.Round(bpm.Value) BPM</span>
+                        }
+                        @if (!Sensing.Paused && postureTone is not null)
+                        {
+                            <span class="live-hud-sep">·</span>
+                            <span class="live-hud-posture"><i class="hud-dot hud-dot--@postureTone"></i>@postureText</span>
+                        }
                         @if (L.Session?.StartedUtc is { } began)
                         {
-                            <text> · @DisplayText.Duration((DateTimeOffset.UtcNow - began).TotalSeconds)</text>
+                            <span class="live-hud-sep">·</span>
+                            <span>@DisplayText.Duration((DateTimeOffset.UtcNow - began).TotalSeconds)</span>
                         }
                     </div>
                     @if (L.LastSnapshotUtc is { } snapAt && DateTimeOffset.UtcNow - snapAt < TimeSpan.FromSeconds(4))
@@ -101,7 +131,9 @@
 
     public ElementReference Slot { get; private set; }
 
+    private bool _showHud = true;
     private bool _showOverlays = true;
+    private bool _debugRoi;
 
     private LiveSensingState L => Sensing.Live;
 
@@ -110,7 +142,19 @@
 
     private void TogglePause() => Sensing.SetPaused(!Sensing.Paused);
 
+    private Task ToggleHudAsync()
+    {
+        _showHud = !_showHud;
+        return Task.CompletedTask;
+    }
+
     private Task TogglePrivacyBlurAsync() => PrivacyBlurChanged.InvokeAsync(!PrivacyBlur);
+
+    private async Task ToggleDebugRoiAsync()
+    {
+        _debugRoi = !_debugRoi;
+        await JS.TryInvokeVoidAsync("powatchFaces.setDebugRoi", _debugRoi);
+    }
 
     private async Task ToggleOverlaysAsync()
     {

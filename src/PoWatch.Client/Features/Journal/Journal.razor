@@ -11,6 +11,7 @@
     <div class="journal-reader">
         @if (Id is null)
         {
+            <WeeklyInsights />
             <JournalToolbar Day="@_day" />
         }
         @if (Id is { } id)

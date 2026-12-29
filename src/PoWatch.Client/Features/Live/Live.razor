@@ -29,6 +29,8 @@
 
     <AwayCard />
 
+    <DeskCoachBanner />
+
     <div class="dash-grid @(_cameraExpanded ? "dash-grid--cam-expanded" : null)" @ref="_grid" data-test="live-grid">
         @foreach (var (id, index) in LivePanels.DefaultOrder.Select((id, i) => (id, i + 1)))
         {
@@ -49,25 +51,15 @@
                             Starting="@_starting" OnStartCamera="() => StartAsync(demo: false)"
                             @bind-PrivacyBlur="_privacyBlur" />
                 break;
-            case "narration":
-                <TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
-                    <Aside>NEWEST FIRST</Aside>
-                    <ChildContent>
-                        <LiveNarration SessionId="@_sessionId" SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
-                    </ChildContent>
-                </TerminalPanel>
-                break;
             case "metrics":
                 <KeyMetrics Range="session" Presence="@_presence" Patterns="@_patterns" OccupancyTrend="@_occupancyTrend" />
                 break;
             case "faces":
                 <LiveFaces Presence="@_presence" />
                 break;
-            case "inframe":
-                <InFrame Objects="@_objects" Presence="@_presence" />
-                break;
-            case "space":
-                <LiveSpace Space="@_space" />
+            case "narration":
+                <LiveWorkspaceEvents SessionId="@_sessionId" Space="@_space" People="@_people"
+                                     SearchQuery="@_narrationSearch" SearchQueryChanged="OnNarrationSearchChanged" />
                 break;
         }
     };

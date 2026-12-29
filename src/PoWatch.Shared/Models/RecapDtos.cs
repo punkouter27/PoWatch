@@ -16,6 +16,10 @@ public sealed record RecapDto
     public List<string> Vibes { get; init; } = [];
     public List<string> PullQuotes { get; init; } = [];
     public List<double> HourlyOccupancy { get; init; } = [];
+
+    /// <summary>24-hour dominant state per hour: "focus", "talk", "slouch", or "away".</summary>
+    public List<string> HourlyStates { get; init; } = [];
+
     public DateTimeOffset FromUtc { get; init; }
     public DateTimeOffset ToUtc { get; init; }
     public string Summary { get; init; } = string.Empty;

@@ -85,7 +85,7 @@
     .live-slot[data-panel="camera"] { order: -1; min-height: 240px; }
 }
 
-/* Desktop 3×2 board (1100px+): fills a standard laptop screen with zero page scrolling. */
+/* Desktop 2×2 symmetrical board (1100px+): spacious 4-panel layout with zero page scrolling. */
 @media (min-width: 1100px) {
     .dash-grid:not(.dash-grid--cam-expanded) {
         flex: 1 1 0;
@@ -93,9 +93,9 @@
         height: 100%;
         width: 100%;
         max-width: none;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         grid-template-rows: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: 10px;
         align-items: stretch;
     }
     .dash-grid:not(.dash-grid--cam-expanded) .live-slot {
@@ -109,13 +109,13 @@
     .space-layout {
         display: grid;
         grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-        gap: 8px;
+        gap: 10px;
         align-items: center;
         height: 100%;
     }
-    .live-heat-mid .term-heat { max-width: 190px; }
-    .cell-faces .desk-habits { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 6px; padding: 5px 8px; }
-    .dash-grid:not(.dash-grid--cam-expanded) .term-empty { padding: 8px; font-size: 12px; }
+    .live-heat-mid .term-heat { max-width: 200px; }
+    .cell-faces .desk-habits { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 8px; padding: 6px 10px; }
+    .dash-grid:not(.dash-grid--cam-expanded) .term-empty { padding: 10px; font-size: 12px; }
     .live-steps { padding: 8px 10px 8px 24px; font-size: 11px; gap: 2px; }
     .try-demo { padding: 4px 10px; font-size: 11px; }
     .narration-controls .rz-selectbar { flex-wrap: wrap; max-width: 100%; }
@@ -661,6 +661,158 @@
 
 /* Text inputs show focus with their border, not a ring. */
 .term-palette input:focus-visible { outline: none; border-color: var(--term-accent); }
+
+/* ── Live v2 upgrades: Desk Coach (#15), Vitals HUD (#5), Vitals KPIs (#7),
+      Privacy (i) popover (#4), Focus/Voice (#9/#16/#17), Comfort pill (#12),
+      Visitors timeline (#19), and 390px mobile zero-overflow (#20) ─────────── */
+
+.desk-coach {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 7px 12px;
+    border-radius: var(--term-radius);
+    border: 1px solid var(--term-line);
+    background: var(--term-surface);
+    font: 13px/1.35 var(--term-font);
+    color: var(--term-text);
+}
+.desk-coach--warn {
+    border-color: var(--term-amber);
+    background: color-mix(in srgb, var(--term-amber) 12%, var(--term-surface));
+}
+.desk-coach--good {
+    border-color: color-mix(in srgb, var(--term-green) 55%, var(--term-line));
+    background: color-mix(in srgb, var(--term-green) 7%, var(--term-surface));
+}
+.desk-coach--info {
+    border-color: color-mix(in srgb, var(--term-cyan) 55%, var(--term-line));
+    background: color-mix(in srgb, var(--term-cyan) 8%, var(--term-surface));
+}
+.desk-coach-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--term-green); }
+.desk-coach--warn .desk-coach-dot { background: var(--term-amber); }
+.desk-coach--info .desk-coach-dot { background: var(--term-cyan); }
+.desk-coach-tag { font: 700 10px var(--term-mono); letter-spacing: 0.08em; color: var(--term-dim); }
+.desk-coach-msg { flex: 1 1 200px; min-width: 0; }
+.desk-coach-dismiss { margin-left: auto; padding: 2px 8px; font: 600 11px var(--term-mono); border: 1px solid var(--term-line); border-radius: var(--term-radius); color: var(--term-muted); }
+.desk-coach-dismiss:hover { color: var(--term-text); border-color: var(--term-accent); }
+
+/* Clean Camera Vitals HUD pill (#5) */
+.live-hud-who { font-weight: 700; color: #fff; }
+.live-hud-bpm { color: #6ee7b7; font-weight: 700; }
+.live-hud-sep { opacity: 0.55; }
+.live-hud-posture { display: inline-flex; align-items: center; gap: 4px; }
+.hud-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.hud-dot--good { background: var(--term-green); }
+.hud-dot--warn { background: var(--term-amber); }
+.hud-dot--low { background: var(--term-red); }
+
+/* Faces + Live Vitals 5-col responsive KPI strip (#7) */
+.face-kpi-row--vitals {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: 8px;
+    padding: 8px 10px;
+}
+.vital-kpi { min-width: 0; display: grid; gap: 2px; align-content: start; }
+.vital-kpi--warn .term-stat-value { color: var(--term-amber); }
+.vital-kpi--warn .term-stat-hint { color: var(--term-amber); font-weight: 600; }
+.vital-spark { height: 18px; overflow: hidden; }
+.vital-spark .rz-chart { height: 18px !important; margin: 0; }
+
+/* Compact (i) privacy popover tucked into panel header (#4) */
+.privacy-popover { position: relative; display: inline-block; margin-left: 6px; }
+.privacy-info-btn {
+    list-style: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid var(--term-line);
+    background: var(--term-panel-2);
+    color: var(--term-muted);
+    font: 700 11px/1 var(--term-mono);
+    cursor: pointer;
+}
+.privacy-info-btn::-webkit-details-marker { display: none; }
+.privacy-info-btn:hover { color: var(--term-text); border-color: var(--term-accent); }
+.privacy-popover-body {
+    position: absolute;
+    right: 0;
+    top: 24px;
+    z-index: 20;
+    width: min(300px, 82vw);
+    padding: 10px 12px;
+    border-radius: var(--term-radius);
+    border: 1px solid var(--term-line);
+    background: var(--term-panel);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
+    color: var(--term-muted);
+    font: 12px/1.45 var(--term-font);
+    text-transform: none;
+    letter-spacing: normal;
+}
+.privacy-popover-body b { display: block; margin-bottom: 4px; color: var(--term-text); }
+.privacy-popover-body p { margin: 0; }
+
+/* Focus & Voice panel (#9, #16, #17) */
+.dash-grid .metric-cards--focus {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.voice-widget { border-top: 1px solid var(--term-line); padding: 8px 10px; display: grid; gap: 6px; }
+.voice-widget-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.voice-facts { border-top: 0; padding: 0; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px 10px; }
+.voice-turns { margin: 0; }
+
+/* Workspace Comfort Pill (#12) & Status Pills */
+.workspace-strip { padding: 6px 10px; border-bottom: 1px solid var(--term-line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.comfort-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font: 600 11px/1.35 var(--term-font);
+    border: 1px solid var(--term-line);
+    background: var(--term-panel-2);
+    color: var(--term-text);
+    max-width: 100%;
+    white-space: normal;
+}
+.comfort-pill--good { border-color: color-mix(in srgb, var(--term-green) 60%, var(--term-line)); background: color-mix(in srgb, var(--term-green) 12%, var(--term-panel-2)); }
+.comfort-pill--warn { border-color: var(--term-amber); background: color-mix(in srgb, var(--term-amber) 14%, var(--term-panel-2)); }
+.comfort-pill--live { border-color: var(--term-accent); background: color-mix(in srgb, var(--term-accent) 16%, var(--term-panel-2)); color: var(--term-accent); font-family: var(--term-mono); }
+
+/* Visitors "Who Stopped By" Timeline (#19) */
+.visitors-panel { padding: 8px 10px; display: grid; gap: 8px; }
+.visitors-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.visitor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.visitor-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--term-line);
+    border-radius: var(--term-radius);
+    background: var(--term-panel-2);
+}
+.visitor-row--live { border-color: color-mix(in srgb, var(--term-green) 55%, var(--term-line)); }
+.visitor-info { min-width: 0; flex: 1 1 auto; display: grid; gap: 2px; }
+.visitor-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 13px var(--term-font); }
+.visitor-time { margin-left: auto; font: 11px var(--term-mono); color: var(--term-dim); font-variant-numeric: tabular-nums; }
+.visitor-meta { font: 12px var(--term-font); color: var(--term-muted); display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Embedded compact room heatmap inside Slot 4 (#20) */
+.space-embedded { padding: 8px 10px; display: grid; gap: 8px; }
+.space-embedded-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+@media (max-width: 480px) {
+    .dash { gap: 10px; }
+    .face-kpi-row--vitals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dash-grid .metric-cards--focus { grid-template-columns: minmax(0, 1fr); }
+    .live-hud { font-size: 10px; max-width: calc(100% - 16px); flex-wrap: wrap; }
+}
 
 
 

@@ -1,5 +1,10 @@
-@* The top of a day in the Journal: headline, vibe & vs-usual pills, style lens switcher, prose with
-   clickable clock times, 24-hour activity rhythm strip, key moment thumbnails, highlights, and exports. *@
+@* The top of a day in the Journal:
+   - Headline, vibe & vs-usual pills, prose with clickable clock times
+   - #14 Colour-coded 24-hour timeline strip (Blue = Focused, Green = Talk/Meeting, Amber = Slouch/Tired, Gray = Away)
+   - #13 Deduplicated keyframes with concise captions beneath each thumbnail
+   - #3/#4 Clean highlights with plain-English expressions (no raw AU1+2/AU4 codes, no Rarest chair, no WRITTEN BY TEMPLATE)
+   - #12 Practical Workspace Lighting Comfort Pill
+   - #16 Daily Alertness & Energy readout *@
 @using System.Text.RegularExpressions
 @using PoWatch.Shared.Services
 
@@ -33,6 +38,12 @@ else
                 {
                     <span class="recap-vibe recap-vibe--delta">@Recap.VsUsual</span>
                 }
+                @if (DailyEnergyScore() is { } energy)
+                {
+                    <span class="recap-vibe recap-vibe--energy" title="Composite alertness score from blink cadence, posture, neck bend, and fidgeting">
+                        Energy @energy/100 · @DeskWellness.AlertnessLabel(energy)
+                    </span>
+                }
             </div>
         }
 
@@ -61,38 +72,53 @@ else
             </div>
         }
 
+        @* #14 Colour-Coded 24-Hour Timeline Strip *@
         @if (Recap.HourlyOccupancy.Count == 24)
         {
-            <div class="recap-rhythm" data-test="recap-rhythm" aria-label="Shape of the day by hour">
+            <div class="recap-rhythm" data-test="recap-rhythm" aria-label="24-hour colour-coded day timeline">
                 <div class="recap-rhythm-bars">
                     @for (var h = 0; h < 24; h++)
                     {
                         var hour = h;
                         var occ = Recap.HourlyOccupancy[hour];
-                        var pct = occ <= 0 ? 0 : Math.Max(8, (int)Math.Round(occ * 100));
-                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@($"pw-plain recap-rhythm-bar {(occ > 0 ? "is-lit" : null)}")"
-                                      style="@($"height:{(occ > 0 ? pct : 6)}%;")"
-                                      title="@($"{hour:00}:00 · {occ:P0} active — jump replay")"
-                                      aria-label="@($"{hour:00}:00 {occ:P0} active")"
+                        var state = HourState(hour, occ);
+                        var stateLabel = StateLabel(state);
+                        var pct = occ <= 0 ? 0 : Math.Max(14, (int)Math.Round(occ * 100));
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text"
+                                      class="@($"pw-plain recap-rhythm-bar recap-rhythm-bar--{state}")"
+                                      style="@($"height:{(occ > 0 ? pct : 8)}%;")"
+                                      title="@($"{hour:00}:00 · {occ:P0} active · {stateLabel} — click to jump")"
+                                      aria-label="@($"{hour:00}:00 {occ:P0} active {stateLabel}")"
                                       Click="@(() => JumpTimeAsync(hour, 0))" />
                     }
                 </div>
                 <div class="recap-rhythm-axis" aria-hidden="true">
-                    <span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>
+                    <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span>
+                </div>
+                <div class="recap-rhythm-legend" aria-hidden="true">
+                    <span><i class="rhythm-dot rhythm-dot--focus"></i>Focused</span>
+                    <span><i class="rhythm-dot rhythm-dot--talk"></i>Talk / Meeting</span>
+                    <span><i class="rhythm-dot rhythm-dot--slouch"></i>Slouch / Tired</span>
+                    <span><i class="rhythm-dot rhythm-dot--away"></i>Away</span>
                 </div>
             </div>
         }
 
-        @{ var thumbs = Recap.Moments.Where(m => !string.IsNullOrEmpty(m.ImageUrl)).Take(3).ToList(); }
+        @* #13 Deduplicated Keyframes with Concise Captions *@
+        @{ var thumbs = DeskWellness.DeduplicateMoments(Recap.Moments.Where(m => !string.IsNullOrEmpty(m.ImageUrl)), maxCount: 4, minGapMinutes: 3); }
         @if (thumbs.Count > 0)
         {
             <div class="recap-filmstrip" data-test="recap-filmstrip">
                 @foreach (var moment in thumbs)
                 {
-                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain recap-thumb" title="@($"{moment.AtUtc.ToLocalTime():HH:mm} · {moment.Text}")"
+                    <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain recap-thumb"
+                                  title="@($"{moment.AtUtc.ToLocalTime():HH:mm} · {moment.Text}")"
                                   Click="@(() => OnJumpToMoment.InvokeAsync(moment.AtUtc))">
-                        <img src="@moment.ImageUrl" alt="@moment.Text" loading="lazy" />
-                        <span>@moment.AtUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)</span>
+                        <div class="recap-thumb-img">
+                            <img src="@moment.ImageUrl" alt="@moment.Text" loading="lazy" />
+                            <span class="recap-thumb-time">@moment.AtUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)</span>
+                        </div>
+                        <span class="recap-thumb-cap">@DeskWellness.ShortCaption(moment.Text)</span>
                     </RadzenButton>
                 }
             </div>
@@ -101,7 +127,7 @@ else
         @if (Recap.Highlights.Count > 0)
         {
             <ul class="recap-highlights">
-                @foreach (var highlight in Recap.Highlights)
+                @foreach (var highlight in CleanHighlights(Recap.Highlights))
                 {
                     <li>@highlight</li>
                 }
@@ -113,15 +139,16 @@ else
             var sc = ds.Scene;
             var fs = ds.Faces;
             var bs = ds.Bodies;
-            var hasRichFace = fs is not null && (fs.DominantGazeTarget is not null || fs.TopActionUnits.Count > 0 || fs.MutualGazeShare is > 0);
-            var hasRichBody = bs is not null && (bs.MeanNeckAngleDeg is not null || bs.MeanTrunkAngleDeg is not null || bs.MeanFidgetIndex is not null || bs.InterpersonalDistanceMeters is not null);
+            var hasRichFace = fs is not null && (fs.DominantGazeTarget is not null || fs.TopActionUnits.Count > 0 || fs.BlinkRate is not null || fs.HeartRate is not null);
+            var hasRichBody = bs is not null && (bs.MeanNeckAngleDeg is not null || bs.MeanTrunkAngleDeg is not null || bs.MeanFidgetIndex is not null);
             if (sc is not null || hasRichFace || hasRichBody)
             {
+                var lightComfort = DeskWellness.LightingComfort(sc?.MeanColorTempKelvin, null, 12);
                 var speechText = sc is not null
                     ? string.Join(" · ", new[]
                     {
                         sc.MeanWordsPerMin is { } wpm ? $"{wpm:0} wpm" : null,
-                        sc.MeanPitchHz is { } hz ? $"{hz:0} Hz" : null,
+                        sc.ConversationTurns > 0 ? $"{sc.ConversationTurns} turns" : null,
                     }.Where(x => x is not null))
                     : string.Empty;
                 var neckTrunk = bs is not null
@@ -131,51 +158,50 @@ else
                         bs.MeanTrunkAngleDeg is { } ta ? $"{ta:0}°" : null,
                     }.Where(x => x is not null))
                     : string.Empty;
-                var fidgetSpacing = bs is not null
+                var vitalsText = fs is not null
                     ? string.Join(" · ", new[]
                     {
-                        bs.MeanFidgetIndex is { } fi ? $"fidget {fi:0}" : null,
-                        bs.InterpersonalDistanceMeters is { } d ? $"{d:0.0} m" : null,
+                        fs.HeartRate is { } hr ? $"{hr.Mean:0} BPM" : null,
+                        fs.BlinkRate is { } br ? $"{br.Mean:0} blinks/m" : null,
                     }.Where(x => x is not null))
                     : string.Empty;
+                var plainExpr = DeskWellness.HumanizeActionUnits(fs?.TopActionUnits, 3);
 
                 <FactRow Test="day-rich-facts" Facts="@([
-                    new("Lighting", sc?.MeanColorTempKelvin is { } k ? $"{sc.LightingTone} · {k}K" : sc?.LightingTone),
-                    new("Conversation", sc is { ConversationTurns: > 0 } ? $"{sc.ConversationTurns} turn{(sc.ConversationTurns == 1 ? string.Empty : "s")} ({sc.TurnSwitches} sw)" : null),
+                    new("Lighting", lightComfort is not null ? $"{lightComfort.Pill} · {lightComfort.Advice}" : sc?.LightingTone),
+                    new("Vitals", vitalsText.Length > 0 ? vitalsText : null, "Session mean heart rate and blink rate"),
                     new("Speech", speechText.Length > 0 ? speechText : null),
                     new("Gaze", fs?.DominantGazeTarget, fs?.LongestFocusStreakSec is >= 1 ? $"longest focus {DisplayText.Duration(fs.LongestFocusStreakSec.Value)}" : null),
-                    new("Neck / Trunk", neckTrunk.Length > 0 ? neckTrunk : null, "Mean forward neck / trunk lean"),
-                    new("Fidget / Spacing", fidgetSpacing.Length > 0 ? fidgetSpacing : null),
+                    new("Neck / Trunk", neckTrunk.Length > 0 ? neckTrunk : null, "Mean forward neck bend / trunk lean"),
+                    new("Expressions", plainExpr.Count > 0 ? string.Join(", ", plainExpr) : null, "Plain-English summary of facial expressions"),
                 ])" />
 
-                @if (sc is not null && sc.InteractionSeconds.Any(kv => kv.Value >= 1))
+                @* #16 Journal Energy / Alertness Curve (when body energy history is available) *@
+                @if (bs is { EnergyHistory.Count: > 2 })
                 {
-                    <ShareBar Label="Detected activities today" Test="day-activities-bar"
-                              Parts="@([.. sc.InteractionSeconds.Where(kv => kv.Value >= 1).OrderByDescending(kv => kv.Value).Take(5).Select(kv => new ShareBar.Part(kv.Key.ToLowerInvariant(), kv.Value, Note: DisplayText.Duration(kv.Value)))])" />
-                }
-
-                var hlBlob = string.Join('\n', Recap.Highlights);
-                bool NotInHighlights(string? needle) => string.IsNullOrEmpty(needle) || !hlBlob.Contains(needle, StringComparison.OrdinalIgnoreCase);
-                var detailLines = new[]
-                {
-                    sc is { VisibleTextOcr.Count: > 0 } && NotInHighlights("Visible text read:") ? $"OCR: {string.Join(" · ", sc.VisibleTextOcr.Take(6))}" : null,
-                    sc is { SceneRegions.Count: > 0 } && NotInHighlights("Scene details:") ? $"Scene details: {string.Join(", ", sc.SceneRegions.Take(6))}" : null,
-                    sc is { ConcurrentSounds.Count: > 0 } && NotInHighlights("Sounds heard:") ? $"Sounds: {string.Join(", ", sc.ConcurrentSounds.Take(6))}" : null,
-                    sc is { SpeakerWordShares.Count: > 0 } && NotInHighlights("Conversation:") ? $"Speakers: {string.Join(", ", sc.SpeakerWordShares.OrderByDescending(kv => kv.Value).Take(3).Select(kv => $"{kv.Key} {kv.Value:0}%"))}" : null,
-                    fs is { TopActionUnits.Count: > 0 } && NotInHighlights("expressions:") ? $"FACS AUs: {string.Join(" · ", fs.TopActionUnits.Take(5))}" : null,
-                    sc is { ApparelColors.Count: > 0 } && NotInHighlights("apparel:") ? $"Apparel: {string.Join(", ", sc.ApparelColors.Take(4))}" : null,
-                    sc is { SpatialRelations.Count: > 0 } && NotInHighlights("layout:") ? $"3D layout: {string.Join("; ", sc.SpatialRelations.Take(4))}" : null,
-                }.Where(x => x is not null).ToList();
-
-                @if (detailLines.Count > 0)
-                {
-                    <p class="term-stat-hint" data-test="day-rich-details">@string.Join(" · ", detailLines)</p>
+                    var curve = bs.EnergyHistory.Select(e => Math.Clamp(Math.Round(55 + (e * 45)), 10, 100)).ToList();
+                    <div class="recap-energy-curve" data-test="journal-energy-curve">
+                        <span class="live-heat-label">ENERGY &amp; ACTIVITY CURVE</span>
+                        <TrendChart Values="@curve" Max="100" Format="{0:0}/100" ShowMean="true" Title="Energy"
+                                    Class="metric-trend" Label="Day alertness and movement energy curve (0–100)" />
+                    </div>
                 }
             }
         }
 
         <div class="history-recap-foot reader-actions">
-            <span class="term-stat-hint">WRITTEN BY @Recap.Source.ToUpperInvariant()@(Rewriting ? " · REWORDING…" : string.Empty)</span>
+            @if (Rewriting)
+            {
+                <span class="term-stat-hint">Refining summary…</span>
+            }
+            else if (!string.Equals(Recap.Source, "template", StringComparison.OrdinalIgnoreCase))
+            {
+                <span class="term-stat-hint">AI summary</span>
+            }
+            else
+            {
+                <span></span>
+            }
             <ExportMenu Test="day-export">
                 <a class="term-menu-item" href="@PoWatchApiClient.AllStatsUrl(StatsQuery.ForDay(Day))" download="PoWatch-@(DayKey).json" data-test="history-day-json"><span>Everything stored <i>every tick, event and stat of the day</i></span><b>JSON</b></a>
             </ExportMenu>
@@ -200,6 +226,47 @@ else
     private static readonly Regex ClockPattern = new(@"\b([01]?\d|2[0-3]):([0-5]\d)\b", RegexOptions.Compiled);
 
     private Task JumpTimeAsync(int hour, int minute) => OnJumpToTime.InvokeAsync((hour, minute));
+
+    private string HourState(int hour, double occ)
+    {
+        if (Recap?.HourlyStates is { Count: 24 } states) return states[hour];
+        return occ <= 0.02 ? "away" : "focus";
+    }
+
+    private static string StateLabel(string state) => state switch
+    {
+        "talk" => "Talk / Meeting",
+        "slouch" => "Slouch / Tired",
+        "focus" => "Focused",
+        _ => "Away",
+    };
+
+    private int? DailyEnergyScore()
+    {
+        var ds = Recap?.SessionSummary;
+        if (ds is null) return null;
+        return DeskWellness.ComputeAlertnessScore(
+            eyesClosedShare: null,
+            recentYawns: 0,
+            blinkRatePerMin: ds.Faces?.BlinkRate?.Mean,
+            neckAngleDeg: ds.Bodies?.MeanNeckAngleDeg,
+            postureScore: ds.Bodies?.PostureScore,
+            fidgetIndex: ds.Bodies?.MeanFidgetIndex,
+            heartRateBpm: ds.Faces?.HeartRate?.Mean);
+    }
+
+    /// <summary>Filters out legacy noisy highlight lines (e.g. "Rarest sighting: chair", "Seen: bottle, person, chair", "layout:") if returned by cached recaps.</summary>
+    private static IEnumerable<string> CleanHighlights(IEnumerable<string> highlights)
+    {
+        foreach (var h in highlights)
+        {
+            if (h.StartsWith("Rarest sighting:", StringComparison.OrdinalIgnoreCase)
+                || h.StartsWith("Seen:", StringComparison.OrdinalIgnoreCase)
+                || h.StartsWith("Most active zone:", StringComparison.OrdinalIgnoreCase))
+                continue;
+            yield return h;
+        }
+    }
 
     private static List<Segment> SplitTimes(string text)
     {

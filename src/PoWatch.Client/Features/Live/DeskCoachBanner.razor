@@ -1,0 +1,96 @@
+@* Calm, single-action Desk Coach banner above Live's 2×2 grid: surfaces the highest-priority
+   ergonomic, eye-comfort, or focus cue right now without nagging. *@
+@using PoWatch.Shared.Services
+@implements IDisposable
+@inject SensingSession Sensing
+
+@if (Sensing.IsRunning && !Sensing.Paused && !Sensing.Live.Demo && CurrentCue() is { } cue && cue.Key != _dismissedKey)
+{
+    <div class="desk-coach desk-coach--@cue.Tone" role="status" data-test="desk-coach">
+        <span class="desk-coach-dot" aria-hidden="true"></span>
+        <span class="desk-coach-tag">DESK COACH</span>
+        <span class="desk-coach-msg">@cue.Message</span>
+        @if (cue.Dismissible)
+        {
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain desk-coach-dismiss"
+                          Click="@(() => Dismiss(cue.Key))" title="Snooze this cue for 15 minutes" data-test="desk-coach-dismiss">
+                Snooze 15m
+            </RadzenButton>
+        }
+    </div>
+}
+
+@code {
+    private sealed record CoachCue(string Key, string Message, string Tone, bool Dismissible);
+
+    private DateTimeOffset _lastRender;
+    private string? _dismissedKey;
+    private DateTimeOffset _dismissedUntil;
+
+    protected override void OnInitialized() => Sensing.Changed += OnSensingChanged;
+
+    private void OnSensingChanged()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastRender < TimeSpan.FromSeconds(2)) return;
+        _lastRender = now;
+        if (_dismissedKey is not null && now >= _dismissedUntil) _dismissedKey = null;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void Dismiss(string key)
+    {
+        _dismissedKey = key;
+        _dismissedUntil = DateTimeOffset.UtcNow.AddMinutes(15);
+    }
+
+    public void Dispose() => Sensing.Changed -= OnSensingChanged;
+
+    private CoachCue? CurrentCue()
+    {
+        var d = Sensing.Desk;
+        var b = Sensing.Bodies;
+        var l = Sensing.Live;
+        var face = Sensing.Faces.FirstOrDefault();
+
+        // 1. Low blink rate (dry-eye screen strain).
+        if (face?.BlinkRatePerMin is { } blink && blink > 0 && blink < 10 && d.PresentSeconds >= 45)
+            return new("blink-low", $"Blink rate is low ({blink:0}/min) — look 20 ft away for 20s and blink to rest your eyes.", "warn", true);
+
+        // 2. Continuous slouch or head-down > 3 minutes.
+        var slouchSec = Math.Max(b.SlumpedNowSeconds, d.HeadDownNowSeconds);
+        if (slouchSec >= 180)
+            return new("slouch", $"Slouching for {DisplayText.Duration(slouchSec)} — relax your shoulders and lift your chin.", "warn", true);
+
+        // 3. Too close to screen.
+        if (d.TooCloseNowSeconds >= DeskHabits.TooCloseNudgeSeconds)
+            return new("too-close", "Sitting close to the screen — ease back to arm's length for eye comfort.", "warn", true);
+
+        // 4. Sitting streak hit user's nudge threshold.
+        if (Sensing.SitNudgeMinutes > 0 && l.SittingFor >= TimeSpan.FromMinutes(Sensing.SitNudgeMinutes))
+            return new("sit-break", $"Sitting {DisplayText.Duration(l.SittingFor.TotalSeconds)} straight — time for a 2-minute stretch break.", "warn", true);
+
+        // 5. Fatigue signals (yawns / heavy lids).
+        if (d.Tired)
+            return new("tired", "Energy is dipping (yawns / heavy eyelids) — a short walk or fresh air helps reset.", "warn", true);
+
+        // 6. Evening cool light check.
+        var localHour = DateTime.Now.Hour;
+        if (DeskWellness.LightingComfort(l.ColorTempKelvin, l.Light, localHour) is { Tone: "warn" } light)
+            return new("lighting", $"{light.Pill} — {light.Advice}.", "info", true);
+
+        // 7. Positive reinforcement on strong focus streak.
+        if (d.FocusNowSeconds >= 900)
+            return new("focus-streak", $"Great focus streak ({DisplayText.Duration(d.FocusNowSeconds)}) — steady posture & rhythm.", "good", false);
+
+        // 8. Calm default readout once someone is seated.
+        if (Sensing.Faces.Count > 0 || b.InView.Count > 0)
+        {
+            var upright = b.PostureScore is { } up ? $" · {up:0}% upright" : string.Empty;
+            var alertness = l.LatestAlertnessScore is { } al ? $" · Alertness {al}/100" : string.Empty;
+            return new("steady", $"Vitals steady{upright}{alertness} — comfortable desk rhythm.", "good", false);
+        }
+
+        return null;
+    }
+}

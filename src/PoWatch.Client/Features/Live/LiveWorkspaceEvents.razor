@@ -1,0 +1,178 @@
+@* Live Slot 4 ("Events & workspace"):
+   - Always-visible Workspace Comfort Pill (#12) for lighting colour temp & eye comfort
+   - Clean segmented tabs:
+     1) EVENTS: Smart deduplicated event feed (#11, #3)
+     2) VISITORS: "Who Stopped By" household & visitor timeline with avatars, arrival/departure, duration & highlights (#19)
+     3) ROOM MAP: Optional compact room heatmap toggle (#20) *@
+@using PoWatch.Shared.Services
+@inject SensingSession Sensing
+
+<TerminalPanel Title="@LivePanels.Title("narration")" Class="cell-narration" Test="live-narration-panel" Flush="true">
+    <Aside>
+        <span class="space-switch" role="group" aria-label="Events and workspace view">
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_tab == "events" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_tab == "events" ? "true" : "false")" Click='() => _tab = "events"' data-test="tab-events">EVENTS</RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_tab == "visitors" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_tab == "visitors" ? "true" : "false")" Click='() => _tab = "visitors"' data-test="tab-visitors">VISITORS@(VisitorCount > 0 ? $" ({VisitorCount})" : null)</RadzenButton>
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_tab == "map" ? "pw-plain on" : "pw-plain")" aria-pressed="@(_tab == "map" ? "true" : "false")" Click='() => _tab = "map"' data-test="tab-map">MAP</RadzenButton>
+        </span>
+    </Aside>
+    <ChildContent>
+        @* #12 Workspace Comfort Pill (always visible at the top of Slot 4 while running) *@
+        @if (Sensing.IsRunning && LightingComfort() is { } light)
+        {
+            <div class="workspace-strip" data-test="workspace-comfort">
+                <span class="comfort-pill comfort-pill--@light.Tone" title="@light.Advice">@light.Pill · @light.Advice</span>
+            </div>
+        }
+
+        @if (_tab == "events")
+        {
+            <LiveNarration SessionId="@SessionId" SearchQuery="@SearchQuery" SearchQueryChanged="SearchQueryChanged" />
+        }
+        else if (_tab == "visitors")
+        {
+            var visits = BuildVisitors();
+            <div class="visitors-panel" data-test="visitors-timeline">
+                <div class="visitors-head">
+                    <span class="live-heat-label">WHO STOPPED BY THIS SESSION</span>
+                    <span class="term-stat-hint">@visits.Count @(visits.Count == 1 ? "person" : "people")</span>
+                </div>
+                @if (visits.Count == 0)
+                {
+                    <p class="term-empty" data-test="visitors-empty">People who enter view appear here with arrival times, duration, and highlights.</p>
+                }
+                else
+                {
+                    <ul class="visitor-list" aria-label="Who stopped by">
+                        @foreach (var v in visits)
+                        {
+                            <li @key="v.Key" class="visitor-row @(v.HereNow ? "visitor-row--live" : null)">
+                                @if (v.Profile is { } prof)
+                                {
+                                    <PersonAvatar Person="@prof" Small="true" />
+                                }
+                                else
+                                {
+                                    <div class="person-avatar person-avatar--placeholder person-avatar--small" aria-hidden="true">@Initial(v.Name)</div>
+                                }
+                                <div class="visitor-info">
+                                    <div class="visitor-name-row">
+                                        <b>@v.Name</b>
+                                        @if (v.HereNow)
+                                        {
+                                            <span class="comfort-pill comfort-pill--good">Here now</span>
+                                        }
+                                        <span class="visitor-time">@v.WindowLabel</span>
+                                    </div>
+                                    <div class="visitor-meta">
+                                        <span>@DisplayText.Duration(v.DurationSeconds) together</span>
+                                        @if (!string.IsNullOrEmpty(v.Highlight))
+                                        {
+                                            <span>· @v.Highlight</span>
+                                        }
+                                    </div>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+        else
+        {
+            <LiveSpace Space="@Space" Embedded="true" />
+        }
+    </ChildContent>
+</TerminalPanel>
+
+@code {
+    [Parameter] public Guid SessionId { get; set; }
+    [Parameter] public SpaceStatsDto? Space { get; set; }
+    [Parameter] public IReadOnlyList<PersonProfileDto> People { get; set; } = [];
+    [Parameter] public string SearchQuery { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> SearchQueryChanged { get; set; }
+
+    private string _tab = "events";
+
+    private LiveSensingState L => Sensing.Live;
+
+    private DeskWellness.LightingComfortInfo? LightingComfort() =>
+        DeskWellness.LightingComfort(L.SceneGraph?.ColorTempKelvin ?? L.ColorTempKelvin, L.Light, DateTime.Now.Hour);
+
+    private int VisitorCount => BuildVisitors().Count;
+
+    private sealed record VisitorRow(
+        string Key,
+        string Name,
+        PersonProfileDto? Profile,
+        bool HereNow,
+        string WindowLabel,
+        double DurationSeconds,
+        string? Highlight);
+
+    private List<VisitorRow> BuildVisitors()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var byName = new Dictionary<string, (DateTimeOffset First, DateTimeOffset Last, bool HereNow, PersonProfileDto? Profile, string? Note)>(StringComparer.OrdinalIgnoreCase);
+
+        PersonProfileDto? LookupProfile(string name) =>
+            People.FirstOrDefault(p => string.Equals(p.DisplayName, name, StringComparison.OrdinalIgnoreCase));
+
+        // 1. Live faces currently in view.
+        foreach (var face in Sensing.Faces)
+        {
+            var prof = Sensing.PersonProfileFor(face.Slot);
+            var name = prof?.DisplayName ?? face.Label ?? "Someone";
+            var note = face.IsTalking
+                ? "Talking"
+                : prof is { SessionsSeen: > 1 } ? $"Returning · {prof.SessionsSeen} sessions" : "In view";
+            byName[name] = (now, now, true, prof ?? LookupProfile(name), note);
+        }
+
+        // 2. Session enter/exit events in narration.
+        var visitEvents = L.Narration
+            .Where(e => e.Kind is "enter" or "exit" && (e.Who is not null || string.Equals(e.Text, "person", StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(e => e.AtUtc)
+            .ToList();
+
+        foreach (var ev in visitEvents)
+        {
+            var name = ev.Who ?? "Visitor";
+            if (!byName.TryGetValue(name, out var existing))
+            {
+                var prof = LookupProfile(name);
+                var note = prof is { SessionsSeen: > 1 } ? $"Returning · {prof.SessionsSeen} sessions" : null;
+                byName[name] = (ev.AtUtc, ev.Kind == "enter" ? now : ev.AtUtc, ev.Kind == "enter", prof, note);
+            }
+            else
+            {
+                var first = ev.AtUtc < existing.First ? ev.AtUtc : existing.First;
+                var last = ev.AtUtc > existing.Last ? ev.AtUtc : existing.Last;
+                var here = existing.HereNow || ev.Kind == "enter";
+                if (ev.Kind == "exit" && !Sensing.Faces.Any(f => string.Equals(Sensing.PersonProfileFor(f.Slot)?.DisplayName ?? f.Label, name, StringComparison.OrdinalIgnoreCase)))
+                    here = false;
+                byName[name] = (first, here ? now : last, here, existing.Profile, existing.Note);
+            }
+        }
+
+        // Attach speech highlights per visitor if they spoke.
+        var speechCounts = L.Narration.Where(e => e.Kind == "speech" && e.Who is not null)
+            .GroupBy(e => e.Who!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var rows = new List<VisitorRow>(byName.Count);
+        foreach (var (name, info) in byName.OrderByDescending(kv => kv.Value.HereNow).ThenByDescending(kv => kv.Value.Last))
+        {
+            var duration = Math.Max(5, (info.Last - info.First).TotalSeconds);
+            var startLocal = info.First.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            var endLocal = info.HereNow ? "now" : info.Last.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            var highlight = speechCounts.TryGetValue(name, out var sc) && sc > 0
+                ? $"Spoke {sc}×{(info.Note is not null ? $" · {info.Note}" : string.Empty)}"
+                : info.Note;
+            rows.Add(new VisitorRow(name, name, info.Profile, info.HereNow, $"{startLocal} – {endLocal}", duration, highlight));
+        }
+        return rows;
+    }
+
+    private static string Initial(string name) =>
+        string.IsNullOrWhiteSpace(name) ? "?" : char.ToUpperInvariant(name.Trim()[0]).ToString();
+}

@@ -43,7 +43,7 @@ public sealed class HighlightRules(TimeProvider time, int maxPerHour = 20)
     public Highlight? OnDetections(TrackerFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        var firstNew = frame.Entered.FirstOrDefault(e => !_seen.Contains(e.Label));
+        var firstNew = frame.Entered.FirstOrDefault(e => !_seen.Contains(e.Label) && !DeskWellness.IsTrivialObject(e.Label));
         foreach (var entered in frame.Entered) _seen.Add(entered.Label);
 
         return firstNew is null ? null : Keep(new Highlight($"First {firstNew.Label} of the session", 0.8));

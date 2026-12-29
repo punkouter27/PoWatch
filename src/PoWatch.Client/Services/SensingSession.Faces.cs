@@ -171,6 +171,18 @@ public sealed partial class SensingSession
             session._thumbBySlot.Remove(gone);
         }
         session._faceTrends.Observe(faces, Stopwatch.GetElapsedTime(session._facesStarted).TotalSeconds);
+        var primaryFace = faces.Count > 0 ? faces[0] : null;
+        var bodiesInView = session.Bodies.InView;
+        var primaryBody = bodiesInView.Count > 0 ? bodiesInView[0] : null;
+        var alertness = DeskWellness.ComputeAlertnessScore(
+            session.Desk.EyesClosedShare,
+            session.Desk.RecentYawns,
+            primaryFace?.BlinkRatePerMin,
+            primaryBody?.NeckAngleDeg ?? session.Bodies.MeanNeckAngleDeg,
+            session.Bodies.PostureScore,
+            primaryBody?.FidgetIndex ?? session.Bodies.MeanFidgetIndex,
+            primaryFace?.HeartRateBpm);
+        session.Live.RecordAlertness(alertness, DateTimeOffset.UtcNow);
         session.FeedConversationVisuals();
         session.PushFaceLabels(faces);
         if (faces.OrderByDescending(f => (f.PortraitPoseScore ?? 0) + (f.DuchenneScore ?? 0)).FirstOrDefault() is { } bestPortrait)

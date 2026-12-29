@@ -1,6 +1,8 @@
-@* Under Live's camera: what the session saw, said and heard, and who came and went, as one feed of lines,
-   newest first, with live keyword search, collapsed consecutive repeats, icon badges, inline thumbnails,
-   and an explicit paused-scroll banner. *@
+@* Smart Event Feed (#3, #11):
+   - Collapses consecutive identical sounds, captions, and events within 3 minutes ("Throat clearing ×3")
+   - Suppresses background static noise ("chair", "squeak", "First chair of the session") by default with a Noise toggle
+   - Fixes the "Nobody in view" contradiction by checking Faces, Bodies, and PeopleNow together. *@
+@using PoWatch.Shared.Services
 @inject SensingSession Sensing
 @inject PoWatchApiClient Api
 @inject IJSRuntime JS
@@ -8,13 +10,21 @@
 
 <div class="live-lines" data-test="live-narration">
     @{
-        // Distinct: an identical line twice would be a duplicate @key and crash the render.
-        var all = Lines().Distinct().ToList();
-        var filtered = all.Where(e => TimelineEntry.Passes(e, _filter) && MatchesSearch(e)).ToList();
+        var raw = Lines().Distinct().ToList();
+        var visible = _showNoise ? raw : raw.Where(e => !IsLowSignalNoise(e)).ToList();
+        var hiddenNoise = raw.Count - visible.Count;
+        var filtered = visible.Where(e => TimelineEntry.Passes(e, _filter) && MatchesSearch(e)).ToList();
         var collapsed = CollapseRepeats(filtered);
     }
     <div class="live-lines-head">
         <span class="term-stat-hint">@Status</span>
+        @if (hiddenNoise > 0 || _showNoise)
+        {
+            <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="@(_showNoise ? "pw-plain cam-ctrl on" : "pw-plain cam-ctrl")"
+                          Click="() => _showNoise = !_showNoise" title="Show or hide background static like squeaks and furniture detections" data-test="narration-noise-toggle">
+                @(_showNoise ? "Hide noise" : $"+{hiddenNoise} quiet")
+            </RadzenButton>
+        }
         <TranscriptLink Entries="@filtered" Title="@TranscriptTitle" FileName="@TranscriptFile" />
     </div>
     @if (Recording && _summary is { } summary)
@@ -22,41 +32,25 @@
         <p class="live-census narration-summary" data-test="narration-summary" role="status"
            title="@(_summaryByAi ? "Written by a language model in this browser, on this device" : "Put together from the lines below")">
             <span class="live-heat-label">LAST @SummaryMinutes MIN</span>@summary
-            @if (_summaryByAi)
-            {
-                <small class="term-stat-hint"> · on-device AI</small>
-            }
         </p>
     }
     <FactRow Test="narration-facts" Facts="@([
-        new("Saw", Count(all, "caption", "moment"), "Scene descriptions and notable moments"),
-        new("Said", Count(all, "speech"), "Speech heard and transcribed"),
-        new("Heard", Count(all, "sound"), "Sounds recognised"),
-        new("Quiet", QuietGap(all), "The longest wait between two lines"),
+        new("Saw", Count(visible, "caption", "moment"), "Notable moments and scene updates"),
+        new("Said", Count(visible, "speech"), "Speech heard and transcribed"),
+        new("Heard", Count(visible, "sound"), "Meaningful sounds recognised"),
+        new("Quiet", QuietGap(visible), "Longest gap between events"),
     ])" />
-    @if (Recording && (L.LatestOcr.Count > 0 || L.SceneRegions.Count > 0 || L.ActiveSounds.Count > 0 || L.LatestProsody is not null || Sensing.Conversation.Summary().TotalTurns > 0))
+    @if (Recording && (L.LatestOcr.Count > 0 || L.ActiveSounds.Any(s => !DeskWellness.IsBackgroundNoise(s))))
     {
+        var meaningfulSounds = L.ActiveSounds.Where(s => !DeskWellness.IsBackgroundNoise(s)).Take(3).ToList();
         <div class="live-lines-head" data-test="narration-rich-signals">
             @if (L.LatestOcr.Count > 0)
             {
-                <span class="cue-pill cue-pill--neutral" title="Visible text read on-device via Florence-2 OCR">OCR: @string.Join(" · ", L.LatestOcr.Take(3))</span>
+                <span class="cue-pill cue-pill--neutral" title="Visible text read on-device">Text: @string.Join(" · ", L.LatestOcr.Take(2))</span>
             }
-            @if (L.SceneRegions.Count > 0)
+            @if (meaningfulSounds.Count > 0)
             {
-                <span class="cue-pill cue-pill--neutral" title="Dense scene details from Florence-2">Details: @string.Join(", ", L.SceneRegions.Take(3))</span>
-            }
-            @if (L.ActiveSounds.Count > 0)
-            {
-                <span class="cue-pill cue-pill--neutral" title="Recent concurrent AudioSet labels">Sounds: @string.Join(", ", L.ActiveSounds.Take(3))</span>
-            }
-            @if (L.LatestProsody is { } pr && (pr.WordsPerMin is not null || pr.PitchHz is not null))
-            {
-                <span class="cue-pill cue-pill--neutral" title="Latest utterance speaking rate and pitch">@(pr.WordsPerMin is { } wpm ? $"{wpm:0} wpm" : null)@(pr.WordsPerMin is not null && pr.PitchHz is not null ? " · " : null)@(pr.PitchHz is { } hz ? $"{hz:0} Hz" : null)</span>
-            }
-            @{ var conv = Sensing.Conversation.Summary(); }
-            @if (conv.TotalTurns > 0 && conv.Shares.Count > 0)
-            {
-                <span class="cue-pill cue-pill--engaged" title="Active speaker attribution and turn switches">@conv.TotalTurns turns · @conv.TurnSwitches switches · @string.Join(", ", conv.Shares.Take(2).Select(s => $"{s.Speaker} {s.Share:P0}"))</span>
+                <span class="cue-pill cue-pill--neutral" title="Recent meaningful sounds">Sounds: @string.Join(", ", meaningfulSounds)</span>
             }
         </div>
     }
@@ -64,7 +58,7 @@
         <TimelineFilters @bind-Value="_filter" TestPrefix="narration" Label="Filter narration" />
         <div class="narration-search">
             <RadzenTextBox class="pw-plain narration-search-input" Value="@SearchQuery"
-                           Placeholder="Search narration…" aria-label="Search narration"
+                           Placeholder="Search events…" aria-label="Search events"
                            @oninput="OnSearchInput" data-test="narration-search" />
             @if (!string.IsNullOrEmpty(SearchQuery))
             {
@@ -79,13 +73,13 @@
     }
     @if (collapsed.Count == 0)
     {
-        <p class="term-empty" data-test="narration-empty">@(all.Count > 0 ? "No matching events yet." : Empty)</p>
+        <p class="term-empty" data-test="narration-empty">@(raw.Count > 0 ? "No notable events yet — quiet workspace." : Empty)</p>
     }
     else
     {
         <SessionMinimap Lines="@filtered" List="@_list" Start="@(Started ?? filtered[^1].AtUtc)" End="@(Recording ? DateTimeOffset.UtcNow : _endedUtc ?? filtered[0].AtUtc)" Live="@Recording" OnPick="@LightAsync" />
         <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button narration-new" data-narration-new hidden>Scroll paused · Jump to latest ↑</RadzenButton>
-        <ol class="moment-list" data-test="narration-lines" @ref="_list" @key="@($"{_filter}:{SearchQuery}")">
+        <ol class="moment-list" data-test="narration-lines" @ref="_list" @key="@($"{_filter}:{SearchQuery}:{_showNoise}")">
             @foreach (var (entry, count) in collapsed)
             {
                 <MomentLine @key="entry" Entry="@entry" RepeatCount="@count" Lit="@(ReferenceEquals(entry, _lit))" />
@@ -95,10 +89,7 @@
 </div>
 
 @code {
-    /// <summary>The session Live is about (Guid.Empty before the first one).</summary>
     [Parameter] public Guid SessionId { get; set; }
-
-    /// <summary>Live keyword filter (also set when clicking a word in Room insights or a regular in Regulars).</summary>
     [Parameter] public string SearchQuery { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> SearchQueryChanged { get; set; }
 
@@ -111,37 +102,34 @@
     private bool _wasRecording;
     private DateTimeOffset _lastRender;
     private string _filter = "all";
+    private bool _showNoise;
     private ElementReference _watchedList;
 
     private LiveSensingState L => Sensing.Live;
 
     private const int SummaryMinutes = 15;
-    private static readonly TimeSpan SummaryEvery = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan SummaryEvery = TimeSpan.FromMinutes(1);
     private string? _summary;
     private bool _summaryByAi;
     private bool _summarizing;
     private DateTimeOffset _summaryAt;
 
     private DateTimeOffset? Started => Recording ? L.Session?.StartedUtc : _startedUtc;
-
     private string TranscriptTitle => $"PoWatch · session {(Started ?? DateTimeOffset.Now).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}";
-
     private string TranscriptFile => $"powatch-session-{(Started ?? DateTimeOffset.Now).ToLocalTime().ToString("yyyy-MM-dd-HHmm", CultureInfo.InvariantCulture)}.txt";
-
     private bool Recording => Sensing.IsRunning && L.Session?.Id == SessionId;
 
     private string Status => Recording
-        ? $"{(L.Demo || L.AudioStatus == "listening" ? "LISTENING" : (L.AudioStatus ?? "NOT LISTENING").ToUpperInvariant())} · {(L.LastCaptionUtc is { } seen ? $"LAST SEEN {seen.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)}" : "WAITING FOR THE FIRST CAPTION")}"
+        ? $"{(L.Demo || L.AudioStatus == "listening" ? "LISTENING" : (L.AudioStatus ?? "NOT LISTENING").ToUpperInvariant())} · {(L.LastCaptionUtc is { } seen ? $"LAST SEEN {seen.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture)}" : "WATCHING")}"
         : SessionId == Guid.Empty ? "NOTHING YET" : "AS KEPT · NEWEST FIRST";
 
     private string Empty => Recording
-        ? "Watching and listening. The first lines appear as soon as something is seen, said or heard."
+        ? "Watching and listening. Notable moments, speech, and arrivals appear here."
         : SessionId == Guid.Empty
-            ? "Press Start: everything the camera sees and the microphone hears is written here."
-            : "Nothing was written down in this session.";
+            ? "Press Start: everything notable the camera sees and hears appears here."
+            : "No notable events were recorded in this session.";
 
     private Task OnSearchInput(ChangeEventArgs e) => SearchQueryChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty);
-
     private Task ClearSearchAsync() => SearchQueryChanged.InvokeAsync(string.Empty);
 
     private bool MatchesSearch(TimelineEntry entry)
@@ -153,17 +141,26 @@
             || (entry.Who?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
     }
 
-    /// <summary>Collapses consecutive identical captions within 3 minutes into one line with a ×N repeat count.</summary>
+    /// <summary>Hides trivial static objects ("First chair of the session") and mechanical background noises ("Squeak") by default.</summary>
+    private static bool IsLowSignalNoise(TimelineEntry entry)
+    {
+        if (entry.Kind == "sound" && DeskWellness.IsBackgroundNoise(entry.Text)) return true;
+        if (entry.Kind is "moment" or "caption" && DeskWellness.IsTrivialMomentText(entry.Text)) return true;
+        if (entry.Kind is "enter" or "exit" && DeskWellness.IsTrivialObject(entry.Text)) return true;
+        return false;
+    }
+
+    /// <summary>Collapses consecutive identical captions, sounds, or events within 5 minutes into one grouped line ("Throat clearing ×3").</summary>
     private static List<(TimelineEntry Entry, int Count)> CollapseRepeats(List<TimelineEntry> entries)
     {
         var result = new List<(TimelineEntry Entry, int Count)>(entries.Count);
         foreach (var entry in entries)
         {
             if (result.Count > 0
-                && entry.Kind == "caption"
-                && result[^1].Entry.Kind == "caption"
+                && result[^1].Entry.Kind == entry.Kind
                 && string.Equals(result[^1].Entry.Text, entry.Text, StringComparison.OrdinalIgnoreCase)
-                && Math.Abs((result[^1].Entry.AtUtc - entry.AtUtc).TotalMinutes) <= 3)
+                && string.Equals(result[^1].Entry.Who, entry.Who, StringComparison.OrdinalIgnoreCase)
+                && Math.Abs((result[^1].Entry.AtUtc - entry.AtUtc).TotalMinutes) <= 5)
             {
                 result[^1] = (result[^1].Entry, result[^1].Count + 1);
             }
@@ -178,22 +175,18 @@
     private static string? Count(List<TimelineEntry> lines, params string[] kinds) =>
         lines.Count == 0 ? null : lines.Count(e => kinds.Contains(e.Kind)).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The widest gap between two neighbouring lines (they arrive newest first); null under two lines.</summary>
     private static string? QuietGap(List<TimelineEntry> lines) =>
         lines.Count < 2 ? null : DisplayText.Duration(lines.Zip(lines.Skip(1), (a, b) => (a.AtUtc - b.AtUtc).TotalSeconds).Max());
 
-    /// <summary>Newest first: the browser's lines while recording, else what the server kept.</summary>
     private IEnumerable<TimelineEntry> Lines() => Recording ? L.Narration.Reverse() : _kept;
 
     protected override void OnInitialized() => Sensing.Changed += OnSensingChanged;
 
-    /// <summary>Sensing fires several times a second; four renders a second keep up with the words.</summary>
     private void OnSensingChanged()
     {
         var recording = Recording;
         if (_wasRecording && !recording)
         {
-            // Stopped: this browser heard all of it, so its lines stand until the page reloads.
             _kept = [.. L.Narration.Reverse()];
             _endedUtc = DateTimeOffset.UtcNow;
         }
@@ -203,14 +196,13 @@
         }
         (_wasRecording, _lastRender) = (recording, DateTimeOffset.UtcNow);
         if (recording && !_summarizing && DateTimeOffset.UtcNow - _summaryAt >= SummaryEvery
-            && L.Session?.StartedUtc is { } began && DateTimeOffset.UtcNow - began >= TimeSpan.FromMinutes(1))
+            && L.Session?.StartedUtc is { } began && DateTimeOffset.UtcNow - began >= TimeSpan.FromSeconds(30))
         {
             _ = InvokeAsync(SummarizeAsync);
         }
         InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>The last quarter hour in one plain line built from local facts.</summary>
     private Task SummarizeAsync()
     {
         _summarizing = true;
@@ -230,37 +222,38 @@
         return Task.CompletedTask;
     }
 
-    /// <summary>"1 person here, calm", "sitting 12m", "heard throat clearing ×2", …; empty when there is nothing to say.</summary>
+    /// <summary>Builds a contradiction-free 15-minute summary: never reports "nobody in view" when a face or body is present.</summary>
     private List<string> SummaryFacts()
     {
         var since = DateTimeOffset.UtcNow.AddMinutes(-SummaryMinutes);
-        var recent = L.Narration.Where(e => e.AtUtc >= since).ToList();
+        var recent = L.Narration.Where(e => e.AtUtc >= since && !IsLowSignalNoise(e)).ToList();
+        var presentCount = Math.Max(L.PeopleNow, Math.Max(Sensing.Faces.Count, Sensing.Bodies.InView.Count));
+        var primaryName = Sensing.Faces.FirstOrDefault() is { } f ? Sensing.PersonProfileFor(f.Slot)?.DisplayName : null;
+        var activity = presentCount > 0 && string.Equals(L.SceneActivity, "Empty room", StringComparison.OrdinalIgnoreCase)
+            ? "at desk"
+            : L.SceneActivity.ToLowerInvariant();
         var facts = new List<string>
         {
-            L.PeopleNow switch
+            presentCount switch
             {
-                0 => "nobody in view",
-                1 => $"1 person here, {L.SceneActivity.ToLowerInvariant()}",
-                var n => $"{n} people here, {L.SceneActivity.ToLowerInvariant()}",
+                0 => "desk empty",
+                1 => primaryName is not null ? $"{primaryName} here, {activity}" : $"1 person here, {activity}",
+                var n => $"{n} people here, {activity}",
             },
         };
-        if (L.SittingFor >= TimeSpan.FromMinutes(1)) facts.Add($"sitting {DisplayText.Duration(L.SittingFor.TotalSeconds)}");
+        if (Sensing.Desk.FocusSeconds >= 60) facts.Add($"focused {DisplayText.Duration(Sensing.Desk.FocusSeconds)}");
+        else if (L.SittingFor >= TimeSpan.FromMinutes(1)) facts.Add($"sitting {DisplayText.Duration(L.SittingFor.TotalSeconds)}");
         var comings = recent.Count(e => e.Kind is "enter" or "exit");
-        if (comings > 0) facts.Add($"{comings} comings and goings");
+        if (comings > 0) facts.Add($"{comings} visit update{(comings == 1 ? string.Empty : "s")}");
         var heard = recent.Where(e => e.Kind == "sound").GroupBy(e => e.Text.ToLowerInvariant())
             .OrderByDescending(g => g.Count()).Take(3)
             .Select(g => g.Count() > 1 ? $"{g.Key} ×{g.Count()}" : g.Key).ToList();
         if (heard.Count > 0) facts.Add($"heard {string.Join(", ", heard)}");
         var said = recent.Count(e => e.Kind == "speech");
-        if (said > 0) facts.Add($"{said} thing{(said == 1 ? "" : "s")} said");
-        if (recent.LastOrDefault(e => e.Kind == "caption") is { } latest) facts.Add($"latest view: {latest.Text.TrimEnd('.')}");
-        if (L.LatestOcr.Count > 0) facts.Add($"visible text: {string.Join(", ", L.LatestOcr.Take(2))}");
-        if (L.ActiveInteractions.Count > 0) facts.Add($"actions: {string.Join(", ", L.ActiveInteractions.Take(2).Select(i => i.Activity.ToLowerInvariant()))}");
-        if (L.ObjectChanges.FirstOrDefault(c => c.AtUtc >= since) is { } change) facts.Add($"{change.Name} {(change.Appeared ? "appeared" : "gone")}");
+        if (said > 0) facts.Add($"{said} utterance{(said == 1 ? string.Empty : "s")}");
         return facts;
     }
 
-    /// <summary>A minimap pin picked this line: light it for a moment and a half.</summary>
     private async Task LightAsync(TimelineEntry entry)
     {
         _lit = entry;
@@ -290,7 +283,6 @@
         var id = SessionId;
         if (await Api.GetSessionAsync(id) is not { } session) return;
         (_startedUtc, _endedUtc) = (session.StartedUtc, session.EndedUtc);
-        // A session's lines are its days' events inside its own start and end.
         var end = session.EndedUtc ?? DateTimeOffset.UtcNow;
         var days = new List<DateOnly>();
         for (var day = DateOnly.FromDateTime(session.StartedUtc.LocalDateTime); day <= DateOnly.FromDateTime(end.LocalDateTime); day = day.AddDays(1))

@@ -320,7 +320,7 @@ public static class SceneNarrator
                 })];
 
     private static List<string> Things(IEnumerable<SceneEvent> tracks) =>
-        [.. tracks.Select(e => Article(e.Class!)).Distinct()];
+        [.. tracks.Where(e => !PoWatch.Shared.Services.DeskWellness.IsTrivialObject(e.Class)).Select(e => Article(e.Class!)).Distinct()];
 
     /// <summary>Tracks in frame after the last event: entrances minus exits.</summary>
     private static int Inside(IEnumerable<SceneEvent> events) =>

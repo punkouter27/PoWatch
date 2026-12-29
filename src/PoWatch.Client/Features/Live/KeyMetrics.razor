@@ -1,10 +1,14 @@
 @using PoWatch.Shared.Services
-@* Tile 2 ("Session & activity"): shared minute timeline, Occupancy + Activity KPI cards,
-   talk share / day shape, active interactions, body activity breakdown, and baseline facts. *@
+@* Live Slot 2 ("Focus & voice"):
+   - Plain-English Focus & Deep-Work KPIs with explicit units (#9): Deep Focus Time, Focus Streak,
+     Active vs Away split, and Today vs 7-Day Average.
+   - Fatigue & Energy / Alertness Curve (0–100) (#16).
+   - Meeting & Voice Breakdown widget (#17): Talk vs Listen share, speaking pace (wpm), call count,
+     and ambient room noise level (Quiet / Normal / Loud). *@
 
 <TerminalPanel Title="@LivePanels.Title("metrics")" Class="@(Unusual ? "cell-metrics panel-alert" : "cell-metrics")" Test="live-metrics" Flush="true">
     <Aside>
-        <span>@(Unusual ? "UNUSUAL · " : null)@(HasBaseline ? $"{Range.ToUpperInvariant()} vs {(SameWeekday ? DateTime.Now.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant() : "USUAL")}" : Baseline.Progress(Patterns).ToUpperInvariant())</span>
+        <span>@(Unusual ? "UNUSUAL · " : null)@(HasBaseline ? $"TODAY vs {(SameWeekday ? DateTime.Now.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant() : "7-DAY AVG")}" : Baseline.Progress(Patterns).ToUpperInvariant())</span>
         @if (HasBaseline && HasWeekdayBaseline)
         {
             <span class="space-switch" role="group" aria-label="Baseline comparison">
@@ -15,101 +19,120 @@
     </Aside>
     <ChildContent>
         <SessionTimeline />
-        <div class="metric-cards metric-cards--pair">
-            <RadzenCard class="metric-card" data-test="metric-occupancy">
-                <StatCell Label="Occupancy" Value="@DisplayText.Percent(Presence?.Occupancy)"
-                          Hint="@(HasBaseline ? $"Usual {DisplayText.Percent(Anomaly("occupancy")?.Mean)}" : "Share in frame")" Test="stats-occupancy">
+
+        @* #9 Focus & Deep-Work KPI Strip *@
+        <div class="metric-cards metric-cards--focus" data-test="focus-deepwork">
+            <RadzenCard class="metric-card" data-test="metric-deep-focus">
+                <StatCell Label="Deep focus" Value="@DeepFocusValue" Hint="@DeepFocusHint" Test="stats-deep-focus" />
+                @if (Sensing.IsRunning && Sensing.Desk.FocusMinutes.Points.Count > 1)
+                {
+                    <TrendChart Values="@Sensing.Desk.FocusMinutes.Points" Max="1" Format="{0:P0}" Title="Focus"
+                                Class="metric-trend" Test="focus-trend" Label="Screen focus share per minute" />
+                }
+            </RadzenCard>
+            <RadzenCard class="metric-card" data-test="metric-active-away">
+                <StatCell Label="Active vs away" Value="@ActivePctValue" Hint="@ActiveVsAwayHint" Test="stats-occupancy">
                     @if (HasBaseline)
                     {
                         <ZChip Z="@Anomaly("occupancy")?.Z" Today="@Anomaly("occupancy")?.Today" Mean="@Anomaly("occupancy")?.Mean" />
                     }
                 </StatCell>
-                <TrendChart Values="@OccupancyTrend" Max="1" Format="{0:P0}" ShowMean="true" Title="Occupancy"
-                            Reference="@(HasBaseline ? Anomaly("occupancy")?.Mean : null)" ReferenceTitle="Usual"
-                            Class="metric-trend" Test="occupancy-trend" Label="Occupancy per minute over the session, against the usual level" />
+                <TrendChart Values="@OccupancyTrend" Max="1" Format="{0:P0}" ShowMean="true" Title="Active"
+                            Reference="@(HasBaseline ? Anomaly("occupancy")?.Mean : null)" ReferenceTitle="7-day avg"
+                            Class="metric-trend" Test="occupancy-trend" Label="Active presence share per minute vs 7-day average" />
             </RadzenCard>
-            <RadzenCard class="metric-card" data-test="metric-motion-card">
-                <StatCell Label="Activity level" Value="@(Sensing.IsRunning ? L.Motion.ToString("P1", CultureInfo.InvariantCulture) : "—")"
-                          Hint="@(!Sensing.IsRunning ? "Available while observing" : HasBaseline ? $"Usual {DisplayText.Percent(Anomaly("motion")?.Mean)}" : "Share of frame moving")" Test="metric-motion">
-                    @if (HasBaseline)
-                    {
-                        <ZChip Z="@Anomaly("motion")?.Z" Today="@Anomaly("motion")?.Today" Mean="@Anomaly("motion")?.Mean" />
-                    }
-                </StatCell>
-                <TrendChart Values="@(Sensing.IsRunning && L.MotionMinutes.Points.Count > 1 ? L.MotionMinutes.Points : L.MotionHistory)"
-                            Title="Activity" Format="{0:P1}" ShowMean="true" AnnotatePeak="true"
-                            Reference="@UsualMotion()" ReferenceTitle="Usual"
-                            Class="metric-trend" Test="activity-trend" Label="Activity per minute with average, usual daily mean and peak" />
+            @* #16 Fatigue & Energy / Alertness Curve (0–100) *@
+            <RadzenCard class="metric-card" data-test="metric-energy-card">
+                @{
+                    var energyScore = L.LatestAlertnessScore;
+                    var energyHint = energyScore is { } es
+                        ? $"{DeskWellness.AlertnessLabel(es)} · blinks, posture & yawns"
+                        : Sensing.IsRunning ? "Gathering vitals…" : "Available while observing";
+                }
+                <StatCell Label="Alertness & energy" Value="@(energyScore is { } s ? s.ToString(CultureInfo.InvariantCulture) : "—")"
+                          Unit="@(energyScore is not null ? "/100" : null)" Hint="@energyHint" Test="metric-energy" />
+                @if (Sensing.IsRunning && L.AlertnessMinutes.Points.Count > 1)
+                {
+                    <TrendChart Values="@L.AlertnessMinutes.Points" Max="100" Format="{0:0}/100" ShowMean="true" Title="Energy"
+                                Class="metric-trend" Test="energy-trend" Label="Alertness and energy score (0–100) over the session" />
+                }
             </RadzenCard>
-            @if (TalkShare is { } talk)
-            {
-                <RadzenCard class="metric-card" data-test="metric-talk-gauge">
-                    <StatCell Label="Talk share" Value="@talk.ToString("0", CultureInfo.InvariantCulture)" Unit="%" Hint="Share talking" />
-                    <RadzenArcGauge class="metric-gauge" aria-label="@($"Talking {talk:0}% of this session")">
-                        <RadzenArcGaugeScale Min="0" Max="100" Step="25" ShowTickLabels="false" Radius="1.4" Y="0.95" Height="0.18">
-                            <RadzenArcGaugeScaleValue Value="@talk" ShowValue="false" />
-                        </RadzenArcGaugeScale>
-                    </RadzenArcGauge>
-                </RadzenCard>
-            }
-            else if (HasBaseline && Patterns is { TodayProfile.Count: 24 } day && ActiveBaseline is { Count: 24 } baseline && baseline.Any(v => v > 0))
-            {
-                var shape = DayShape(day.TodayProfile, baseline);
-                var hourNow = shape[DateTime.Now.Hour];
-                <RadzenCard class="metric-card" data-test="metric-day-shape">
-                    <StatCell Label="@(SameWeekday ? $"This hr vs {DateTime.Now:ddd}" : "This hr vs usual")" Value="@hourNow.Today.ToString("P0", CultureInfo.InvariantCulture)"
-                              Hint="@($"{hourNow.Hour} · usual {hourNow.Usual.ToString("P0", CultureInfo.InvariantCulture)}")" />
-                    <RadzenChart class="metric-trend" Animate="false" aria-label="Today's occupancy by hour over your usual day">
-                        <RadzenColumnSeries Data="@shape" CategoryProperty="@nameof(HourPoint.Hour)" ValueProperty="@nameof(HourPoint.Today)" Title="Today" />
-                        <RadzenLineSeries Data="@shape" CategoryProperty="@nameof(HourPoint.Hour)" ValueProperty="@nameof(HourPoint.Usual)" Title="Usual" LineType="LineType.Dashed" />
-                        <RadzenCategoryAxis Formatter="@(v => v is string h && h.EndsWith("00", StringComparison.Ordinal) && int.Parse(h[..2], CultureInfo.InvariantCulture) % 6 == 0 ? h : string.Empty)" />
-                        <RadzenValueAxis Min="0" Max="1" FormatString="{0:0%}"><RadzenGridLines Visible="false" /></RadzenValueAxis>
-                        <RadzenLegend Visible="false" />
-                        <RadzenChartTooltipOptions Shared="true" />
-                    </RadzenChart>
-                </RadzenCard>
-            }
         </div>
+
+        @* Plain-English Deep-Work Facts (#9) *@
         <FactRow Test="metric-patterns" Facts="@([
-            new("Peak now", Sensing.IsRunning && L.MotionHistory.Count > 0 ? L.MotionHistory.Max().ToString("P0", CultureInfo.InvariantCulture) : null),
-            new("Longest still", Presence is { LongestStillSeconds: >= 1 } still ? DisplayText.Duration(still.LongestStillSeconds) : null),
-            new("Next busy", HasBaseline && Patterns?.NextBusyHour is { } hour ? $"{hour:00}:00" : null),
-            new("4-week trend", HasBaseline ? Trend : null),
+            new("Focus streak", FocusStreakValue, FocusStreakHint),
+            new("Today vs 7-day avg", TodayVsAvgValue, "Active desk time compared with your usual day"),
+            new("Weekly trend", HasBaseline ? WeeklyTrendText : null, "Average daily change in active time over the last 4 weeks"),
+            new("Next busy hour", HasBaseline && Patterns?.NextBusyHour is { } hour ? $"{hour:00}:00" : null, "Usual next peak hour"),
         ])" />
-        @if (Sensing.IsRunning && !L.Demo && L.ActiveInteractions.Count > 0)
+
+        @* #17 Meeting & Voice Breakdown Widget *@
+        @if (Sensing.IsRunning)
         {
-            <p class="live-census" data-test="live-interactions">
-                <span class="live-heat-label">ACTIONS</span>@string.Join(" · ", L.ActiveInteractions.Select(i => i.ObjectLabel is { } o ? $"{i.PersonLabel} {i.Activity.ToLowerInvariant()} ({o})" : $"{i.PersonLabel} {i.Activity.ToLowerInvariant()}"))
-            </p>
-        }
-        @if (Sensing.IsRunning && !L.Demo && (B.InView.Count > 0 || B.ActivitySeconds.Any(p => p.Value >= 1)))
-        {
-            <ShareBar Label="Body activity this session" Test="body-activity-bar" Legend="true"
-                      Parts="@([.. B.ActivitySeconds.Where(p => p.Value >= 1).OrderByDescending(p => p.Value).Select(p => new ShareBar.Part(p.Key.ToString().ToLowerInvariant(), p.Value, Note: DisplayText.Duration(p.Value)))])" />
-            @if (B.InView.Count > 0)
-            {
-                <WhoList Rows="@Doing()" Label="What each body in view is doing" Test="body-activity" />
-            }
+            var d = Sensing.Desk;
+            var conv = Sensing.Conversation.Summary();
+            var noise = DeskWellness.NoiseLevel(L.SoundLevel);
+            var paceText = L.LatestProsody?.WordsPerMin is { } wpm
+                ? $"{wpm:0} wpm"
+                : L.MeanWordsPerMin is { } mwpm ? $"{mwpm:0} wpm avg" : "—";
+            var callText = !Sensing.Listening
+                ? "Mic off"
+                : d.InCall ? $"In a call ({DisplayText.Duration(d.CallSeconds)})"
+                : d.Calls > 0 ? $"{d.Calls} call{(d.Calls == 1 ? string.Empty : "s")} · {DisplayText.Duration(d.CallSeconds)}"
+                : "No calls yet";
+            <div class="voice-widget" data-test="meeting-voice-widget">
+                <div class="voice-widget-head">
+                    <span class="live-heat-label">MEETING &amp; VOICE</span>
+                    <span class="comfort-pill comfort-pill--@noise.Tone" title="Current ambient microphone noise level">
+                        Noise: @noise.Label
+                    </span>
+                    @if (d.InCall)
+                    {
+                        <span class="comfort-pill comfort-pill--live">IN CALL</span>
+                    }
+                </div>
+                <dl class="fact-row voice-facts">
+                    <div class="fact">
+                        <dt>You talking</dt>
+                        <dd>@(Sensing.Listening ? DisplayText.Duration(d.TalkingSeconds) : "Mic off")</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>Listening / others</dt>
+                        <dd>@(Sensing.Listening ? DisplayText.Duration(d.OthersTalkingSeconds) : "—")</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>Speaking pace</dt>
+                        <dd>@paceText</dd>
+                    </div>
+                    <div class="fact">
+                        <dt>Calls</dt>
+                        <dd>@callText</dd>
+                    </div>
+                </dl>
+                @if (Sensing.Listening && (d.TalkingSeconds + d.OthersTalkingSeconds) >= 5)
+                {
+                    <ShareBar Label="Talk vs listen balance" Test="talk-listen-bar" Legend="true"
+                              Parts="@([
+                                  new("you talking", d.TalkingSeconds, Note: DisplayText.Duration(d.TalkingSeconds)),
+                                  new("listening / others", d.OthersTalkingSeconds, Note: DisplayText.Duration(d.OthersTalkingSeconds))
+                              ])" />
+                }
+                else if (conv.TotalTurns > 0 && conv.Shares.Count > 0)
+                {
+                    <p class="term-stat-hint voice-turns">@conv.TotalTurns speaker turns · @string.Join(", ", conv.Shares.Take(3).Select(s => $"{s.Speaker} {s.Share:P0}"))</p>
+                }
+            </div>
         }
     </ChildContent>
 </TerminalPanel>
 
 @code {
-    private sealed record HourPoint(string Hour, double Today, double Usual);
-
     private bool _sameWeekday;
 
     [Inject] private SensingSession Sensing { get; set; } = default!;
 
     private LiveSensingState L => Sensing.Live;
-    private BodyReadings B => Sensing.Bodies;
-
-    private double? TalkShare => Sensing.IsRunning && Sensing.Listening && Sensing.DeskSeconds >= 60
-        ? Math.Clamp(100 * Sensing.Desk.TalkingSeconds / Sensing.DeskSeconds, 0, 100)
-        : null;
-
-    private static List<HourPoint> DayShape(IReadOnlyList<double> today, IReadOnlyList<double> usual) =>
-        [.. Enumerable.Range(0, 24).Select(h => new HourPoint($"{h:00}:00", h <= DateTime.Now.Hour ? today[h] : 0, usual[h]))];
 
     [Parameter, EditorRequired] public string Range { get; set; } = "today";
     [Parameter] public PresenceStatsDto? Presence { get; set; }
@@ -118,24 +141,52 @@
 
     private bool HasWeekdayBaseline => Patterns is { HourByWeekday.Count: 7 } p && p.HourByWeekday[(int)DateTime.Now.DayOfWeek].Count == 24 && p.HourByWeekday[(int)DateTime.Now.DayOfWeek].Any(v => v > 0);
     private bool SameWeekday => _sameWeekday && HasWeekdayBaseline;
-    private IReadOnlyList<double>? ActiveBaseline => SameWeekday ? Patterns?.HourByWeekday[(int)DateTime.Now.DayOfWeek] : Patterns?.UsualProfile;
 
     private AnomalyDto? Anomaly(string metric) => Patterns?.Anomalies.FirstOrDefault(a => a.Metric == metric);
-
     private bool HasBaseline => Baseline.Ready(Patterns);
-
     private bool Unusual => HasBaseline && (ZChip.IsUnusual(Anomaly("occupancy")?.Z) || ZChip.IsUnusual(Anomaly("motion")?.Z));
 
-    private double? UsualMotion() =>
-        HasBaseline && Anomaly("motion")?.Mean is { } mean && mean > 0 ? mean : null;
+    private string DeepFocusValue => Sensing.IsRunning && Sensing.Desk.HasFace
+        ? DisplayText.Duration(Sensing.Desk.FocusSeconds)
+        : Presence is { SecondsObserved: > 0 } p
+            ? DisplayText.Duration(p.SecondsObserved * p.Occupancy)
+            : "—";
 
-    private List<WhoList.Row> Doing() =>
-        [.. B.InView.Select(b => new WhoList.Row($"Body {b.Slot}",
-            $"{b.Activity.ToString().ToLowerInvariant()} · {b.Energy.ToString("P0", CultureInfo.InvariantCulture)}{(b.FullBody ? null : " upper")}"))];
+    private string DeepFocusHint => Sensing.IsRunning && Sensing.Desk.HasFace && Sensing.Desk.PresentSeconds >= 5
+        ? $"{Sensing.Desk.FocusSeconds / Sensing.Desk.PresentSeconds:P0} of desk time focused"
+        : Presence is { SecondsObserved: > 0 } ? "Active desk time this session" : "Starts when camera watches";
 
-    private string? Trend => Patterns is not { Calendar.Count: >= 7 } p
+    private string ActivePctValue => Presence is { SecondsObserved: > 0 } p
+        ? DisplayText.Percent(p.Occupancy)
+        : "—";
+
+    private string ActiveVsAwayHint => Presence is { SecondsObserved: > 0 } p
+        ? $"{Math.Round(p.Occupancy * 100):0}% active · {Math.Round((1 - p.Occupancy) * 100):0}% away"
+        : "Active vs away split";
+
+    private string? FocusStreakValue => Sensing.IsRunning && Sensing.Desk.HasFace
+        ? (Sensing.Desk.FocusNowSeconds >= 10
+            ? $"{DisplayText.Duration(Sensing.Desk.FocusNowSeconds)} now"
+            : Sensing.Desk.LongestFocusSeconds >= 10 ? $"Best {DisplayText.Duration(Sensing.Desk.LongestFocusSeconds)}" : "Starting…")
+        : Presence is { LongestSittingSeconds: >= 60 } p ? DisplayText.Duration(p.LongestSittingSeconds) : null;
+
+    private string? FocusStreakHint => Sensing.IsRunning && Sensing.Desk.LongestFocusSeconds >= 10
+        ? $"Longest stretch: {DisplayText.Duration(Sensing.Desk.LongestFocusSeconds)}"
+        : "Continuous focus at screen";
+
+    private string? TodayVsAvgValue
+    {
+        get
+        {
+            if (!HasBaseline || Anomaly("occupancy") is not { Mean: > 0 } occ) return null;
+            var deltaPct = 100.0 * (occ.Today - occ.Mean) / occ.Mean;
+            return DeskWellness.FormatSignedPercent(deltaPct, "active time");
+        }
+    }
+
+    private string? WeeklyTrendText => Patterns is not { Calendar.Count: >= 7 } p
         ? null
         : Math.Abs(p.OccupancyTrendPerDay * 100) < 0.05
-            ? "flat"
-            : string.Create(CultureInfo.InvariantCulture, $"{(p.OccupancyTrendPerDay > 0 ? "↑" : "↓")} {Math.Abs(p.OccupancyTrendPerDay * 100):0.0} pts/day");
+            ? "Steady active time"
+            : string.Create(CultureInfo.InvariantCulture, $"{(p.OccupancyTrendPerDay > 0 ? "↑" : "↓")} {Math.Abs(p.OccupancyTrendPerDay * 100):0.0}% active/day");
 }

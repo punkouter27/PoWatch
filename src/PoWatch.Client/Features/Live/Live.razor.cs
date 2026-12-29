@@ -30,7 +30,7 @@ public sealed partial class Live
     private PresenceStatsDto? _presence;
     private SpaceStatsDto? _space;
     private PatternStatsDto? _patterns;
-    private ObjectStatsDto? _objects;
+    private IReadOnlyList<PersonProfileDto> _people = [];
     private CancellationTokenSource? _refresh;
     private DateTimeOffset _lastRender;
     private DateTimeOffset _lastPush;
@@ -272,11 +272,12 @@ public sealed partial class Live
         var presence = Api.GetPresenceAsync(query);
         var space = Api.GetSpaceAsync(today);
         var patterns = Api.GetPatternsAsync(today);
-        var objects = Api.GetObjectsAsync(query);
-        await Task.WhenAll(presence, space, patterns, objects);
+        var people = Api.ListPeopleAsync();
+        await Task.WhenAll(presence, space, patterns, people);
         // A newer range owns the panels now.
         if (query.Range != _query.Range || query.SessionId != _query.SessionId || query.Date != _query.Date) return;
-        (_presence, _space, _patterns, _objects) = (presence.Result, space.Result, patterns.Result, objects.Result);
+        (_presence, _space, _patterns) = (presence.Result, space.Result, patterns.Result);
+        if (people.Result.People is { } list) _people = list;
         // Derived once per refresh, not once per render.
         _occupancyTrend = _presence?.Series.Select(p => p.Occupancy).TakeLast(120).ToList() ?? [];
         await InvokeAsync(StateHasChanged);

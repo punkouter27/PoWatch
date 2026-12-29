@@ -1,16 +1,26 @@
-@* Tile 4 ("Faces & posture"): concise on-device Age, Mood & Beauty summary, per-face rows,
-   desk habits, posture split, sit-break meter, and upright score. *@
+@* Live Slot 3 ("Vitals, posture & faces"): keeps Beauty/Mood/Age (#1), promotes Live Heart Rate (BPM)
+   and Blink Rate (/min with dry-eye warning zone + sparklines #7), Ergonomic Posture (Neck°, Trunk°,
+   Distance, Slouch timer + >3m nudge #8), and collapses the privacy disclaimer behind an (i) popover (#4). *@
 @using PoWatch.Shared.Services
 @implements IDisposable
 @inject SensingSession Sensing
 @inject IJSRuntime JS
 
 <TerminalPanel Title="@LivePanels.Title("faces")" Class="cell-faces" Test="live-faces" Flush="true">
-    <Aside>ON DEVICE@(Sensing.FacesLabelled > 0 ? $" · {Sensing.FacesLabelled} LABELLED" : null)</Aside>
+    <Aside>
+        <span>ON DEVICE@(Sensing.FacesLabelled > 0 ? $" · {Sensing.FacesLabelled} LABELLED" : null)</span>
+        <details class="privacy-popover" data-test="faces-never-inferred">
+            <summary class="privacy-info-btn" title="On-device privacy limits" aria-label="On-device privacy limits">i</summary>
+            <div class="privacy-popover-body" role="note">
+                <b>On-device estimates &amp; privacy limits</b>
+                <p>All readings stay on this device. Never inferred: race/ethnicity/nationality, trustworthiness, criminality/threat, intelligence/competence, sexual orientation/protected identity, or medical/health/disability/pregnancy/intoxication diagnoses.</p>
+            </div>
+        </details>
+    </Aside>
     <ChildContent>
         @if (!Sensing.IsRunning)
         {
-            <p class="term-empty" data-test="faces-idle">Faces, desk habits &amp; posture appear while the camera runs.</p>
+            <p class="term-empty" data-test="faces-idle">Vitals, posture &amp; faces appear while the camera runs.</p>
         }
         else if (Sensing.Live.Demo)
         {
@@ -22,10 +32,29 @@
         }
         else
         {
-            <div class="face-kpi-row" data-test="face-trends">
+            var bpmNow = PrimaryDouble(f => f.HeartRateBpm) ?? T.HeartRate.Mean;
+            var blinkNow = PrimaryDouble(f => f.BlinkRatePerMin) ?? T.BlinkRate.Mean;
+            var blinkZone = DeskWellness.BlinkZone(blinkNow);
+            <div class="face-kpi-row face-kpi-row--vitals" data-test="face-trends">
                 <StatCell Label="Beauty" Value="@Now(f => f.Beauty, "0")" Hint="@Span(T.SessionBeauty, T.BeautyRange, "0")" Test="face-beauty-trend" />
                 <StatCell Label="Mood" Value="@Now(f => f.Mood, "0")" Hint="@(T.Mood.Mean is { } mm ? $"Session {mm:0}" : Waiting)" Test="face-mood-trend" />
                 <StatCell Label="Age" Value="@Now(f => f.AgeYears, "0")" Unit="yrs" Hint="@Span(T.SessionAge, T.AgeRange, "0")" Test="face-age-trend" />
+                <div class="vital-kpi" data-test="face-hr-kpi">
+                    <StatCell Label="Heart rate" Value="@(bpmNow is { } hr ? hr.ToString("0", CultureInfo.InvariantCulture) : "—")" Unit="BPM"
+                              Hint="@(T.HeartRate.Mean is { } hm ? $"Avg {hm:0} BPM · optical" : "Reading skin pulse…")" Test="face-hr-trend" />
+                    @if (T.HeartRate.History.Count > 1)
+                    {
+                        <TrendChart Values="@T.HeartRate.History" Mini="true" Title="Heart rate" Format="{0:0} BPM" Class="vital-spark" Label="Heart rate over session" />
+                    }
+                </div>
+                <div class="vital-kpi @(blinkZone?.Tone == "warn" ? "vital-kpi--warn" : null)" data-test="face-blink-kpi" title="@(blinkZone?.Tip ?? "Healthy desk blink rate is 12–18/min; below 10/min indicates dry-eye risk")">
+                    <StatCell Label="Blink rate" Value="@(blinkNow is { } br ? br.ToString("0", CultureInfo.InvariantCulture) : "—")" Unit="/min"
+                              Hint="@(blinkZone?.Label ?? "Measuring blinks…")" Test="face-blink-trend" />
+                    @if (T.BlinkRate.History.Count > 1)
+                    {
+                        <TrendChart Values="@T.BlinkRate.History" Mini="true" Title="Blinks/min" Format="{0:0}/min" Class="vital-spark" Label="Blink rate over session" />
+                    }
+                </div>
             </div>
 
             @if (Sensing.Faces.Count == 0)
@@ -56,6 +85,8 @@
                                 @if (face.Beauty is { } b) { <span>Beauty <b>@($"{b:0}")</b></span> }
                                 @if (face.Emotion is { } emo) { <span>Mood <b>@emo</b></span> }
                                 @if (face.SmileScore is { } sm) { <span>Smile <b>@($"{sm:0}")</b></span> }
+                                @if (face.HeartRateBpm is { } fhr) { <span>HR <b>@($"{fhr:0}")</b> bpm</span> }
+                                @if (face.BlinkRatePerMin is { } fbl) { <span>Blinks <b>@($"{fbl:0}")</b>/m</span> }
                                 @if (face.IsTalking) { <span><b>Talking</b></span> }
                             </div>
                         </li>
@@ -73,6 +104,28 @@
 
             <DeskHabitsRow />
 
+            @if (Sensing.Bodies.PostureScore is { } score)
+            {
+                var rounded = (int)Math.Round(score);
+                var grade = rounded >= 80 ? "Good" : rounded >= 60 ? "Fair" : "Slouching";
+                var tone = rounded >= 80 ? "meter-fill--good" : rounded >= 60 ? "meter-fill--warn" : "meter-fill--low";
+                var slouchNow = Math.Max(Sensing.Bodies.SlumpedNowSeconds, Sensing.Desk.HeadDownNowSeconds);
+                <div class="meter-row" data-test="body-posture-score" title="Ergonomic score: share of judged posture time spent upright">
+                    <span class="live-heat-label">ERGONOMICS</span>
+                    <div class="meter-track" role="img" aria-label="@($"{rounded}% upright ({grade})")">
+                        <span class="meter-fill @tone" style="transform: scaleX(@((rounded / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span>
+                    </div>
+                    <span class="meter-val">@rounded% · @grade</span>
+                </div>
+                @if (slouchNow >= 180 && DateTimeOffset.UtcNow >= _slouchSnoozedUntil)
+                {
+                    <div class="live-nudge" role="status" data-test="slouch-nudge">
+                        <span>Slouching for @DisplayText.Duration(slouchNow) — lift shoulders &amp; chin.</span>
+                        <RadzenButton ButtonStyle="ButtonStyle.Base" Variant="Variant.Text" class="pw-plain term-button" Click="SnoozeSlouch" data-test="slouch-snooze">Got it</RadzenButton>
+                    </div>
+                }
+            }
+
             @if (Presence is { } split && (split.SittingSeconds + split.StandingSeconds + split.LyingSeconds) >= 1)
             {
                 <ShareBar Label="Posture this session" Test="posture-split" Legend="true"
@@ -81,12 +134,6 @@
                               new("standing", split.StandingSeconds, Note: DisplayText.Duration(split.StandingSeconds)),
                               new("lying", split.LyingSeconds, Note: DisplayText.Duration(split.LyingSeconds))
                           ])" />
-                @if (split.LongestSittingSeconds >= 60)
-                {
-                    <p class="live-census" data-test="live-posture">
-                        <span class="live-heat-label">LONGEST SIT</span>@DisplayText.Duration(split.LongestSittingSeconds)
-                    </p>
-                }
             }
 
             @if (Sensing.SitNudgeMinutes > 0 && L.SittingFor >= TimeSpan.FromMinutes(1))
@@ -109,25 +156,7 @@
                     </div>
                 }
             }
-
-            @if (Sensing.Bodies.PostureScore is { } score)
-            {
-                var rounded = (int)Math.Round(score);
-                var grade = rounded >= 80 ? "Good" : rounded >= 60 ? "Fair" : "Slouching";
-                var tone = rounded >= 80 ? "meter-fill--good" : rounded >= 60 ? "meter-fill--warn" : "meter-fill--low";
-                <div class="meter-row" data-test="body-posture-score" title="Share of time back and neck were upright">
-                    <span class="live-heat-label">UPRIGHT</span>
-                    <div class="meter-track" role="img" aria-label="@($"{rounded}% upright ({grade})")">
-                        <span class="meter-fill @tone" style="transform: scaleX(@((rounded / 100.0).ToString("0.###", CultureInfo.InvariantCulture)))"></span>
-                    </div>
-                    <span class="meter-val">@rounded% · @grade</span>
-                </div>
-            }
         }
-        <details class="term-stat-hint" data-test="faces-never-inferred">
-            <summary>On-device estimates &amp; privacy limits</summary>
-            <p>Readings stay on this device. Never inferred: race/ethnicity/nationality, trustworthiness, criminality/threat, intelligence/competence, sexual orientation/protected identity, or health/disability/pregnancy/intoxication.</p>
-        </details>
     </ChildContent>
 </TerminalPanel>
 
@@ -135,6 +164,7 @@
     [Parameter] public PresenceStatsDto? Presence { get; set; }
 
     private DateTimeOffset _snoozedUntil;
+    private DateTimeOffset _slouchSnoozedUntil;
     private DateTimeOffset _lastRender;
     private bool _wasRunning;
     private int _lastFaceCount;
@@ -164,6 +194,7 @@
     }
 
     private void SnoozeBreak() => _snoozedUntil = DateTimeOffset.UtcNow.AddMinutes(15);
+    private void SnoozeSlouch() => _slouchSnoozedUntil = DateTimeOffset.UtcNow.AddMinutes(10);
 
     public void Dispose()
     {
@@ -177,10 +208,16 @@
         ? "Waiting for a face"
         : !Sensing.FacesRead ? "Face models loading…" : "Reading this face…";
 
-    private string Now(Func<FaceReadout, double?> read, string format)
+    private double? PrimaryDouble(Func<FaceReadout, double?> read)
     {
         var values = Sensing.Faces.Select(read).OfType<double>().ToList();
-        return values.Count == 0 ? "—" : values.Average().ToString(format, CultureInfo.InvariantCulture);
+        return values.Count == 0 ? null : values.Average();
+    }
+
+    private string Now(Func<FaceReadout, double?> read, string format)
+    {
+        var val = PrimaryDouble(read);
+        return val is null ? "—" : val.Value.ToString(format, CultureInfo.InvariantCulture);
     }
 
     private string Span(double? mean, (double Low, double High)? range, string format)
@@ -188,6 +225,6 @@
         var ic = CultureInfo.InvariantCulture;
         if (mean is not { } m) return Waiting;
         var text = $"Session {m.ToString(format, ic)}";
-        return range is { } r ? $"{text} · range {r.Low.ToString(format, ic)}–{r.High.ToString(format, ic)}" : text;
+        return range is { } r ? $"{text} · {r.Low.ToString(format, ic)}–{r.High.ToString(format, ic)}" : text;
     }
 }
