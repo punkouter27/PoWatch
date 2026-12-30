@@ -12,8 +12,8 @@ Independent Po web app: this repo owns every file; only `PoShared` Azure resourc
 
 ## Workflow & Verification
 - Work on `master`; rebase (`git fetch origin && git rebase --autostash origin/master`) before commit/push.
-- Zero warnings (`TreatWarningsAsErrors`). Local dev: `pwsh scripts/dev.ps1` (restart after API changes). Test caps: Unit 100, Integration 50, E2E API 25, E2E UI 25 (`scripts/ci-checks.ps1`, `-HygieneOnly`, `-BrowserOnly`).
-- **Agent rules:** Only run tests related to recently changed functionality — never run ALL tests. Always ask 3 follow-up questions on the work just done. Any answer over 100 words must include a simple TL;DR of 20 words or less.
+- Zero warnings (`TreatWarningsAsErrors`). Local dev: `pwsh scripts/dev.ps1` (edit & restart to review). Test caps: Unit 100, Integration 50, E2E API 25, E2E UI 25.
+- **Fast loop & agent rules:** Skip tests and `dotnet format` completely after code changes. Always ask 3 follow-up questions. Any answer >100 words must include a TL;DR ≤20 words.
 
 ## UNITE
 UNITE lives in `PoPunkouterSoftware` and is used only by Unreal apps and `PoRobotTrain`; not used here.
